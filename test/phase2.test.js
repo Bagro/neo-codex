@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { openStore } from '../src/main/store.js';
 import { workspace } from '../src/main/workspace.js';
-import { excerpt, mentionMatcher } from '../src/ui/occurrences.js';
+import { entityMentionMatcher, excerpt, mentionMatcher } from '../src/ui/occurrences.js';
 import { fixture, jsonFile, tree } from './fixture.js';
 
 async function temp(t) {
@@ -97,6 +97,62 @@ test('library records retain shared entities, categories and both relationship e
   current = await reopened('records');
   assert.equal(current.entities.find(item => item.id === b).categoryId, categoryId);
   assert.ok(current.relationships.some(edge => edge.entityIds.includes(c)));
+});
+
+test('locations share versioned records, stable book associations and every relationship pairing', async t => {
+  const root = await temp(t);
+  const source = await fixture(path.join(root, 'NEO Library'));
+  const sourceBefore = await tree(source);
+  const profile = await fs.mkdtemp(path.join(root, 'profile-'));
+  const run = await workspace(profile, root);
+  const { codex } = await run('prepareSource');
+  await run('inspectCodex');
+  const shelf = await run('configure');
+  const bookIds = shelf.books.slice(0, 2).map(book => book.bindingId).sort();
+  const { libraryId } = await run('records');
+  const save = (collection, data, record) =>
+    run('changeRecord', libraryId, collection, record?.id ?? null, record?.revision ?? null, data);
+
+  const character = await save('entities', fields('Nils', bookIds));
+  const otherCharacter = await save('entities', fields('Åsa'));
+  const object = await save('entities', fields('Old Harbour', bookIds, 'object'));
+  const otherObject = await save('entities', fields('Ledger', [], 'object'));
+  const legacyRelationship = await save('relationships', { label: 'Remembers', entityIds: [character, object] });
+  const legacy = await tree(codex);
+  const location = await save('entities', fields('North Harbour', [bookIds[0]], 'location'));
+  const otherLocation = await save('entities', fields('Signal Room', [], 'location'));
+  const locate = catalog => catalog.entities.find(item => item.id === location);
+  const original = locate(await run('records'));
+  assert.deepEqual(original.bookIds, [bookIds[0]]);
+  const edited = { ...fields('North Harbor', bookIds, 'location'), aliases: ['North Harbour'], description: 'Foggy at dawn.' };
+  assert.equal(await save('entities', edited, original), location);
+  await assert.rejects(save('entities', { ...edited, categoryId: randomUUID() }), { code: 'malformed' });
+  await assert.rejects(save('entities', fields('Old Harbour', bookIds, 'location'),
+    (await run('records')).entities.find(item => item.id === object)), { code: 'malformed' });
+
+  const pairs = [[character, otherCharacter], [character, location],
+    [location, otherLocation], [location, object], [object, otherObject]];
+  const relationships = await Promise.all(pairs.map(entityIds => save('relationships', { label: 'Linked', entityIds })));
+  const reopened = await workspace(profile, root);
+  const catalog = await reopened('records');
+  assert.deepEqual(catalog.problems, []);
+  const { revision, ...saved } = locate(catalog);
+  assert.ok(revision);
+  assert.deepEqual(saved, { version: 1, id: location, ...edited });
+  const bytes = await fs.readFile(path.join(codex, 'entities', location + '.json'), 'utf8');
+  assert.deepEqual(JSON.parse(bytes), saved);
+  for (const [index, id] of relationships.entries()) {
+    assert.deepEqual(catalog.relationships.find(edge => edge.id === id).entityIds, pairs[index].toSorted());
+  }
+  assert.deepEqual(catalog.relationships.find(edge => edge.id === legacyRelationship).entityIds, [character, object].sort());
+  assert.equal(catalog.entities.find(item => item.id === object).type, 'object');
+  const after = await tree(codex);
+  for (const [directory, contents] of legacy) {
+    const updated = after.find(([name]) => name === directory)[1];
+    assert.deepEqual(Array.isArray(contents) ? updated.filter(([name]) => contents.some(([old]) => name === old))
+      : updated, contents);
+  }
+  assert.deepEqual(await tree(source), sourceBefore);
 });
 
 test('record diagnostics isolate Git conflicts, malformed and newer files and duplicate IDs', async t => {
@@ -207,9 +263,47 @@ test('Unicode-aware mentions handle Swedish, English, aliases, word boundaries a
   const match = mentionMatcher(['Åsa', 'Åsa Öberg', 'Lake', 'Ms. Lake']);
   const hits = match(text);
   assert.deepEqual(hits.map(({ start, end }) => text.slice(start, end)),
-    ['Åsa', 'A\u030asa', 'ÅSA ÖBERG', 'Ms. Lake', 'LAKE', 'Lake']);
+    ['Åsa', 'A\u030asa', 'Åsas', 'ÅSA ÖBERG', 'Ms. Lake', 'LAKE', 'Lake']);
   assert.equal(excerpt(text, hits[1], 6).match, 'A\u030asa');
   assert.deepEqual(mentionMatcher(['A+B', 'Nils'])('A+B Nils’ note. Nils2.'), [
-    { start: 0, end: 3 }, { start: 4, end: 8 }
+    { start: 0, end: 3 }, { start: 4, end: 9 }
   ]);
+});
+
+const spans = (match, text) => match(text).map(({ start, end }) => text.slice(start, end));
+
+test('characters derive first names and match genitives and possessives without surname inference', () => {
+  const entity = { ...fields('Bengt Johansson'), aliases: ['Zero Cool'] };
+  const text = "Bengt Johansson, Bengt, Zero Cool, Johanssons, Bengts, Bengt Johanssons, Zero Cools, " +
+    "Bengt's, Bengt Johansson’s, Zero Cool’s, Bengtsson, Bengt'side, Zero Coolsville, Johansson.";
+  assert.deepEqual(spans(entityMentionMatcher(entity), text), [
+    'Bengt Johansson', 'Bengt', 'Zero Cool', 'Bengts', 'Bengt Johanssons', 'Zero Cools',
+    "Bengt's", 'Bengt Johansson’s', 'Zero Cool’s'
+  ]);
+  assert.deepEqual(entity.aliases, ['Zero Cool']);
+  assert.deepEqual(spans(entityMentionMatcher({ ...entity, aliases: ['Johansson'] }),
+    'Johansson Bengt Johansson Johanssons Johansson’s'), ['Johansson', 'Bengt Johansson', 'Johanssons', 'Johansson’s']);
+});
+
+test('shared, single-word and Unicode character names respect word boundaries', () => {
+  const text = 'A\u030asa, ÅSA\u00a0ÖBERG, Åsa Lind, Åsa2, Åsa_lind, xÅsa, Asa, Åsaström, 🐈Åsas.';
+  const expected = ['A\u030asa', 'ÅSA\u00a0ÖBERG', 'Åsa', 'Åsas'];
+  assert.deepEqual(spans(entityMentionMatcher(fields('Åsa Öberg')), text), expected);
+  assert.deepEqual(spans(entityMentionMatcher(fields('Åsa Lind')), text), ['A\u030asa', 'ÅSA', 'Åsa Lind', 'Åsas']);
+  assert.deepEqual(spans(entityMentionMatcher(fields('Åsa')), text), ['A\u030asa', 'ÅSA', 'Åsa', 'Åsas']);
+  assert.deepEqual(spans(entityMentionMatcher(fields('Nils')), "Nils and Nils' and Nils’s. Nilsson, Nilss."),
+    ['Nils', "Nils'", 'Nils’s']);
+});
+
+test('overlapping mentions prefer the longest span including matches starting inside an alias', () => {
+  assert.deepEqual(spans(mentionMatcher(['Bengt', 'Bengt Johansson', 'Mr. Bengt']),
+    'Mr. Bengt Johansson met Bengt.'), ['Bengt Johansson', 'Bengt']);
+});
+
+test('location and object mentions use whole names and explicit aliases', () => {
+  const text = "North Harbour, North Harbours, North Harbour's, North, Harbour, North Harbourmaster, Docks.";
+  const entity = { ...fields('North Harbour', [], 'location'), aliases: ['Docks'] };
+  const expected = ['North Harbour', 'North Harbours', "North Harbour's", 'Docks'];
+  assert.deepEqual(spans(entityMentionMatcher(entity), text), expected);
+  assert.deepEqual(spans(entityMentionMatcher({ ...entity, type: 'object' }), text), expected);
 });

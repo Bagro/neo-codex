@@ -259,6 +259,10 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
   const heading = title => until(`document.querySelector('.codex-detail h2')?.textContent === ${JSON.stringify(title)} &&
     !document.querySelector('.record-form')`);
   const shelf = () => evaluate("document.getElementById('home').click()");
+  const mentions = async () => {
+    await until("!document.querySelector('.record-section:last-child').textContent.includes('Looking for mentions') && document.querySelector('.occurrence-list li')");
+    return evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(mark => mark.textContent)");
+  };
 
   await open('Natt över sjön');
   if (returning) {
@@ -267,23 +271,31 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
     assert.equal(await evaluate("document.querySelector('.record-description').textContent"), 'Bär en blå anteckningsbok.');
     await until("document.querySelector('.occurrence-excerpt mark')");
     const { entities, categories, relationships } = await run('records');
-    assert.equal(entities.length, 2);
+    assert.equal(entities.length, 4);
     assert.deepEqual(categories.map(item => item.name), ['Sites']);
-    assert.equal(relationships.length, 1);
+    assert.equal(relationships.length, 2);
+    await click('Locations');
+    await click('North Harbour');
+    await heading('North Harbour');
+    assert.equal(await evaluate("document.querySelector('.record-description').textContent"), 'Lights on the pier.');
+    assert.deepEqual(await mentions(), ['North Harbour', 'North Harbour’s']);
+    const location = entities.find(item => item.type === 'location');
+    assert.equal(location.bookIds.length, 2);
+    assert.deepEqual(location.aliases, ['Old Port']);
     menu('View', 'Interface language', 'Svenska');
-    await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab').textContent === 'Karaktärer'");
+    await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab[aria-pressed=true]').textContent === 'Platser'");
+    await click('Ny plats');
+    await until("document.querySelector('.codex-detail h2')?.textContent === 'Ny plats'");
     return;
   }
 
   await click('New character');
   await set('Name', 'Åsa Öberg');
-  await set('Aliases (one per line)', 'Åsa\nMs. Lake\nFootnote\nUnwritten\nPlaceholder');
+  await set('Aliases (one per line)', 'Ms. Lake\nFootnote\nUnwritten\nPlaceholder');
   await set('Description', 'Bär en blå anteckningsbok.');
   await click('Save');
   await heading('Åsa Öberg');
-  await until("!document.querySelector('.record-section:last-child').textContent.includes('Looking for mentions') && document.querySelector('.occurrence-list li')");
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(mark => mark.textContent)"),
-    ['Åsa', 'Åsa Öberg']);
+  assert.deepEqual(await mentions(), ['Åsa', 'Åsa Öberg', 'Åsas']);
   const mention = await evaluate("document.querySelector('.occurrence').textContent");
   assert.match(mention, /Natt över sjön · Chapter 1 · Ängen · Scene 1/u);
   await evaluate("document.querySelector('.occurrence').click()");
@@ -292,6 +304,33 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
   assert.match(await evaluate("document.querySelector('.passage-match').parentElement.textContent"), /Åsa såg sjön & snön/u);
   await click('⇤ Back to Codex');
   await heading('Åsa Öberg');
+
+  await click('Locations');
+  await click('New location');
+  assert.equal(await evaluate("document.querySelector('.record-form select')"), null);
+  await set('Name', 'North Harbor');
+  await set('Aliases (one per line)', 'Old Port');
+  await click('Save');
+  await heading('North Harbor');
+  await click('Edit');
+  await set('Name', 'North Harbour');
+  await set('Description', 'Lights on the pier.');
+  await click('Save');
+  await heading('North Harbour');
+  assert.deepEqual(await mentions(), ['North Harbour', 'North Harbour’s']);
+  await evaluate("document.querySelectorAll('.occurrence')[1].click()");
+  await until("document.querySelector('.passage-match')?.textContent === 'North Harbour’s'");
+  await click('⇤ Back to Codex');
+  await heading('North Harbour');
+  const library = await run('records');
+  const forest = library.books.find(item => item.lastKnownTitle === 'The Forest');
+  await evaluate(`(() => {
+    const books = document.querySelector('select[aria-label="Choose a book"]');
+    books.value = ${JSON.stringify(forest.id)};
+    books.dispatchEvent(new Event('change'));
+  })()`);
+  await click('Associate book');
+  await until("[...document.querySelectorAll('.record-section:first-of-type .workspace-actions')].some(row => row.firstChild.textContent === 'The Forest')");
 
   await click('Objects');
   await click('Manage categories');
@@ -310,6 +349,27 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
   await click('Save');
   await heading('The lake');
   assert.equal(await evaluate("document.querySelector('.record-category').textContent"), 'Sites');
+  await click('New object');
+  await set('Name', 'Field Notes');
+  await click('Save');
+  await heading('Field Notes');
+  assert.equal(await evaluate("document.querySelector('.record-category')"), null);
+  const filter = ".codex-sidebar details";
+  assert.equal(await evaluate(`document.querySelector('${filter}').open`), false);
+  await evaluate(`document.querySelector('${filter} summary').click()`);
+  const selectCategory = category => evaluate(`(() => {
+    const select = document.querySelector('${filter} select');
+    select.value = ${JSON.stringify(category)};
+    select.dispatchEvent(new Event('change'));
+  })()`);
+  const names = () => evaluate("[...document.querySelectorAll('.entity-list-item')].map(item => item.textContent)");
+  await selectCategory('');
+  assert.deepEqual(await names(), ['Field Notes']);
+  await selectCategory(categories[0].id);
+  assert.deepEqual(await names(), ['The lake']);
+  await selectCategory('all');
+  assert.deepEqual(await names(), ['Field Notes', 'The lake']);
+  await click('The lake');
   await click('Add relationship');
   const { entities } = await run('records');
   const character = entities.find(item => item.type === 'character');
@@ -322,6 +382,16 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
   await until("document.querySelector('.record-section:nth-last-child(2)').textContent.includes('The lake')");
   await evaluate("[...document.querySelectorAll('.codex-detail button')].find(button => button.textContent === 'The lake').click()");
   await heading('The lake');
+  const location = entities.find(item => item.type === 'location');
+  await click('Add relationship');
+  assert.equal(await evaluate(`document.querySelector('option[value="${location.id}"]').textContent`), 'North Harbour · Location');
+  await set('Related record', location.id);
+  await set('Relationship description', 'Borders');
+  await click('Save');
+  await until("document.querySelector('.record-section:nth-last-child(2)').textContent.includes('Borders')");
+  await evaluate("[...document.querySelectorAll('.codex-detail button')].find(button => button.textContent === 'North Harbour').click()");
+  await heading('North Harbour');
+  await until("document.querySelector('.record-section:nth-last-child(2)').textContent.includes('The lake')");
 
   await shelf();
   await open('The Forest');
@@ -349,7 +419,7 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
   await until("[...document.querySelectorAll('button')].some(b => b.textContent === 'Associate with this book')");
   const updated = (await run('records')).entities.find(item => item.id === character.id);
   assert.deepEqual(updated.bookIds, character.bookIds);
-  assert.equal((await run('records')).entities.length, 2);
+  assert.equal((await run('records')).entities.length, 4);
 
   for (const [theme, classes, rgb] of [
     ['Paper', 'body:not(.night, .light)', '251, 250, 247'],
@@ -363,4 +433,6 @@ async function checkWorkspace({ evaluate, until, click, menu, run, returning }) 
   menu('View', 'Interface language', 'Svenska');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab').textContent === 'Karaktärer'");
   assert.ok(await evaluate("document.querySelector('.codex-detail').textContent.includes('Kopplade böcker')"));
+  await click('Objekt');
+  assert.equal(await evaluate(`document.querySelector('${filter} summary').textContent`), 'Filtrera efter kategori');
 }

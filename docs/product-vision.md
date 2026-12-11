@@ -4,9 +4,9 @@ NEO Codex helps an author record a detail, find it again, and see where it matte
 
 ## Core workflows
 
-- **Open a book.** Discover books in the author's existing NEO Library and show their current titles and covers. The cover opens the book's Codex workspace with Characters and Objects as the primary views.
-- **Record people and things.** Give characters and objects names, aliases, free-form descriptions and relationships. Let the author define object categories. Creating a record from a book links it to that book. Authors can link the same library record to additional books and see the same descriptions and relationships in each.
-- **Find occurrences.** Match names and aliases automatically. Show the book, chapter, scene when available and a short contextual excerpt for each occurrence. Open the read-only manuscript reader for additional context.
+- **Open a book.** Discover books in the author's existing NEO Library and show their current titles and covers. The cover opens the book's Codex workspace with Characters, Locations and Objects as the primary views.
+- **Record people, places and other story details.** Give all three entity types names, aliases, free-form descriptions and relationships. Locations can represent cities, countries, geographical areas, buildings, rooms and fictional places. Objects can represent anything outside Characters and Locations, such as organizations, AI systems, vehicles, technology, religions, political groups or historical documents. Authors can define optional object categories and use them to filter the list. All objects share one record format. Locations use the common fields for all entities. Creating a record from a book links it to that book. Authors can link the same record to additional books, and any two entities can be related.
+- **Find manuscript mentions.** Match names and explicit aliases automatically, including the first word of character names and supported possessive forms. Show the book, chapter, scene when available and a short contextual excerpt. Open the supporting read-only manuscript reader for additional context. [Matching rules](architecture.md#phase-2-book-workspace)
 - **Track story time (Phase 3).** Record events with dates, optional times and relationships. Show dated events and scenes together in chronological order. Events can exist independently of any scene, and authors can leave a scene undated until its timing is known.
 
 ## Product boundaries
@@ -14,3 +14,5 @@ NEO Codex helps an author record a detail, find it again, and see where it matte
 The NEO Library is strictly read-only. A separate NEO Codex Library holds portable authored data and library metadata. Authors can inspect and version their records with ordinary tools. Machine-specific preferences and runtime data live in the OS per-user application data directory. Codex runs offline on Linux, macOS and Windows and offers Swedish and English from the beginning.
 
 Reuse selected NEO styling and interactions within Codex's own identity and navigation. Keep creation flows short and let a description carry detail before adding structured fields. Dashboards, mandatory templates, writing tools, accounts, cloud services, subscriptions and AI are outside the product.
+
+The current Phase 2 workspace design awaits approval and a dedicated redesign to bring its visual density in line with NEO's minimalist approach.

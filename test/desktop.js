@@ -55,7 +55,8 @@ try {
   const source = path.join(documents, 'NEO Library');
   const night = path.join(source, 'book-night', 'chapters', 'ch-a.html');
   await writeFile(night, (await readFile(night, 'utf8')) +
-    '<p>A&#x30a;<em>sa</em> <strong>Öberg</strong> såg ljuset<span class="fn">Footnote</span>.</p><p>Åsas och Asa.</p>');
+    '<p>A&#x30a;<em>sa</em> <strong>Öberg</strong> såg ljuset<span class="fn">Footnote</span>.</p><p>Åsas och Asa.</p>' +
+    '<p>North <em>Harbour</em> låg norrut. North Harbour’s light was off. North was on the map.</p>');
   await writeFile(path.join(path.dirname(night), 'ch-p.html'), '');
   await writeFile(path.join(path.dirname(night), 'ch-part.html'), '');
   await writeFile(path.join(path.dirname(night), 'ch-z.html'), '');

@@ -2,13 +2,13 @@
 
 NEO Codex is an independent, unofficial companion application. It is not affiliated with or endorsed by NEO.
 
-NEO Codex is a local story bible for authors who write in [NEO](https://hughhowey.com/neo/). Open existing books with their titles and covers, track characters and objects, and find their mentions in the manuscript. Events and story chronology are planned for Phase 3.
+NEO Codex is a local story bible for authors who write in [NEO](https://hughhowey.com/neo/). Open existing books with their titles and covers, track characters, locations and objects, and find their mentions in the manuscript. Events and story chronology are planned for Phase 3.
 
 NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Library** holds portable authored data and library metadata in open, human-readable files suitable for Git. Machine settings and runtime files live in the OS per-user application data directory. The app runs offline and has Swedish and English interfaces. Linux, macOS and Windows are the target platforms. It requires no accounts, cloud services, subscriptions or AI, and provides no manuscript editing.
 
 ## Status
 
-Phase 2 is ready for owner evaluation. It adds library-level characters, objects, categories and relationships, and searchable manuscript mentions. See the [verification record](ai_context/CURRENT_STATE.md) for completed and outstanding platform checks.
+The revised Phase 2 functionality is ready for owner evaluation. The workspace design still awaits approval and a dedicated visual redesign. See the [verification record](ai_context/CURRENT_STATE.md) for completed and outstanding platform checks.
 
 ## Run and test
 
@@ -29,9 +29,9 @@ The version check should print `v45.7.0`, the Electron pin in `package.json` and
 
 1. On first launch, select your existing **NEO Library**. Codex offers the standard location in your OS Documents folder when it is available.
 2. Confirm **NEO Codex Library** alongside the selected NEO Library, or choose another empty folder or an existing Codex Library. When reconnecting an existing Codex Library, select its saved source to retain the book bindings. The libraries must be in separate, non-nested folders.
-3. Pick a book to open its Codex workspace. Choose **Characters** or **Objects**, then create a record with a name, optional aliases and a free-form description. Later launches open the bookshelf using your saved local configuration.
+3. Pick a book to open its Codex workspace. Choose **Characters**, **Locations** or **Objects**, then create a record with a name, optional aliases and a free-form description. Later launches open the bookshelf using your saved local configuration.
 4. To reuse a record in another book, open that book, switch the list from **This book** to **Whole library**, find the record, and select **Associate with this book**. Edit the same record from either book. **Remove book association** removes only that link.
-5. Under **Objects**, use **Manage categories** to create or rename a category. Add a relationship from either record and follow the related name to open its details. Select a manuscript mention to see its highlighted passage, then use **Back to Codex** to return.
+5. Under **Objects**, use **Manage categories** to create or rename an optional category and expand **Filter by category** to narrow the list. Add a relationship from either record and follow the related name to open its details. Select a manuscript mention to see its highlighted passage, then use **Back to Codex** to return. Character mentions include the full name and the first word of the name automatically. Add a surname as an alias when the manuscript uses it on its own.
 
 Use **View** to refresh the bookshelf, change between English and Svenska, or select Paper, Night or Light. Use **File → Libraries** to locate a moved source or Codex Library. For a renamed book folder, use **Relink book** on its saved tile. If the bookshelf reports a binding problem, follow the guidance for the named file and refresh after resolving it. If local settings are malformed, the recovery view shows their path. Confirming a reset saves the original settings in a local backup.
 

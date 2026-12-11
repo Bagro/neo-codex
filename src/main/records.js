@@ -32,7 +32,7 @@ export function recordData(collection, fields, id) {
   let record;
   if (collection === 'entities') {
     const { type, name, aliases, description, bookIds, categoryId } = fields;
-    if (!['character', 'object'].includes(type) || !line(name) ||
+    if (!['character', 'location', 'object'].includes(type) || !line(name) ||
       !arrayOf(aliases, line, 256) || typeof description !== 'string' || description.length > 250_000 ||
       !arrayOf(bookIds, bindingUuid, 8192) ||
       (Object.hasOwn(fields, 'categoryId') && (type !== 'object' || !uuid(categoryId)))) throw fail('malformed');

@@ -1,5 +1,7 @@
-import { excerpt, mentionMatcher } from './occurrences.js';
+import { entityMentionMatcher, excerpt } from './occurrences.js';
 import { parseProse } from './prose.js';
+
+const newRecordLabels = { character: 'newCharacter', location: 'newLocation', object: 'newObject' };
 
 export function createWorkspace({ book, shelf, node, button, selectBox, t, invoke, chapterLabel,
   titleOf, isVisible, refresh, openReader, goHome, setStatus }) {
@@ -9,6 +11,7 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
   let selected;
   let allBooks = false;
   let query = '';
+  let categoryFilter = 'all';
   let draft;
   let managingCategories = false;
   let categoryDraft;
@@ -69,6 +72,9 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
     try {
       catalog = await invoke('records');
       loadError = undefined;
+      if (categoryFilter && categoryFilter !== 'all' && !catalog.categories.some(item => item.id === categoryFilter)) {
+        categoryFilter = 'all';
+      }
     } catch (error) {
       loadError = error.message;
     }
@@ -102,16 +108,18 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
     selected = draft = search = relationshipDraft = undefined;
     managingCategories = false;
     query = '';
+    categoryFilter = 'all';
     redraw();
   }
 
-  function pick(entity) {
+  function pick(entity, keepFilter = false) {
     type = entity.type;
     selected = entity.id;
     draft = search = relationshipDraft = undefined;
     if (!entity.bookIds.includes(book.bindingId)) allBooks = true;
     managingCategories = false;
     query = '';
+    if (!keepFilter) categoryFilter = 'all';
     redraw();
     document.querySelector('.codex-detail h2')?.focus();
   }
@@ -160,13 +168,19 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
       return change('entities', entity, fields, id => {
         selected = id;
         draft = search = undefined;
+        if (!matchesCategory(fields)) categoryFilter = 'all';
       });
     }, ...items);
   }
 
+  function matchesCategory(entity) {
+    return entity.type !== 'object' || categoryFilter === 'all' ||
+      (entity.categoryId || '') === categoryFilter;
+  }
+
   function sidebar() {
     const nav = node('nav', '', 'codex-sidebar');
-    nav.setAttribute('aria-label', t(type === 'character' ? 'characters' : 'objects'));
+    nav.setAttribute('aria-label', t(type + 's'));
     const searchBox = input(query, value => { query = value; list(); });
     searchBox.type = 'search';
     searchBox.placeholder = t('searchEntities');
@@ -184,15 +198,16 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
       const needle = fold(query.trim());
       const matches = catalog.entities.filter(entity => entity.type === type &&
         (allBooks || entity.bookIds.includes(book.bindingId)) &&
+        matchesCategory(entity) &&
         [entity.name, ...entity.aliases].some(name => fold(name).includes(needle)));
       for (const entity of sortBy(matches, item => item.name)) {
-        const item = button(entity.name, () => pick(entity), 'entity-list-item');
+        const item = button(entity.name, () => pick(entity, true), 'entity-list-item');
         if (entity.id === selected && !managingCategories) item.setAttribute('aria-current', 'true');
         results.append(item);
       }
       if (!matches.length) results.append(node('p', t('noEntities')));
     }
-    nav.append(controls(button(t(type === 'character' ? 'newCharacter' : 'newObject'),
+    nav.append(controls(button(t(newRecordLabels[type]),
       () => { managingCategories = false; startEdit(); })));
     if (type === 'object') {
       nav.append(button(t('manageCategories'), () => {
@@ -201,7 +216,28 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
         redraw();
       }));
     }
-    nav.append(searchBox, scope, results);
+    nav.append(searchBox, scope);
+    if (type === 'object' && catalog.categories.length) {
+      const filter = node('details');
+      const label = node('summary', t('filterCategory'));
+      const choices = sortBy(catalog.categories, item => item.name).map(item => [item.id, item.name]);
+      const select = selectBox([['all', t('allCategories')], ['', t('noCategory')], ...choices], t('filterCategory'));
+      filter.open = categoryFilter !== 'all';
+      select.value = categoryFilter;
+      const updateLabel = () => {
+        label.textContent = categoryFilter === 'all' ? t('filterCategory') :
+          t('activeCategoryFilter', { category: select.selectedOptions[0].textContent });
+      };
+      select.addEventListener('change', () => {
+        categoryFilter = select.value;
+        updateLabel();
+        list();
+      });
+      updateLabel();
+      filter.append(label, select);
+      nav.append(filter);
+    }
+    nav.append(results);
     list();
     return nav;
   }
@@ -332,7 +368,7 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
   }
 
   async function findOccurrences(entity, job) {
-    const matches = mentionMatcher([entity.name, ...entity.aliases]);
+    const matches = entityMentionMatcher(entity);
     const current = () => search === job && isVisible();
     for (const id of entity.bookIds) {
       if (!current()) return;
@@ -380,7 +416,7 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
       return panel;
     }
     if (draft) {
-      panel.append(node('h2', entity?.name || t(type === 'character' ? 'newCharacter' : 'newObject')), editor(entity));
+      panel.append(node('h2', entity?.name || t(newRecordLabels[type])), editor(entity));
       return panel;
     }
     if (!entity) {
@@ -406,8 +442,8 @@ export function createWorkspace({ book, shelf, node, button, selectBox, t, invok
   function draw(container) {
     const toolbar = node('nav', '', 'codex-toolbar');
     toolbar.setAttribute('aria-label', t('bookWorkspace'));
-    const tabs = controls(...['character', 'object'].map(kind => {
-      const control = button(t(kind === 'character' ? 'characters' : 'objects'), () => changeView(kind), 'codex-tab');
+    const tabs = controls(...Object.keys(newRecordLabels).map(kind => {
+      const control = button(t(kind + 's'), () => changeView(kind), 'codex-tab');
       control.setAttribute('aria-pressed', String(kind === type));
       control.disabled ||= writing;
       return control;

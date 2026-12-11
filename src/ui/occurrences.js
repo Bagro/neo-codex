@@ -2,16 +2,37 @@ const word = '[\\p{L}\\p{M}\\p{N}\\p{Pc}]';
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
+export function entityMentionMatcher({ type, name, aliases }) {
+  const names = [name, ...aliases];
+  if (type === 'character') names.push(name.trim().split(/\s+/u, 1)[0]);
+  return mentionMatcher(names);
+}
+
 export function mentionMatcher(names) {
-  const aliases = [...new Set(names.map(name => name.trim().normalize('NFC').replace(/\s+/gu, ' ')))]
+  const terms = [...new Set(names.map(name => name.trim().normalize('NFC').replace(/\s+/gu, ' ')))]
     .filter(Boolean).sort((a, b) => b.length - a.length)
     .map(name => name.split(' ').map(escape).join('\\s+'));
-  if (!aliases.length) return () => [];
-  // Prefer the longest matching name at a given start. A passage is counted once
-  // when a shorter alias overlaps a match already found.
-  const pattern = new RegExp(`(?<!${word})(?:${aliases.join('|')})(?!${word})`, 'giu');
+  if (!terms.length) return () => [];
+  // Accept apostrophe-s, a trailing apostrophe after s/x/z, or a bare genitive s.
+  const possessive = "(?:['’]s|(?<=[sxz])['’]|(?<![sxz])s)?";
+  // Look ahead so a longer term can win even when it starts inside another match.
+  const pattern = new RegExp(
+    `(?<!${word})(?=((?:${terms.join('|')})${possessive})(?!${word}|['’]${word}))`, 'giu');
   return original => {
     const text = original.normalize('NFC');
+    const candidates = Array.from(text.matchAll(pattern), ({ index, 1: match }) =>
+      ({ start: index, end: index + match.length }));
+    const hits = [];
+    if (!candidates.length) return hits;
+    const occupied = new Uint8Array(text.length);
+    candidates.sort((a, b) => (b.end - b.start) - (a.end - a.start) || a.start - b.start);
+    for (const hit of candidates) {
+      const { start, end } = hit;
+      if (occupied.subarray(start, end).includes(1)) continue;
+      occupied.fill(1, start, end);
+      hits.push(hit);
+    }
+
     const offsets = text === original ? null : [];
     if (offsets) {
       let normalizedOffset = 0;
@@ -22,11 +43,8 @@ export function mentionMatcher(names) {
         }
       }
     }
-    return Array.from(text.matchAll(pattern), match => {
-      const first = match.index;
-      const last = first + match[0].length;
-      return { start: offsets?.[first][0] ?? first, end: offsets?.[last - 1][1] ?? last };
-    });
+    return hits.sort((a, b) => a.start - b.start).map(({ start, end }) =>
+      ({ start: offsets?.[start][0] ?? start, end: offsets?.[end - 1][1] ?? end }));
   };
 }
 

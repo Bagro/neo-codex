@@ -6,6 +6,7 @@
 - Store a separate versioned JSON binding per book. Keep portable authored data and library metadata in the Codex Library. Place machine settings, absolute paths, logs, caches and Electron runtime files in OS per-user application data. [Codex storage](../docs/architecture.md#codex-storage)
 - Map Codex-generated source-library IDs to local NEO Library paths. Retain the NEO folder ID and last-known title. Preserve book binding IDs on relink. [Codex storage](../docs/architecture.md#codex-storage)
 - The owner approved Phase 2 implementation and the library-level model after the independent Phase 1 targeted re-review found no blockers. Store entities, categories and relationships once per UUID in separate collections. Link entities to books by stable bindings, and derive both relationship views. NEO shelves supply presentation. The Phase 2 delivery stops at owner evaluation. [Records and manuscript references](../docs/architecture.md#records-and-manuscript-references)
+- The owner approved Locations as a third primary entity type in the existing version 1 collection, with common entity fields and relationships in any type combination. Objects retain optional author-defined categories with a collapsible list filter. Character mentions derive the first name at search time. Mentions support Swedish genitives and English possessives. [Phase 2 workspace](../docs/architecture.md#phase-2-book-workspace)
 - Use unsigned packages for development and testing. [Roadmap](../docs/roadmap.md)
 - License NEO Codex under MIT. Set `"license": "MIT"` when `package.json` is created and preserve applicable copyright and license notices for reused material. [Project license](../LICENSE) · [Architecture](../docs/architecture.md#stack-and-boundaries) · [Reuse obligations](../docs/neo-integration.md#license-and-reuse)
 - Maintain provider-independent agent context in five Git-tracked Markdown files. [Agent continuity rules](../AGENTS.md#agent-continuity)
@@ -20,4 +21,5 @@
 
 ## Pending owner decisions
 
+- Evaluate the revised Phase 2 functionality. The current workspace design is unapproved and awaits a dedicated visual redesign. Phase 3 remains deferred. [Roadmap](../docs/roadmap.md#phase-2--records-and-occurrences)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)
