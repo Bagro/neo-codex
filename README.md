@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-Phase 1 is ready for owner evaluation as a local-library implementation. It includes a Swedish and English bookshelf, source covers, and read-only chapter and scene browsing. Desktop launch and cross-platform acceptance checks remain open. See the [verification record](ai_context/CURRENT_STATE.md).
+Phase 1 is ready for owner evaluation as a local-library implementation. It includes a Swedish and English bookshelf, source covers, and read-only chapter and scene browsing. The pinned desktop smoke test passed on macOS arm64. Cross-platform acceptance checks remain open. See the [verification record](ai_context/CURRENT_STATE.md).
 
 ## Run and test
 

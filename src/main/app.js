@@ -104,8 +104,10 @@ async function start() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-attach-webview', event => event.preventDefault());
-    if (!testing) window.once('ready-to-show', () => window.show());
-    window.loadURL(homePage);
+    if (!testing) {
+      window.once('ready-to-show', () => window.show());
+      window.loadURL(homePage);
+    }
   }
   function handle(name, handler) {
     ipcMain.handle('codex:' + name, async (event, ...args) => {
@@ -115,6 +117,7 @@ async function start() {
         if (available.error) throw available.error;
         return { value: await handler(...args) };
       } catch (error) {
+        if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
         return { error: publicErrors.has(error.code) ? error.code : issue(error) };
       }
     });
@@ -140,8 +143,8 @@ async function start() {
 
   if (testing) {
     const { smoke } = await import('../../test/desktop-smoke.js');
-    await smoke(window, run);
-    console.log('Desktop checks passed');
+    await smoke(window, () => window.loadURL(homePage), run);
+    console.log(`Desktop checks passed (Electron ${process.versions.electron})`);
     app.exit(0);
   }
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) show(); });

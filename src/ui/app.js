@@ -31,6 +31,7 @@ function node(tag, text, className) {
 function button(label, action, className) {
   const item = node('button', label, className);
   item.type = 'button';
+  item.disabled = working;
   item.addEventListener('click', action);
   return item;
 }
@@ -52,6 +53,7 @@ async function invoke(name, ...args) {
 
 function selectBox(items, label) {
   const select = node('select');
+  select.disabled = working;
   select.setAttribute('aria-label', label);
   for (const [value, name] of items) {
     const option = node('option', name);
@@ -222,34 +224,45 @@ function render() {
   if (book) renderBook(); else renderShelf();
 }
 
+function setWorking(value) {
+  working = value;
+  for (const control of document.querySelectorAll(
+    '#refresh, #language, #library-actions :is(button, select), #content :is(button, select)'
+  )) {
+    control.disabled = value;
+  }
+}
+
 async function update(action, ...args) {
   if (working) return;
-  working = true;
+  setWorking(true);
   ++request;
   status.textContent = t('loading');
+  let previousBook;
+  let previousChapter;
   try {
     const result = await invoke(action, ...args);
     if (!result) {
       status.textContent = '';
       return;
     }
-    const previousBook = action === 'shelf' ? book?.id : null;
-    const previousChapter = action === 'shelf' ? chapter?.id : null;
+    if (action === 'shelf' && result.books.some(item => item.online && item.id === book?.id)) {
+      previousBook = book.id;
+      previousChapter = chapter?.id;
+    }
     shelf = result;
     if (result.language) language = result.language;
     book = chapter = manuscript = chapterError = undefined;
     render();
     status.textContent = '';
-    if (previousBook && shelf.books.some(item => item.online && item.id === previousBook)) {
-      working = false;
-      await openBook(previousBook, previousChapter);
-    }
   } catch (error) {
     status.textContent = t(error.message);
     render();
+    return;
   } finally {
-    working = false;
+    setWorking(false);
   }
+  if (previousBook) await openBook(previousBook, previousChapter);
 }
 
 async function openBook(id, previousChapter) {
