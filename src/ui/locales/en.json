@@ -91,5 +91,6 @@
   "resetSettings": "Reset local settings",
   "resetSettingsDetail": "Codex will save a copy of the original file. You will need to reconnect your libraries and set your preferences again.",
   "settingsBackup": "Original settings saved to {file}",
-  "cancel": "Cancel"
+  "cancel": "Cancel",
+  "hardLinksUnsupported": "This location does not support hard links. Choose a Codex Library folder on a local disk that supports hard links, or copy your existing Codex Library there and reconnect it."
 }

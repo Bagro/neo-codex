@@ -1,6 +1,6 @@
 # Current state
 
-Phase 1 incorporates the minor changes from its independent technical review. The owner approved the bookshelf and the direction for library-level entities. Approval of the revised architecture text and authorization to start Phase 2 are pending. [Decisions](DECISIONS.md) · [Roadmap](../docs/roadmap.md)
+The independent Phase 1 targeted re-review found no blocking issues. The owner approved the revised architecture and authorized Phase 2. The final Phase 1 corrections recover verified interrupted publications and report unsupported hard-link operations in both languages. All 20 Node tests passed on macOS arm64 with Node 24.14.0. [Review resolutions](../docs/phase-1-review.md#targeted-re-review)
 
 - The Phase 1 independent verdict was **APPROVED WITH MINOR CHANGES**. New binding IDs are deterministic and existing IDs survive relinks. Malformed, newer and conflicting bindings produce per-file diagnostics. The shelf remains readable and binding changes pause until unresolved files are repaired. The unsupported-book error has its own message. [Review resolutions](../docs/phase-1-review.md)
 - Main owns setup paths. Machine settings recovery requires explicit confirmation and retains the original bytes. New libraries get Git attributes when the filename is free. The bookshelf retains the owner-approved NEO shelf order, cover composition and bilingual interface. [Architecture](../docs/architecture.md)

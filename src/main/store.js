@@ -23,9 +23,48 @@ function discoveredId(sourceId, folderId) {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
-export async function snapshot(root, parts) {
+const sameEntry = (a, b) => a.ino === b.ino && a.dev === b.dev;
+const temporaryPrefix = name => '.codex-publish-' + createHash('sha256').update(name).digest('hex') + '-';
+
+async function recoverPublication(root, parts, guard, info) {
+  if (process.getuid && info.uid !== process.getuid()) throw fail('unsafe');
+  const parentParts = parts.slice(0, -1);
+  const parent = await entry(root, parentParts, true);
+  const prefix = temporaryPrefix(parts.at(-1));
+  const names = (await fs.readdir(parent.location)).filter(name =>
+    name.startsWith(prefix) && name.endsWith('.tmp') && uuid(name.slice(prefix.length, -4)));
+  for (const name of names) {
+    const temporary = [...parentParts, name];
+    const candidate = await entry(root, temporary).catch(() => null);
+    if (!candidate || !sameEntry(info, candidate.info)) continue;
+    await guard();
+    const currentParent = await entry(root, parentParts, true);
+    const target = await entry(root, parts);
+    const temp = await entry(root, temporary).catch(() => null);
+    if (sameEntry(info, target.info) && target.info.nlink === 1) return;
+    if (!temp || !sameEntry(parent.info, currentParent.info) ||
+      ![target.info, temp.info].every(item => sameEntry(info, item) && item.nlink === 2)) {
+      throw fail('unsafe');
+    }
+    // Both names refer to this publication's inode and there are no other links.
+    await fs.unlink(temp.location).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    const published = await entry(root, parts);
+    if (!sameEntry(info, published.info) || published.info.nlink !== 1) throw fail('unsafe');
+    return;
+  }
+  const published = await entry(root, parts);
+  if (!sameEntry(info, published.info) || published.info.nlink !== 1) throw fail('unsafe');
+}
+
+export async function snapshot(root, parts, { guard } = {}) {
   try {
-    const { location, info } = await entry(root, parts);
+    let { location, info } = await entry(root, parts);
+    if (guard && info.nlink === 2) {
+      await recoverPublication(root, parts, guard, info);
+      ({ location, info } = await entry(root, parts));
+    }
     const file = await fs.open(location, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW || 0));
     try {
       const current = await file.stat();
@@ -39,7 +78,7 @@ export async function snapshot(root, parts) {
         offset += bytesRead;
       }
       const after = await file.stat();
-      if (offset !== current.size || current.ctimeMs !== after.ctimeMs ||
+      if (offset !== current.size || after.nlink !== 1 || current.ctimeMs !== after.ctimeMs ||
         current.mtimeMs !== after.mtimeMs) throw fail('conflict');
       return data.subarray(0, offset);
     } finally {
@@ -56,12 +95,16 @@ function sameBytes(a, b) {
 }
 
 export async function replace(root, parts, expected, bytes, {
-  platform = process.platform, rename = fs.rename, link = fs.link, wait = delay, guard = async () => {}
+  platform = process.platform, rename = fs.rename, link = fs.link, unlink = fs.unlink,
+  wait = delay, guard = async () => {}
 } = {}) {
   const parentParts = parts.slice(0, -1);
   const target = path.join(root, ...parts);
-  const temp = path.join(path.dirname(target), '.codex-' + randomUUID() + '.tmp');
+  const tempParts = [...parentParts, temporaryPrefix(parts.at(-1)) + randomUUID() + '.tmp'];
+  const temp = path.join(root, ...tempParts);
   let created = false;
+  let published = false;
+  let identity;
   let directory;
   async function checkParent() {
     const parent = await entry(root, parentParts, true);
@@ -79,6 +122,7 @@ export async function replace(root, parts, expected, bytes, {
     const fd = await fs.open(temp, 'wx', 0o600);
     created = true;
     try {
+      identity = await fd.stat();
       await fd.writeFile(bytes);
       await fd.sync();
     } finally {
@@ -86,12 +130,15 @@ export async function replace(root, parts, expected, bytes, {
     }
     for (const delayMs of [50, 100, 200, null]) {
       await checkWrite();
-      if (!sameBytes(expected, await snapshot(root, parts))) throw fail('conflict');
+      if (!sameBytes(expected, await snapshot(root, parts, { guard }))) throw fail('conflict');
       await checkWrite();
+      const staging = await entry(root, tempParts);
+      if (!sameEntry(identity, staging.info) || staging.info.nlink !== 1) throw fail('unsafe');
       try {
         if (expected === null) {
           // Publish complete bytes without replacing a file created after the check.
           await link(temp, target);
+          published = true;
         } else {
           await rename(temp, target);
           created = false;
@@ -99,6 +146,9 @@ export async function replace(root, parts, expected, bytes, {
         return;
       } catch (error) {
         if (expected === null && error.code === 'EEXIST') throw fail('conflict');
+        if (expected === null && ['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'].includes(error.code)) {
+          throw fail('hardLinksUnsupported');
+        }
         if (platform !== 'win32' || delayMs === null ||
           !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) throw error;
         await wait(delayMs);
@@ -106,7 +156,15 @@ export async function replace(root, parts, expected, bytes, {
     }
   } finally {
     if (created) {
-      await checkParent().then(() => fs.unlink(temp)).catch(() => {});
+      await checkWrite().then(async () => {
+        const staging = await entry(root, tempParts);
+        if (!identity || !sameEntry(identity, staging.info) || staging.info.nlink !== (published ? 2 : 1)) return;
+        if (published) {
+          const target = await entry(root, parts);
+          if (!sameEntry(identity, target.info) || target.info.nlink !== 2) return;
+        }
+        await unlink(temp);
+      }).catch(() => {});
     }
   }
 }
@@ -163,7 +221,7 @@ async function checkAncestors(root) {
   }
 }
 
-export async function openStore(location, exclusions, { create = true } = {}) {
+export async function openStore(location, exclusions, { create = true, link = fs.link } = {}) {
   const root = await canonical(location);
   const guard = async () => {
     if (!samePath(root, await canonical(root))) throw fail('unsafe');
@@ -174,27 +232,43 @@ export async function openStore(location, exclusions, { create = true } = {}) {
   };
   await guard();
   await checkAncestors(root);
-  const raw = await snapshot(root, ['library.json']);
+  const read = parts => snapshot(root, parts, { guard });
+  const raw = await read(['library.json']);
   if (!raw) {
     if (!create) throw fail('ENOENT');
     // Only the chosen final folder may be created. Its parent must exist.
-    await fs.mkdir(root, { mode: 0o700 }).catch(error => {
+    const created = await fs.mkdir(root, { mode: 0o700 }).then(() => true).catch(error => {
       if (error.code !== 'EEXIST') throw error;
+      return false;
     });
-    const { location } = await entry(root, [], true);
-    const names = await fs.readdir(location);
+    const { location, info } = await entry(root, [], true);
+    let names = await fs.readdir(location);
+    if (names.includes('.gitattributes') && names.some(name => name.startsWith(temporaryPrefix('.gitattributes')))) {
+      await read(['.gitattributes']);
+      names = await fs.readdir(location);
+    }
     if (names.some(name => !['.git', '.gitattributes', '.gitignore', '.DS_Store', 'Thumbs.db', 'Desktop.ini'].includes(name))) {
       throw fail('nonempty');
     }
-    if (!names.includes('.gitattributes')) {
-      await replace(root, ['.gitattributes'], null, Buffer.from('*.json text eol=lf\n'), { guard });
+    try {
+      if (!names.includes('.gitattributes')) {
+        await replace(root, ['.gitattributes'], null, Buffer.from('*.json text eol=lf\n'), { guard, link });
+      }
+      await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [] }), { guard, link });
+    } catch (error) {
+      if (created && error.code === 'hardLinksUnsupported') {
+        // Only remove the directory this attempt created, and only if empty.
+        await guard().then(() => entry(root, [], true)).then(current => {
+          if (sameEntry(info, current.info)) return fs.rmdir(root);
+        }).catch(() => {});
+      }
+      throw error;
     }
-    await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [] }), { guard });
   } else {
     libraryData(raw);
   }
   async function load() {
-    const metadata = await snapshot(root, ['library.json']);
+    const metadata = await read(['library.json']);
     if (!metadata) throw fail('conflict');
     const data = libraryData(metadata);
     const groups = new Map();
@@ -209,7 +283,7 @@ export async function openStore(location, exclusions, { create = true } = {}) {
       const id = name.slice(0, -5);
       try {
         if (!name.endsWith('.json') || !bindingUuid(id)) throw fail('malformed');
-        const raw = await snapshot(root, ['books', name]);
+        const raw = await read(['books', name]);
         if (!raw) throw fail('changed');
         const binding = bindingData(raw, id, data.sources);
         const key = JSON.stringify([binding.sourceId, binding.folderId]);
@@ -238,7 +312,7 @@ export async function openStore(location, exclusions, { create = true } = {}) {
 
   const bindingGuard = state => async () => {
     await guard();
-    if (!(await snapshot(root, ['library.json']))?.equals(state.metadata)) throw fail('conflict');
+    if (!(await read(['library.json']))?.equals(state.metadata)) throw fail('conflict');
   };
 
   return {

@@ -47,7 +47,7 @@ export async function workspace(profile, documents) {
   let settings = emptySettings();
   let recovery;
   try {
-    saved = await snapshot(profile, settingsFile);
+    saved = await snapshot(profile, settingsFile, { guard: async () => {} });
     if (saved) settings = readSettings(saved);
   } catch (error) {
     recovery = {
@@ -133,7 +133,7 @@ export async function workspace(profile, documents) {
       try {
         occupied = await library.syncBindings(state, active, found, { discover: !hasMissing });
       } catch (error) {
-        if (!['conflict', 'bindingBlocked'].includes(error.code)) throw error;
+        if (!['conflict', 'bindingBlocked', 'hardLinksUnsupported'].includes(error.code)) throw error;
         result.warnings.push({ kind: error.code });
       }
       state = await library.load();

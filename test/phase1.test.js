@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { coverPlan, issue, readBook, readChapter, readCover, scan } from '../src/main/neo.js';
 import { canonical, entry, samePath, separate } from '../src/main/paths.js';
-import { bindingBytes, libraryBytes, openStore, replace } from '../src/main/store.js';
+import { bindingBytes, libraryBytes, openStore, replace, snapshot } from '../src/main/store.js';
 import { workspace } from '../src/main/workspace.js';
 import { fixture, jsonFile, tree } from './fixture.js';
 
@@ -408,6 +408,54 @@ test('new-file publication preserves a competing destination', async t => {
   }), { code: 'conflict' });
   assert.equal(await fs.readFile(path.join(root, 'data.json'), 'utf8'), 'competing bytes');
   assert.deepEqual(await fs.readdir(root), ['data.json']);
+});
+
+test('interrupted publication and failed unlink recover only the owned temporary name', async t => {
+  const root = await temp(t);
+  const bytes = Buffer.from('published bytes');
+  const recover = { guard: async () => {} };
+  const crash = Object.assign(new Error('interrupted after link'), { code: 'EIO' });
+  await assert.rejects(replace(root, ['crash.json'], null, bytes, {
+    link: async (temp, target) => {
+      await fs.link(temp, target);
+      throw crash;
+    }
+  }), crash);
+  assert.equal((await fs.stat(path.join(root, 'crash.json'))).nlink, 2);
+  assert.deepEqual(await snapshot(root, ['crash.json'], recover), bytes);
+
+  await replace(root, ['unlink.json'], null, bytes, { unlink: async () => { throw crash; } });
+  assert.equal((await fs.stat(path.join(root, 'unlink.json'))).nlink, 2);
+  await assert.rejects(snapshot(root, ['unlink.json']), { code: 'unsafe' });
+  await assert.rejects(snapshot(root, ['unlink.json'], { guard: async () => { throw crash; } }), crash);
+  const extra = path.join(root, 'extra.json');
+  await fs.link(path.join(root, 'unlink.json'), extra);
+  const before = await fs.readdir(root);
+  await assert.rejects(snapshot(root, ['unlink.json'], recover), { code: 'unsafe' });
+  assert.deepEqual(await fs.readdir(root), before);
+  await fs.unlink(extra);
+  assert.deepEqual(await snapshot(root, ['unlink.json'], recover), bytes);
+
+  await fs.link(path.join(root, 'crash.json'), extra);
+  await assert.rejects(snapshot(root, ['crash.json'], recover), { code: 'unsafe' });
+  assert.deepEqual(await fs.readdir(root), ['crash.json', 'extra.json', 'unlink.json']);
+});
+
+test('unsupported hard links are distinct from permissions and leave no setup artifacts', async t => {
+  const root = await temp(t);
+  const linkFailure = code => async () => { throw Object.assign(new Error(code), { code }); };
+  const fresh = path.join(root, 'Codex');
+  await assert.rejects(openStore(fresh, () => [], { link: linkFailure('ENOTSUP') }),
+    { code: 'hardLinksUnsupported' });
+  assert.deepEqual(await fs.readdir(root), []);
+  await fs.mkdir(fresh);
+  await fs.writeFile(path.join(fresh, '.gitattributes'), 'existing');
+  await assert.rejects(openStore(fresh, () => [], { link: linkFailure('EXDEV') }),
+    { code: 'hardLinksUnsupported' });
+  await assert.rejects(openStore(fresh, () => [], { link: linkFailure('EACCES') }),
+    { code: 'EACCES' });
+  assert.deepEqual(await fs.readdir(fresh), ['.gitattributes']);
+  assert.equal(await fs.readFile(path.join(fresh, '.gitattributes'), 'utf8'), 'existing');
 });
 
 test('malformed machine settings require a reset and retain their original bytes', async t => {

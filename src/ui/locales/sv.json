@@ -91,5 +91,6 @@
   "resetSettings": "Återställ lokala inställningar",
   "resetSettingsDetail": "Codex sparar en kopia av originalfilen. Du behöver ansluta biblioteken igen och göra om dina inställningar.",
   "settingsBackup": "De ursprungliga inställningarna sparades i {file}",
-  "cancel": "Avbryt"
+  "cancel": "Avbryt",
+  "hardLinksUnsupported": "Den här platsen stöder inte hårda länkar. Välj en Codex-biblioteksmapp på en lokal disk som stöder hårda länkar, eller kopiera ditt befintliga Codex-bibliotek dit och anslut det igen."
 }

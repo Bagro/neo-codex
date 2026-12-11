@@ -14,7 +14,7 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
-  'bindingBlocked', 'bindingOccupied', 'settingsRecovery']);
+  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
 app.commandLine.appendSwitch('disable-background-networking');

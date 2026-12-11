@@ -18,3 +18,11 @@ The full audit reported 11 moderate and 1 high finding before remediation. The n
 The full audit now reports **11 moderate, 0 high**. The remaining reports trace to glob and minimatch in the Electron Builder development chain. npm proposes downgrading Electron Builder to 25.1.0. Keep the existing builder pin and revisit the moderate findings before release packaging. The production-only audit reports **0** and the unpacked application excludes npm build tools. [Glob advisory](https://github.com/advisories/GHSA-c6wh-w8c3-cv3g) · [Minimatch amplification advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249) · [Minimatch escaping advisory](https://github.com/advisories/GHSA-c859-jr93-m5j4)
 
 The patched tar created a disposable archive that the pinned node-gyp extracted through its local-header install path. The unsigned macOS arm64 development package assembled using the pinned Electron 45.7.0 distribution. Linux and Windows packaging and offline launch of the unpacked builds remain open.
+
+## Targeted re-review
+
+The owner reported that the independent targeted re-review found no blocking issues and authorized Phase 2. Two follow-up items were resolved before Phase 2 implementation.
+
+- Publication now stages files under a reserved name tied to the destination filename. After interruption, Codex verifies the sibling name, directory and file identities, ownership on POSIX, and a link count of exactly two before removing the temporary name. It verifies the destination again before reading. Unrecognized or ambiguous links, including legacy temporary names without a destination identifier, are preserved.
+- Explicit hard-link capability failures show localized instructions to select a suitable local disk. Permission failures retain their own handling. Failed setup removes its temporary file and, when safely empty, the directory it created.
+- All 20 Node tests passed on macOS arm64 with Node 24.14.0, including interrupted publication, failed unlink, an extra link, and unsupported filesystem errors.
