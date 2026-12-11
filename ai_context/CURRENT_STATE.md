@@ -4,8 +4,7 @@ Phase 1 implementation is at the owner evaluation boundary. Phase 2 awaits an ow
 
 - Phase 0 independent re-review verdict was **APPROVED WITH MINOR CHANGES**. The owner approved the Phase 0 foundation and authorized Phase 1 on December 11, 2026. Both minor changes are incorporated, covering Phase 1 storage and the native placeholder dependency approval gate. [Decisions](DECISIONS.md) · [Roadmap](../docs/roadmap.md)
 - Phase 1 includes an independent bilingual Electron shell, a read-only NEO reader, shelf ordering and unshelved novel discovery, original NEO seeded art and raster covers, chapter discovery, plain-text scenes, and a separate versioned Codex Library. Local settings, source mappings and Electron runtime paths use OS per-user application data. [Architecture](../docs/architecture.md)
-- The owner initialized the project repository on an unborn `main` and configured `origin` for `Bagro/neo-codex`. All 35 eligible files matched the original Phase 1 bundle before the evaluation edits. The managed workspace denied writing `.git/FETCH_HEAD` and the object pack directory, so the project checkout still needs its branch and index attached. The verified bundle preserves both original commits and the evaluation follow-up. The project's remote configuration remains as supplied.
-- A normal push from a temporary checkout created GitHub `main` at evaluation commit `676c2ae`. A follow-up dry run confirmed that the local branch and remote branch matched at that commit. The repository status update follows it in the same history.
+- The project checkout is attached to `main` and tracks the configured GitHub `origin/main` for `Bagro/neo-codex`. The branch preserves the original Phase 0 commit `24f0502` and Phase 1 commit `ffd7381`, followed by the owner evaluation and publication documentation. The checkout and tracked working files matched the published history before this status update.
 
 ## Verification and open checks
 
