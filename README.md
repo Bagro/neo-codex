@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-Phase 1 is ready for owner evaluation as a local-library implementation. It includes bilingual setup, the NEO shelf arrangement and cover typography, and read-only chapter and scene browsing. The pinned desktop smoke test passed on macOS arm64. Cross-platform acceptance checks remain open. See the [verification record](ai_context/CURRENT_STATE.md).
+Phase 1 incorporates the independent review fixes. The revised Phase 2 architecture and authorization to start Phase 2 await owner approval. It includes bilingual setup, the NEO shelf arrangement and cover typography, and read-only chapter and scene browsing. The pinned desktop smoke test passed on macOS arm64. Cross-platform acceptance checks remain open. See the [verification record](ai_context/CURRENT_STATE.md).
 
 ## Run and test
 
@@ -31,7 +31,7 @@ The version check should print `v45.7.0`, the Electron pin in `package.json` and
 2. Confirm **NEO Codex Library** alongside the selected NEO Library, or choose another empty folder or an existing Codex Library. When reconnecting an existing Codex Library, select its saved source to retain the book bindings. The libraries must be in separate, non-nested folders.
 3. Pick a book, then a chapter. Later launches open the bookshelf using your saved local configuration.
 
-Use **View** to refresh the bookshelf, change between English and Svenska, or select Paper, Night or Light. Use **File → Libraries** to locate a moved source or Codex Library. For a renamed book folder, use **Relink book** on its saved tile.
+Use **View** to refresh the bookshelf, change between English and Svenska, or select Paper, Night or Light. Use **File → Libraries** to locate a moved source or Codex Library. For a renamed book folder, use **Relink book** on its saved tile. If the bookshelf reports a binding problem, follow the guidance for the named file and refresh after resolving it. If local settings are malformed, the recovery view shows their path. Confirming a reset saves the original settings in a local backup.
 
 Use fully local folders. Recognized cloud-provider roots can be unavailable even when their files are downloaded. The Phase 1 compatibility target covers desktop novels. Screenplays and composed volumes are outside that target.
 
@@ -43,9 +43,9 @@ npm run test:desktop
 npm run package
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles to check first launch, relaunch and reconnecting an existing Codex Library. `npm run package` builds an unpacked development package for the host system under `dist/`.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the two-machine merge test. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles to check first launch, relaunch, reconnecting an existing Codex Library, and confirming or canceling local settings recovery. `npm run package` builds an unpacked development package for the host system under `dist/`.
 
-Use a fully local checkout for Git synchronization. In the Codex Library's root `.gitattributes`, add `*.json text eol=lf` for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
+Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
 ## Project documents
 

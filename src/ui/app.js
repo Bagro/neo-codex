@@ -76,7 +76,9 @@ function renderLibraries() {
     actions.append(select, button(t('remap'), () => update('chooseSource', shelf.active)));
   }
   if (shelf?.hasCodex) actions.append(button(t('chooseSource'), () => update('chooseSource')));
-  if (!shelf || shelf.hasCodex) actions.append(button(t('chooseCodex'), () => update('chooseCodex')));
+  if (!shelf?.recovery && (!shelf || shelf.hasCodex)) {
+    actions.append(button(t('chooseCodex'), () => update('chooseCodex')));
+  }
 }
 
 function titleOf(item) {
@@ -104,7 +106,7 @@ function tile(item) {
     const controls = node('div', '', 'relink');
     controls.append(select, button(t('relink'), () => update('relink', item.bindingId, select.value)));
     card.append(controls);
-  } else if (item.online && !item.bindingId) {
+  } else if (item.canBind) {
     card.append(button(t('keepBook'), () => update('bind', item.id)));
   }
   return card;
@@ -164,7 +166,7 @@ function renderSetup() {
         button(t('useDefault'), () => update(useDefault), 'btn-gold'));
     }
     intro.append(button(t(shelf.defaultSource ? 'chooseOtherSource' : 'chooseSource'),
-      () => preparing ? update(pick, shelf.defaultSource) : update(pick),
+      () => update(pick),
       shelf.defaultSource ? undefined : 'btn-gold'));
   } else {
     intro.append(node('h1', t('codexHeading')), node('p', t('codexIntro')),
@@ -173,8 +175,7 @@ function renderSetup() {
       const select = selectBox([
         ['', t('pickSavedSource')], ...destination.sources.map(sourceOption), ['new', t('newSource')]
       ], t('sourceLabel'));
-      const open = button(t('openCodex'), () => update('configure', destination.location,
-        select.value), 'btn-gold');
+      const open = button(t('openCodex'), () => update('configure', select.value), 'btn-gold');
       select.value = destination.sourceId || '';
       open.disabled = !select.value;
       select.addEventListener('change', () => {
@@ -184,9 +185,9 @@ function renderSetup() {
       intro.append(node('p', t('existingCodexIntro')), select, open);
     } else {
       intro.append(button(t(destination ? 'openCodex' : 'useCodexDefault'), () => destination
-        ? update('configure', destination.location) : update('inspectCodex', setup.codex), 'btn-gold'));
+        ? update('configure') : update('inspectCodex'), 'btn-gold'));
     }
-    intro.append(button(t('chooseOtherCodex'), () => update('pickSetupCodex', setup.codex)),
+    intro.append(button(t('chooseOtherCodex'), () => update('pickSetupCodex')),
       button(t('back'), () => {
         setup = destination = undefined;
         renderShelf();
@@ -198,6 +199,26 @@ function renderSetup() {
 function renderShelf() {
   content.replaceChildren();
   if (!shelf) return;
+  if (shelf.recovery) {
+    const { file, kind, canReset } = shelf.recovery;
+    const panel = node('section', '', 'setup');
+    panel.append(node('h1', t('settingsRecovery')), node('p', file, 'location'),
+      node('p', t('settings_' + kind)));
+    if (canReset) panel.append(button(t('resetSettings'), () => update('resetSettings'), 'btn-gold'));
+    content.append(panel);
+    return;
+  }
+  if (shelf.bindingProblems.length) {
+    const details = node('details', '', 'notice');
+    details.open = true;
+    details.append(node('summary', t('bindingProblems')));
+    const issues = node('ul');
+    for (const { file, kind, folderId } of shelf.bindingProblems) {
+      issues.append(node('li', file + ' · ' + t('binding_' + kind, { folderId })));
+    }
+    details.append(issues);
+    content.append(details);
+  }
   if (!shelf.active) {
     renderSetup();
     return;
@@ -319,10 +340,10 @@ async function update(action, ...args) {
       }
       return;
     }
-    if (action === 'inspectCodex' && !result.length) {
-      result = await invoke('configure', args[0]);
+    if (action === 'inspectCodex' && !result.sources.length) {
+      result = await invoke('configure');
     } else if (action === 'inspectCodex' || action === 'pickSetupCodex') {
-      if (result) destination = action === 'inspectCodex' ? { location: args[0], sources: result } : result;
+      if (result) destination = result;
       return;
     }
     if (!result) {
@@ -333,7 +354,7 @@ async function update(action, ...args) {
       previousBook = book.id;
       previousChapter = chapter?.id;
     }
-    status.textContent = '';
+    status.textContent = result.settingsBackup ? t('settingsBackup', { file: result.settingsBackup }) : '';
     shelf = result;
     if (shelf.hasCodex) setup = destination = undefined;
     if (result.language) language = result.language;

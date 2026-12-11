@@ -105,7 +105,7 @@ async function json(root, parts) {
 
 export function issue(error) {
   if (error.code === 'ENOENT') return 'missing';
-  if (['unavailable', 'unsafe', 'malformed', 'changed'].includes(error.code)) return error.code;
+  if (['unavailable', 'unsafe', 'malformed', 'changed', 'unsupported'].includes(error.code)) return error.code;
   return 'unreadable';
 }
 

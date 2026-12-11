@@ -5,7 +5,7 @@ import path from 'node:path';
 import { app, Menu } from 'electron';
 import { tree } from './fixture.js';
 
-export async function smoke(window, load, run, setPicker) {
+export async function smoke(window, load, run, setPicker, setConfirm) {
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
   const before = await tree(source);
   const contents = window.webContents;
@@ -32,7 +32,7 @@ export async function smoke(window, load, run, setPicker) {
     const loading = load();
     debuggerApi.attach('1.3');
     await Promise.all([loading, debuggerApi.sendCommand('Network.enable')]);
-    await checkInterface(window, evaluate, run, remoteRequests, source, setPicker);
+    await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm);
     assert.deepEqual(await tree(source), before);
     // The hostile chapter fixture deliberately includes an inline onerror handler.
     const unexpectedErrors = messages.filter(({ level, sourceId, message }) =>
@@ -75,7 +75,7 @@ export async function smoke(window, load, run, setPicker) {
   }
 }
 
-async function checkInterface(window, evaluate, run, remoteRequests, source, setPicker) {
+async function checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm) {
   async function until(expression) {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (await evaluate(expression)) return;
@@ -102,6 +102,32 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
 
   const scenario = process.env.NEO_CODEX_TEST_SCENARIO;
+  if (scenario === 'recovery') {
+    await until("document.querySelector('.setup .location')?.textContent.endsWith('settings.json')");
+    const swedish = await evaluate("document.documentElement.lang === 'sv'");
+    const reset = swedish ? 'Återställ lokala inställningar' : 'Reset local settings';
+    const profile = process.env.NEO_CODEX_TEST_PROFILE;
+    const settings = path.join(profile, 'settings.json');
+    let response = 0;
+    setConfirm(async options => {
+      assert.equal(options.defaultId, 0);
+      assert.equal(options.cancelId, 0);
+      return { response };
+    });
+    await click(reset);
+    await until(`(${control(reset)})?.disabled === false`);
+    assert.equal(await readFile(settings, 'utf8'), '{');
+    assert.ok(!(await readdir(profile)).some(name => name.startsWith('settings-backup-')));
+    response = 1;
+    await click(reset);
+    await until("document.querySelector('.setup .location')?.textContent.endsWith('settings.json') !== true && document.querySelector('.setup button')");
+    const backup = (await readdir(profile)).find(name => name.startsWith('settings-backup-'));
+    assert.ok(backup);
+    assert.equal(await readFile(path.join(profile, backup), 'utf8'), '{');
+    assert.deepEqual(JSON.parse(await readFile(settings, 'utf8')), { version: 1, paths: {} });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   const custom = process.env.NEO_CODEX_TEST_CUSTOM;
   const portable = scenario === 'custom' ? custom : path.join(path.dirname(source), 'NEO Codex Library');
   if (scenario !== 'returning') {
@@ -129,7 +155,15 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
       await click('Choose another NEO Library…');
       await click('Choose another folder…');
       await until("document.querySelector('.setup select')?.options.length === 3");
-      assert.deepEqual(shown.map(options => options.defaultPath), [source, source, path.dirname(source)]);
+      const spoof = path.join(path.dirname(custom), 'Unpicked Codex Library');
+      assert.equal((await evaluate(`window.codex.inspectCodex(${JSON.stringify(spoof)})`)).value.location,
+        path.join(path.dirname(source), 'NEO Codex Library'));
+      assert.equal((await evaluate(`window.codex.configure(${JSON.stringify(spoof)})`)).error, 'conflict');
+      await assert.rejects(readdir(spoof), { code: 'ENOENT' });
+      picks.push(custom);
+      await click('Choose another folder…');
+      await until("document.querySelector('.setup select')?.options.length === 3 && !document.querySelector('.setup select').disabled");
+      assert.deepEqual(shown.map(options => options.defaultPath), [source, source, path.dirname(source), path.dirname(source)]);
       assert.equal(await evaluate(`(${control('Open Codex Library')}).disabled`), true);
       await evaluate(`const option = document.querySelector('.setup select');
         option.selectedIndex = 1; option.dispatchEvent(new Event('change'))`);
@@ -194,5 +228,5 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   assert.equal(app.getPath('logs'), path.join(profile, 'logs'));
   const settings = JSON.parse(await readFile(path.join(profile, 'settings.json'), 'utf8'));
   assert.equal(settings.codex, portable);
-  assert.deepEqual((await readdir(portable)).sort(), ['books', 'library.json']);
+  assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', 'books', 'library.json']);
 }

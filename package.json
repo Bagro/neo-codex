@@ -18,6 +18,9 @@
     "electron": "45.7.0",
     "electron-builder": "26.18.0"
   },
+  "overrides": {
+    "tar": "8.0.2"
+  },
   "build": {
     "appId": "org.neocodex.desktop",
     "productName": "NEO Codex",

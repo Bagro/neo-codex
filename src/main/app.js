@@ -3,7 +3,7 @@ import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { separate } from './paths.js';
+import { samePath, separate } from './paths.js';
 import { workspace } from './workspace.js';
 import { issue } from './neo.js';
 
@@ -13,7 +13,8 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
-const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty']);
+const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
+  'bindingBlocked', 'bindingOccupied', 'settingsRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
 app.commandLine.appendSwitch('disable-background-networking');
@@ -38,7 +39,12 @@ function profilePaths() {
   const appData = testing ? process.env.NEO_CODEX_TEST_PROFILE : path.join(app.getPath('appData'), 'neo-codex');
   const profile = path.join(canonicalStartup(path.dirname(appData)), path.basename(appData));
   const protect = directory => {
-    if (canonicalStartup(directory) !== directory) throw new Error('Invalid runtime directory');
+    if (!samePath(canonicalStartup(directory), directory)) throw new Error('Invalid runtime directory');
+    try {
+      if (lstatSync(directory).isSymbolicLink()) throw new Error('Linked runtime directory');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
     for (const name of ['book.json', 'library.json', '_catalog.txt']) {
       try {
         lstatSync(path.join(directory, name));
@@ -91,12 +97,11 @@ async function start() {
     callback({ cancel: !details.url.startsWith('codex://app/') && !details.url.startsWith('data:image/') });
   });
 
-  // Preserve a usable window and localized error when machine settings cannot be read.
-  const available = await workspace(profile, documents).then(run => ({ run }), error => ({ error }));
+  const run = await workspace(profile, documents);
   const catalogs = Object.fromEntries(await Promise.all(['en', 'sv'].map(async language =>
     [language, JSON.parse(await readFile(path.join(ui, 'locales', language + '.json'), 'utf8'))])));
   const systemLanguage = app.getLocale().split('-')[0];
-  const preferences = available.run ? await available.run('preferences') : {};
+  const preferences = await run('preferences');
   let language = Object.hasOwn(catalogs, preferences.language) ? preferences.language
     : Object.hasOwn(catalogs, systemLanguage) ? systemLanguage : 'en';
   let theme = preferences.theme || 'paper';
@@ -154,7 +159,6 @@ async function start() {
       if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame ||
         event.senderFrame.url !== homePage) return { error: 'unsafe' };
       try {
-        if (available.error) throw available.error;
         return { value: await handler(...args) };
       } catch (error) {
         if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
@@ -162,16 +166,26 @@ async function start() {
       }
     });
   }
-  const run = (...args) => available.run(...args);
   let pickDirectory = options => dialog.showOpenDialog(window, options);
+  let confirmReset = options => dialog.showMessageBox(window, options);
   const choose = async (title, defaultPath) => {
     const result = await pickDirectory({ title: label(title), defaultPath, properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
   };
-  for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind',
-    'prepareSource', 'inspectCodex', 'configure']) {
+  for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind']) {
     handle(name, (...args) => run(name, ...args));
   }
+  handle('prepareSource', () => run('prepareSource'));
+  handle('inspectCodex', () => run('inspectCodex'));
+  handle('configure', sourceId => run('configure', sourceId));
+  handle('resetSettings', async () => {
+    if (!(await run('shelf')).recovery?.canReset) return;
+    const { response } = await confirmReset({
+      type: 'warning', message: label('resetSettings'), detail: label('resetSettingsDetail'),
+      buttons: [label('cancel'), label('resetSettings')], defaultId: 0, cancelId: 0
+    });
+    if (response === 1) return run('resetSettings');
+  });
   for (const name of ['language', 'theme']) {
     handle(name, async value => {
       await run(name, value);
@@ -188,23 +202,25 @@ async function start() {
     const location = await choose('chooseCodex');
     if (location) return run('chooseCodex', location);
   });
-  handle('pickSetupCodex', async suggestion => {
-    const location = await choose('chooseCodex', path.dirname(suggestion));
-    if (location) return { location, sources: await run('inspectCodex', location) };
+  handle('pickSetupCodex', async () => {
+    const suggestion = await run('suggestedCodex');
+    const location = await choose('chooseCodex', suggestion ? path.dirname(suggestion) : documents);
+    if (location) return run('inspectCodex', location);
   });
   handle('chooseSource', async existingId => {
     const location = await choose('chooseSource', documents);
     if (location) return run('selectSource', location, existingId);
   });
-  handle('pickSetupSource', async suggestion => {
-    const location = await choose('chooseSource', suggestion || documents);
+  handle('pickSetupSource', async () => {
+    const location = await choose('chooseSource', await run('suggestedSource'));
     if (location) return run('prepareSource', location);
   });
   show();
 
   if (testing) {
     const { smoke } = await import('../../test/desktop-smoke.js');
-    await smoke(window, () => window.loadURL(homePage), run, picker => { pickDirectory = picker; });
+    await smoke(window, () => window.loadURL(homePage), run,
+      picker => { pickDirectory = picker; }, confirm => { confirmReset = confirm; });
     console.log(`Desktop checks passed (Electron ${process.versions.electron})`);
     app.exit(0);
   }

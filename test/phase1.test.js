@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { coverPlan, issue, readBook, readChapter, readCover, scan } from '../src/main/neo.js';
+import { canonical, entry, samePath, separate } from '../src/main/paths.js';
 import { bindingBytes, libraryBytes, openStore, replace } from '../src/main/store.js';
 import { workspace } from '../src/main/workspace.js';
 import { fixture, jsonFile, tree } from './fixture.js';
@@ -29,12 +31,16 @@ test('discovery and portable bindings leave a read-only NEO tree unchanged', asy
     assert.deepEqual(setup, { source, codex: path.join(root, 'NEO Codex Library') });
     assert.deepEqual(await fs.readdir(profile), []);
     await assert.rejects(fs.lstat(setup.codex), { code: 'ENOENT' });
-    await assert.rejects(run('configure', path.join(source, 'nested')), { code: 'overlap' });
-    await assert.rejects(run('configure', root), { code: 'overlap' });
+    await assert.rejects(run('inspectCodex', path.join(source, 'nested')), { code: 'overlap' });
+    await assert.rejects(run('inspectCodex', root), { code: 'overlap' });
     const overlapLink = path.join(root, 'overlap-link');
     await fs.symlink(source, overlapLink, 'junction');
-    await assert.rejects(run('configure', overlapLink), { code: 'overlap' });
-    const shelf = await run('configure', setup.codex);
+    await assert.rejects(run('inspectCodex', overlapLink), { code: 'overlap' });
+    await assert.rejects(run('configure'), { code: 'conflict' });
+    await run('inspectCodex');
+    await assert.rejects(run('configure', path.join(root, 'unpicked')), { code: 'conflict' });
+    const shelf = await run('configure');
+    assert.equal(await fs.readFile(path.join(setup.codex, '.gitattributes'), 'utf8'), '*.json text eol=lf\n');
     assert.deepEqual(shelf.shelves, [
       { name: 'Sjöar', bookIds: ['book-night'] },
       { name: 'Forest', bookIds: ['book-forest'] },
@@ -75,7 +81,11 @@ test('moved root, second machine and explicit folder relink retain identities an
   await run('prepareSource', source);
   const codex = path.join(root, 'portable');
   await fs.mkdir(codex);
-  const first = await run('configure', codex);
+  const attributes = path.join(codex, '.gitattributes');
+  await fs.writeFile(attributes, '*.md text\n');
+  await run('inspectCodex', codex);
+  const first = await run('configure');
+  assert.equal(await fs.readFile(attributes, 'utf8'), '*.md text\n');
   const bindingId = first.books[0].bindingId;
   const moved = path.join(root, 'moved');
   await fs.rename(source, moved);
@@ -87,19 +97,26 @@ test('moved root, second machine and explicit folder relink retain identities an
   await fs.rename(path.join(moved, 'book-night'), path.join(moved, 'book-ny'));
   await other('prepareSource', moved);
   const portable = await tree(codex);
-  const candidates = await other('inspectCodex', codex);
+  const { sources: candidates } = await other('inspectCodex', codex);
   assert.deepEqual(candidates.map(candidate => candidate.id), [first.active]);
   assert.ok(candidates[0].title);
   assert.deepEqual(await tree(codex), portable);
-  await assert.rejects(other('configure', codex), { code: 'conflict' });
+  await assert.rejects(other('configure'), { code: 'conflict' });
   assert.deepEqual(await tree(codex), portable);
-  shelf = await other('configure', codex, first.active);
+  shelf = await other('configure', first.active);
   assert.deepEqual(await tree(codex), portable);
   assert.equal(shelf.active, first.active);
   assert.deepEqual(shelf.relinkTargets.map(book => book.id), ['book-ny']);
   shelf = await other('relink', bindingId, 'book-ny');
   assert.equal(shelf.books.find(book => book.id === 'book-ny').bindingId, bindingId);
   assert.ok(shelf.books.every(book => book.online));
+  await fs.cp(path.join(moved, 'book-ny'), path.join(moved, 'book-night'), { recursive: true });
+  shelf = await other('shelf');
+  assert.equal(shelf.books.find(book => book.id === 'book-night').bindingId, undefined);
+  assert.deepEqual(shelf.bindingProblems, [
+    { file: `books/${bindingId}.json`, kind: 'occupied', folderId: 'book-night' }
+  ]);
+  await assert.rejects(other('bind', 'book-night'), { code: 'bindingOccupied' });
 });
 
 test('copied metadata retains independent folder identity and malformed entries stay distinguishable', async t => {
@@ -142,10 +159,11 @@ test('saved version-one configuration opens a custom Codex Library and preserves
   const sourceId = await library.addSource(await library.load());
   await library.syncBindings(await library.load(), sourceId, (await scan(source)).books);
   const { bindings } = await library.load();
-  const bindingId = bindings.find(({ binding }) => binding.folderId === 'book-night').binding.id;
+  const discovered = bindings.find(({ binding }) => binding.folderId === 'book-night').binding;
+  const bindingId = randomUUID();
   const bookFile = path.join(codex, 'books', bindingId + '.json');
-  const book = JSON.parse(await fs.readFile(bookFile, 'utf8'));
-  await fs.writeFile(bookFile, JSON.stringify(book) + '\n');
+  await fs.unlink(path.join(codex, 'books', discovered.id + '.json'));
+  await fs.writeFile(bookFile, JSON.stringify({ ...discovered, id: bindingId }) + '\n');
   await fs.writeFile(path.join(codex, 'Notes.md'), 'Author’s notes\n');
   const settings = { version: 1, codex, active: sourceId, language: 'sv', paths: { [sourceId]: source } };
   await jsonFile(path.join(profile, 'settings.json'), settings);
@@ -157,6 +175,9 @@ test('saved version-one configuration opens a custom Codex Library and preserves
   assert.equal(bookshelf.books.find(item => item.id === 'book-night').bindingId, bindingId);
   assert.deepEqual(JSON.parse(await fs.readFile(path.join(profile, 'settings.json'), 'utf8')), settings);
   assert.deepEqual(await tree(codex), before);
+  await fs.rename(path.join(source, 'book-night'), path.join(source, 'book-legacy-relinked'));
+  assert.equal((await run('relink', bindingId, 'book-legacy-relinked')).books
+    .find(book => book.id === 'book-legacy-relinked').bindingId, bindingId);
   await assert.rejects(fs.lstat(path.join(documents, 'NEO Codex Library')), { code: 'ENOENT' });
   await assert.rejects(fs.lstat(path.join(path.dirname(source), 'NEO Codex Library')), { code: 'ENOENT' });
 });
@@ -171,7 +192,8 @@ test('sibling default follows a custom source outside Documents', async t => {
   assert.equal((await run('shelf')).defaultSource, undefined);
   const setup = await run('prepareSource', source);
   assert.equal(setup.codex, path.join(root, 'Elsewhere', 'NEO Codex Library'));
-  await run('configure', setup.codex);
+  await run('inspectCodex');
+  await run('configure');
   const reopened = await workspace(profile, documents);
   assert.equal((await reopened('shelf')).books.length, 3);
   await assert.rejects(fs.lstat(path.join(documents, 'NEO Codex Library')), { code: 'ENOENT' });
@@ -262,7 +284,8 @@ test('a configured Codex Library is never recreated implicitly after a move', as
   const run = await workspace(await fs.mkdtemp(path.join(root, 'profile-')), root);
   const setup = await run('prepareSource');
   const codex = setup.codex;
-  const before = await run('configure', codex);
+  await run('inspectCodex');
+  const before = await run('configure');
   const moved = path.join(root, 'moved');
   await fs.rename(codex, moved);
   await assert.rejects(run('shelf'), { code: 'ENOENT' });
@@ -293,3 +316,143 @@ test('missing chapters recover after a source save and linked chapters are skipp
   await fs.rename(staged, chapter);
   assert.match((await readChapter(root, 'book-night', 'ch-a')).html, /Åsa såg/u);
 });
+
+test('two machines merge independently discovered bindings through Git', async t => {
+  const root = await temp(t);
+  const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Codex test',
+    '-c', 'user.email=codex@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
+  const shared = path.join(root, 'shared');
+  const library = await openStore(shared, () => []);
+  const sourceId = await library.addSource(await library.load());
+  git(shared, 'init', '-q', '-b', 'main');
+  git(shared, 'add', '.');
+  git(shared, 'commit', '-qm', 'Common library before discovery');
+
+  async function discover(name) {
+    const machine = path.join(root, name);
+    const source = await fixture(path.join(machine, 'NEO Library'));
+    const codex = path.join(machine, 'codex');
+    const profile = await fs.mkdtemp(path.join(machine, 'profile-'));
+    const before = await tree(source);
+    git(machine, 'clone', '-q', shared, codex);
+    const run = await workspace(profile, machine);
+    await run('prepareSource');
+    await run('inspectCodex', codex);
+    const shelf = await run('configure', sourceId);
+    assert.deepEqual(await tree(source), before);
+    git(codex, 'add', '.');
+    git(codex, 'commit', '-qm', 'Discover on ' + name);
+    return { run, codex, shelf };
+  }
+  const [first, second] = await Promise.all([discover('first'), discover('second')]);
+  const ids = first.shelf.books.map(book => book.bindingId);
+  assert.ok(ids.every(id => /^[\da-f]{8}-[\da-f]{4}-5/u.test(id)));
+  assert.equal(new Set(ids).size, 3);
+  assert.deepEqual(second.shelf.books.map(book => book.bindingId), ids);
+  git(first.codex, 'fetch', '-q', second.codex, 'main');
+  git(first.codex, 'merge', '--no-edit', 'FETCH_HEAD');
+  const merged = await first.run('shelf');
+  assert.deepEqual(merged.bindingProblems, []);
+  assert.deepEqual(merged.books.map(book => book.bindingId), ids);
+  assert.equal((await fs.readdir(path.join(first.codex, 'books'))).length, ids.length);
+  assert.equal(git(first.codex, 'status', '--porcelain'), '');
+});
+
+test('partial binding loads retain readable books, quarantine duplicates and block writes', async t => {
+  const root = await temp(t);
+  const source = await fixture(path.join(root, 'NEO Library'));
+  const run = await workspace(await fs.mkdtemp(path.join(root, 'profile-')), root);
+  const { codex } = await run('prepareSource');
+  await run('inspectCodex');
+  const first = await run('configure');
+  const store = await openStore(codex, () => [source]);
+  const clean = await store.load();
+  const original = clean.bindings.find(({ binding }) => binding.folderId === 'book-night').binding;
+  const duplicate = randomUUID();
+  const malformed = randomUUID();
+  const newer = randomUUID();
+  const books = path.join(codex, 'books');
+  await fs.writeFile(path.join(books, duplicate + '.json'), bindingBytes({ ...original, id: duplicate }));
+  await fs.writeFile(path.join(books, malformed + '.json'), '<<<<<<< HEAD\n');
+  await fs.writeFile(path.join(books, newer + '.json'), '{"version":2}');
+  await fs.writeFile(path.join(books, 'conflicted copy.json'), 'local copy');
+  await fs.cp(path.join(source, 'book-night'), path.join(source, 'book-new'), { recursive: true });
+  const damaged = await tree(codex);
+  const shelf = await run('shelf');
+  assert.equal(shelf.books.length, 4);
+  assert.equal(shelf.books.find(book => book.id === 'book-night').bindingId, undefined);
+  assert.ok(shelf.books.find(book => book.id === 'book-forest').bindingId);
+  assert.equal((await run('book', 'book-night')).title, 'Natt över sjön');
+  assert.ok(shelf.books.every(book => !book.canBind));
+  assert.deepEqual(shelf.relinkTargets, []);
+  assert.deepEqual(shelf.bindingProblems.map(problem => [problem.file, problem.kind]).sort(), [
+    [`books/${original.id}.json`, 'duplicate'], [`books/${duplicate}.json`, 'duplicate'],
+    [`books/${malformed}.json`, 'malformed'], [`books/${newer}.json`, 'newer'],
+    ['books/conflicted copy.json', 'malformed']
+  ].sort());
+  await assert.rejects(run('bind', 'book-new'), { code: 'bindingBlocked' });
+  await assert.rejects(run('relink', first.books.find(book => book.id === 'book-forest').bindingId, 'book-new'),
+    { code: 'bindingBlocked' });
+  await assert.rejects(store.syncBindings(clean, first.active, [{ id: 'book-new', title: 'New' }]),
+    { code: 'bindingBlocked' });
+  assert.deepEqual(await tree(codex), damaged);
+});
+
+test('new-file publication preserves a competing destination', async t => {
+  const root = await temp(t);
+  await assert.rejects(replace(root, ['data.json'], null, Buffer.from('new'), {
+    link: async (temp, target) => {
+      await fs.writeFile(target, 'competing bytes');
+      await fs.link(temp, target);
+    }
+  }), { code: 'conflict' });
+  assert.equal(await fs.readFile(path.join(root, 'data.json'), 'utf8'), 'competing bytes');
+  assert.deepEqual(await fs.readdir(root), ['data.json']);
+});
+
+test('malformed machine settings require a reset and retain their original bytes', async t => {
+  const root = await temp(t);
+  const profile = await fs.mkdtemp(path.join(root, 'profile-'));
+  const settings = path.join(profile, 'settings.json');
+  const original = Buffer.from([0x7b, 0xff]);
+  await fs.writeFile(settings, original);
+  const run = await workspace(profile, root);
+  assert.deepEqual((await run('shelf')).recovery, { file: settings, kind: 'malformed', canReset: true });
+  await assert.rejects(run('language', 'sv'), { code: 'settingsRecovery' });
+  assert.deepEqual(await fs.readFile(settings), original);
+  const { settingsBackup, recovery } = await run('resetSettings');
+  assert.equal(recovery, undefined);
+  assert.deepEqual(await fs.readFile(settingsBackup), original);
+  assert.equal((await (await workspace(profile, root))('shelf')).recovery, undefined);
+  await fs.writeFile(settings, '{"version":2}');
+  const newer = await workspace(profile, root);
+  assert.deepEqual((await newer('shelf')).recovery, { file: settings, kind: 'newer', canReset: false });
+  await assert.rejects(newer('resetSettings'), { code: 'conflict' });
+  assert.equal(await fs.readFile(settings, 'utf8'), '{"version":2}');
+});
+
+test('unsupported NEO book formats have their own error mapping', async t => {
+  const root = await fixture(await temp(t));
+  const file = path.join(root, 'book-night', 'book.json');
+  const metadata = JSON.parse(await fs.readFile(file, 'utf8'));
+  for (const fields of [{ format: 'screenplay' }, { kind: 'dedication' }]) {
+    await jsonFile(file, { ...metadata, ...fields });
+    await assert.rejects(readBook(root, 'book-night'), error => issue(error) === 'unsupported');
+    assert.ok(!(await scan(root)).books.some(book => book.id === 'book-night'));
+  }
+});
+
+test('macOS path checks handle composed and decomposed Swedish names',
+  { skip: process.platform !== 'darwin' }, async t => {
+    const root = await temp(t);
+    const composed = path.join(root, 'Åäö');
+    const decomposed = composed.normalize('NFD');
+    await fs.mkdir(decomposed);
+    await fs.writeFile(path.join(decomposed, 'Sjön.txt'.normalize('NFD')), 'Åsa');
+    assert.ok(samePath(composed, decomposed));
+    assert.throws(() => separate(composed, path.join(decomposed, 'Codex')), { code: 'overlap' });
+    assert.ok(samePath(await canonical(composed), decomposed));
+    const { location } = await entry(composed, ['Sjön.txt']);
+    assert.equal(await fs.readFile(location, 'utf8'), 'Åsa');
+    await assert.rejects(openStore(path.join(decomposed, 'Codex'), () => [composed]), { code: 'overlap' });
+  });

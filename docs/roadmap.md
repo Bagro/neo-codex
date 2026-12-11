@@ -8,7 +8,7 @@ The owner approved the Phase 0 foundation with both minor review changes incorpo
 
 ## Phase 1 · Read-only bookshelf and manuscript
 
-The local-library implementation is at the owner evaluation boundary. See [verification and open checks](../ai_context/CURRENT_STATE.md#verification-and-open-checks).
+The local-library implementation incorporates the independent review's minor changes. See the [review resolutions](phase-1-review.md) and [verification and open checks](../ai_context/CURRENT_STATE.md#verification-and-open-checks).
 
 Ship a minimal bilingual desktop shell with source-first library setup, the NEO shelf arrangement, pinned NEO cover composition, and read-only chapter and scene references. Use synthetic fixtures first, then generate disposable NEO libraries to compare behavior on the two reference releases. Package and smoke-test Linux, macOS and Windows without a network connection.
 
@@ -18,8 +18,14 @@ Verify discovery with a read-only source tree and compare source files and direc
 
 ## Phase 2 · Records and occurrences
 
-Add character and object records, aliases, user-defined object categories, descriptions and ID-only relationships using globally unique record IDs. Extend the versioned book files and build the in-memory mention list. Verify chapter labels and excerpts for Swedish and English text, including composed and decomposed accents, inline markup, overlapping aliases and shared names. Verify that footnote bodies and markers produce no occurrences and that U+200B does not interrupt matching. Verify stable ordering of authored record arrays.
+Owner approval of the [revised architecture](architecture.md#records-and-manuscript-references) and authorization to start Phase 2 are pending.
+
+Open the book workspace from the bookshelf and make Characters and Objects its primary views. Create versioned library-level entity files linked by stable book binding IDs. Support creation from the current book, association with additional books, and shared descriptions, aliases, categories and ID-only relationships. Keep entity listing independent of bookshelf loading. Verify per-file recovery, cross-source and unavailable book associations, and stable ordering. Verify automatically generated occurrences with book labels, chapter labels and excerpts for Swedish and English text, including composed and decomposed accents, inline markup, overlapping aliases and shared names. Verify that footnote bodies and markers produce no occurrences and that U+200B does not interrupt matching. Keep the manuscript reader available for context.
 
 ## Phase 3 · Events and timeline
 
 Add event dates, times and relationships, optional scene links, and scene dating. Show events and scenes in story order with an undated section. Verify independent events, date-only entries and equal timestamps. Test links after minor edits, reordering and cross-chapter moves, including chapter merges. Cover persistent section IDs, scenes without IDs, duplicate candidates and missing scenes. Verify that ambiguous links stay unresolved with their timeline data intact and can be relinked manually. Confirm that the complete workflow runs offline in both languages on all three platforms.
+
+## Release packaging
+
+Configure and verify Electron fuses when preparing release installers.

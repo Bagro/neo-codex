@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -47,6 +47,10 @@ try {
   const before = await tree(custom);
   await launch('custom', path.join(root, 'second-profile'));
   assert.deepEqual(await tree(custom), before);
+  const brokenProfile = path.join(root, 'broken-profile');
+  await mkdir(brokenProfile);
+  await writeFile(path.join(brokenProfile, 'settings.json'), '{');
+  await launch('recovery', brokenProfile);
 } finally {
   await rm(root, { force: true, recursive: true });
 }

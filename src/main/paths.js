@@ -5,13 +5,18 @@ export function fail(code) {
   return Object.assign(new Error(code), { code });
 }
 
+function pathKey(location) {
+  if (process.platform === 'darwin') return location.normalize('NFC').toLowerCase();
+  return process.platform === 'win32' ? location.toLowerCase() : location;
+}
+
 export function samePath(a, b) {
-  return process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase();
+  return pathKey(a) === pathKey(b);
 }
 
 export function within(root, item) {
   const relative = path.relative(root, item);
-  if (process.platform !== 'linux' && item.toLowerCase().startsWith(root.toLowerCase() + path.sep)) {
+  if (samePath(root, item) || pathKey(item).startsWith(pathKey(root) + path.sep)) {
     return true;
   }
   return !relative || (relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative));

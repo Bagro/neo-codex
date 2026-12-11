@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 import * as neo from './neo.js';
@@ -7,6 +8,30 @@ import { openStore, replace, snapshot } from './store.js';
 const settingsFile = ['settings.json'];
 const languages = new Set(['en', 'sv']);
 const themes = new Set(['paper', 'night', 'light']);
+const sourceId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+const emptySettings = () => ({ paths: {} });
+
+function readSettings(raw) {
+  let value;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
+  } catch {
+    throw fail('malformed');
+  }
+  if (Number.isInteger(value?.version) && value.version > 1) throw fail('newer');
+  const absolute = location => typeof location === 'string' && path.isAbsolute(location);
+  const paths = value?.paths === undefined ? {} : value.paths;
+  if (value?.version !== 1 || (value.codex !== undefined && !absolute(value.codex)) ||
+    (value.active !== undefined && (typeof value.active !== 'string' || !sourceId.test(value.active))) ||
+    (value.language !== undefined && !languages.has(value.language)) ||
+    (value.theme !== undefined && !themes.has(value.theme)) ||
+    !paths || typeof paths !== 'object' || Array.isArray(paths) ||
+    Object.entries(paths).some(([id, location]) => !sourceId.test(id) || !absolute(location))) {
+    throw fail('malformed');
+  }
+  const { version, ...settings } = value;
+  return { ...settings, paths };
+}
 
 function limitSourceWait(promise) {
   let timer;
@@ -18,16 +43,22 @@ function limitSourceWait(promise) {
 export async function workspace(profile, documents) {
   const defaultSource = await canonical(path.join(documents, 'NEO Library'));
   const defaultCodex = path.join(documents, 'NEO Codex Library');
-  let saved = await snapshot(profile, settingsFile);
-  const loaded = saved ? JSON.parse(saved.toString('utf8')) : {};
-  if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded) ||
-    (saved && loaded.version !== 1)) throw fail('malformed');
-  let settings = { language: loaded.language, theme: loaded.theme, codex: loaded.codex, active: loaded.active,
-    paths: Object.fromEntries(Object.entries(loaded.paths || {}).filter(([, value]) =>
-      typeof value === 'string' && path.isAbsolute(value))) };
-  if (settings.codex && !path.isAbsolute(settings.codex)) throw fail('malformed');
+  let saved;
+  let settings = emptySettings();
+  let recovery;
+  try {
+    saved = await snapshot(profile, settingsFile);
+    if (saved) settings = readSettings(saved);
+  } catch (error) {
+    recovery = {
+      file: path.join(profile, settingsFile[0]),
+      kind: ['malformed', 'newer'].includes(error.code) ? error.code : 'unreadable',
+      canReset: !!saved && error.code === 'malformed'
+    };
+  }
   let tail = Promise.resolve();
   let setupSource;
+  let setupCodex;
 
   const exclusions = () => [profile, defaultSource, ...Object.values(settings.paths)];
   const codexLocation = () => settings.codex || defaultCodex;
@@ -53,7 +84,9 @@ export async function workspace(profile, documents) {
 
   async function shelf(initialScan) {
     const result = { language: settings.language, theme: settings.theme || 'paper', sources: [],
-      active: null, hasCodex: false, books: [], shelves: [], warnings: [], relinkTargets: [] };
+      active: null, hasCodex: false, books: [], shelves: [], warnings: [], bindingProblems: [],
+      relinkTargets: [], recovery };
+    if (recovery) return result;
     const suggestSource = async () => {
       if (await entry(defaultSource, [], true).then(() => true, () => false)) {
         result.defaultSource = defaultSource;
@@ -66,6 +99,7 @@ export async function workspace(profile, documents) {
     const library = await store();
     result.hasCodex = true;
     let state = await library.load();
+    result.bindingProblems = state.problems;
     result.sources = state.data.sources.map(id => ({
       id, mapped: !!source(id),
       title: state.bindings.find(item => item.binding.sourceId === id && item.binding.lastKnownTitle)
@@ -90,14 +124,21 @@ export async function workspace(profile, documents) {
         result.warnings.push({ kind: error.code === 'timeout' ? 'timeout' : neo.issue(error) });
       }
     }
-    if (found.length) {
+    let occupied = [];
+    if (found.length && !state.problems.length) {
       const bound = new Set(state.bindings.filter(item => item.binding.sourceId === active)
         .map(item => item.binding.folderId));
       const present = new Set(found.map(book => book.id));
       const hasMissing = [...bound].some(id => !present.has(id));
-      await library.syncBindings(state, active, hasMissing ? found.filter(book => bound.has(book.id)) : found);
+      try {
+        occupied = await library.syncBindings(state, active, found, { discover: !hasMissing });
+      } catch (error) {
+        if (!['conflict', 'bindingBlocked'].includes(error.code)) throw error;
+        result.warnings.push({ kind: error.code });
+      }
       state = await library.load();
     }
+    result.bindingProblems = [...state.problems, ...occupied];
     const bindings = state.bindings.filter(item => item.binding.sourceId === active).map(item => item.binding);
     const byFolder = new Map(bindings.map(binding => [binding.folderId, binding]));
     const online = new Set(found.map(book => book.id));
@@ -108,7 +149,11 @@ export async function workspace(profile, documents) {
     result.books.push(...bindings.filter(binding => !online.has(binding.folderId)).map(binding => ({
       id: binding.folderId, bindingId: binding.id, title: binding.lastKnownTitle, online: false
     })));
-    result.relinkTargets = found.filter(book => !byFolder.has(book.id));
+    result.relinkTargets = state.problems.length ? [] : found.filter(book => !byFolder.has(book.id));
+    const occupiedIds = new Set(occupied.map(problem => problem.folderId));
+    for (const book of result.books) {
+      book.canBind = book.online && !book.bindingId && !state.problems.length && !occupiedIds.has(book.id);
+    }
     return result;
   }
 
@@ -120,7 +165,7 @@ export async function workspace(profile, documents) {
 
   async function prepareSource(location = defaultSource) {
     if (hasSavedLibrary()) throw fail('conflict');
-    setupSource = undefined;
+    setupSource = setupCodex = undefined;
     const root = await checkedSource(location);
     await validateSource(root);
     setupSource = root;
@@ -133,19 +178,23 @@ export async function workspace(profile, documents) {
     return { codex, root: await checkedSource(setupSource, codex) };
   }
 
-  async function inspectCodex(location) {
+  const suggestedCodex = () => setupSource && path.join(path.dirname(setupSource), 'NEO Codex Library');
+
+  async function inspectCodex(location = suggestedCodex()) {
     const { codex, root } = await setupLocations(location);
+    let sources = [];
     try {
       const library = await openStore(codex, () => [...exclusions(), root], { create: false });
       const state = await library.load();
-      return state.data.sources.map(id => ({
+      sources = state.data.sources.map(id => ({
         id, title: state.bindings.find(item => item.binding.sourceId === id && item.binding.lastKnownTitle)
           ?.binding.lastKnownTitle || ''
       }));
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
-      return [];
     }
+    setupCodex = codex;
+    return { location: codex, sources };
   }
 
   async function connect(library, state, root, found, existingId) {
@@ -158,14 +207,17 @@ export async function workspace(profile, documents) {
     return shelf(found);
   }
 
-  async function configure(location, existingId) {
-    const { codex, root } = await setupLocations(location);
+  async function configure(existingId) {
+    if (!setupCodex || (existingId !== undefined && existingId !== 'new' &&
+      (typeof existingId !== 'string' || !sourceId.test(existingId)))) throw fail('conflict');
+    const { codex, root } = await setupLocations(setupCodex);
+    if (codex !== setupCodex) throw fail('unsafe');
     const found = await validateSource(root);
     const library = await openStore(codex, () => [...exclusions(), root], { create: !existingId });
     const state = await library.load();
     if (!existingId && state.data.sources.length) throw fail('conflict');
     const result = await connect(library, state, root, found, existingId === 'new' ? undefined : existingId);
-    setupSource = undefined;
+    setupSource = setupCodex = undefined;
     return result;
   }
 
@@ -187,7 +239,19 @@ export async function workspace(profile, documents) {
   const operations = {
     preferences: () => ({ language: settings.language, theme: settings.theme }),
     shelf: () => shelf(),
-    prepareSource, inspectCodex, configure,
+    prepareSource, inspectCodex, configure, suggestedCodex, suggestedSource: () => defaultSource,
+    resetSettings: async () => {
+      if (!recovery?.canReset) throw fail('conflict');
+      const backup = ['settings-backup-' + randomUUID() + '.json'];
+      await replace(profile, backup, null, saved);
+      const next = emptySettings();
+      const bytes = Buffer.from(JSON.stringify({ version: 1, ...next }, null, 2) + '\n');
+      await replace(profile, settingsFile, saved, bytes);
+      saved = bytes;
+      settings = next;
+      recovery = undefined;
+      return { ...(await shelf()), settingsBackup: path.join(profile, backup[0]) };
+    },
     chooseCodex: async location => {
       const library = await openStore(location, exclusions);
       const state = await library.load();
@@ -216,7 +280,8 @@ export async function workspace(profile, documents) {
       const library = await store();
       const state = await library.load();
       const book = await readSource(neo.readBook, id);
-      await library.syncBindings(state, settings.active, [book]);
+      if (state.problems.length) throw fail('bindingBlocked');
+      if ((await library.syncBindings(state, settings.active, [book])).length) throw fail('bindingOccupied');
       return shelf();
     },
     relink: async (bindingId, folderId) => {
@@ -231,10 +296,14 @@ export async function workspace(profile, documents) {
   };
 
   return (operation, ...args) => {
+    const execute = () => {
+      if (recovery && !['preferences', 'shelf', 'resetSettings'].includes(operation)) throw fail('settingsRecovery');
+      return operations[operation](...args);
+    };
     if (['book', 'chapter', 'cover'].includes(operation)) {
-      return tail.then(() => operations[operation](...args));
+      return tail.then(execute);
     }
-    const job = tail.then(() => operations[operation](...args));
+    const job = tail.then(execute);
     tail = job.catch(() => {});
     return job;
   };
