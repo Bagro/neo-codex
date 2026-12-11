@@ -18,7 +18,7 @@ Verify discovery with a read-only source tree and compare source files and direc
 
 ## Phase 2 · Records and occurrences
 
-Owner approval of the [revised architecture](architecture.md#records-and-manuscript-references) and authorization to start Phase 2 are pending.
+The owner approved the [revised architecture](architecture.md#records-and-manuscript-references) and authorized implementation. Phase 2 is implemented and stops at owner evaluation. [Current verification](../ai_context/CURRENT_STATE.md#verification-and-open-checks)
 
 Open the book workspace from the bookshelf and make Characters and Objects its primary views. Create versioned library-level entity files linked by stable book binding IDs. Support creation from the current book, association with additional books, and shared descriptions, aliases, categories and ID-only relationships. Keep entity listing independent of bookshelf loading. Verify per-file recovery, cross-source and unavailable book associations, and stable ordering. Verify automatically generated occurrences with book labels, chapter labels and excerpts for Swedish and English text, including composed and decomposed accents, inline markup, overlapping aliases and shared names. Verify that footnote bodies and markers produce no occurrences and that U+200B does not interrupt matching. Keep the manuscript reader available for context.
 

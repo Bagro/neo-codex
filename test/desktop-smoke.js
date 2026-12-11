@@ -128,6 +128,12 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     assert.deepEqual(remoteRequests, []);
     return;
   }
+  if (scenario === 'phase2' || scenario === 'phase2-returning') {
+    await until("document.querySelectorAll('.book-card').length === 3");
+    await checkWorkspace({ evaluate, until, click, menu, run, returning: scenario === 'phase2-returning' });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   const custom = process.env.NEO_CODEX_TEST_CUSTOM;
   const portable = scenario === 'custom' ? custom : path.join(path.dirname(source), 'NEO Codex Library');
   if (scenario !== 'returning') {
@@ -198,7 +204,10 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
       canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] > 0;
   })`), 'Painted and seeded covers use the upstream layout, local fonts and visible canvas art');
   await evaluate("document.querySelector('.tile').click()");
-  await until("document.querySelector('h1').textContent === 'Natt över sjön'");
+  await until("document.querySelector('h1').textContent === 'Natt över sjön' && document.querySelector('.codex-sidebar')");
+  assert.equal(await evaluate("Boolean(document.getElementById('manuscript'))"), false);
+  await click('Manuscript');
+  await until("document.querySelector('[data-chapter=ch-a]')");
   await evaluate("document.querySelector('[data-chapter=ch-a]').click()");
   await until("document.querySelectorAll('.scene').length === 2");
   assert.deepEqual(await evaluate(
@@ -229,4 +238,129 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   const settings = JSON.parse(await readFile(path.join(profile, 'settings.json'), 'utf8'));
   assert.equal(settings.codex, portable);
   assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', 'books', 'library.json']);
+}
+
+async function checkWorkspace({ evaluate, until, click, menu, run, returning }) {
+  await until("document.documentElement.lang === 'sv'");
+  menu('Visa', 'Gränssnittsspråk', 'English');
+  await until("document.documentElement.lang === 'en'");
+  const open = async title => {
+    await until(`document.querySelector('.tile[aria-label="${title}"]')`);
+    await evaluate(`document.querySelector('.tile[aria-label="${title}"]').click()`);
+    await until("document.querySelector('.codex-sidebar')");
+  };
+  const set = (label, value) => evaluate(`(() => {
+    const field = [...document.querySelectorAll('.record-field')].find(label =>
+      label.firstChild.textContent === ${JSON.stringify(label)}).lastElementChild;
+    field.value = ${JSON.stringify(value)};
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('change'));
+  })()`);
+  const heading = title => until(`document.querySelector('.codex-detail h2')?.textContent === ${JSON.stringify(title)} &&
+    !document.querySelector('.record-form')`);
+  const shelf = () => evaluate("document.getElementById('home').click()");
+
+  await open('Natt över sjön');
+  if (returning) {
+    await click('Åsa Öberg');
+    await heading('Åsa Öberg');
+    assert.equal(await evaluate("document.querySelector('.record-description').textContent"), 'Bär en blå anteckningsbok.');
+    await until("document.querySelector('.occurrence-excerpt mark')");
+    const { entities, categories, relationships } = await run('records');
+    assert.equal(entities.length, 2);
+    assert.deepEqual(categories.map(item => item.name), ['Sites']);
+    assert.equal(relationships.length, 1);
+    menu('View', 'Interface language', 'Svenska');
+    await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab').textContent === 'Karaktärer'");
+    return;
+  }
+
+  await click('New character');
+  await set('Name', 'Åsa Öberg');
+  await set('Aliases (one per line)', 'Åsa\nMs. Lake\nFootnote\nUnwritten\nPlaceholder');
+  await set('Description', 'Bär en blå anteckningsbok.');
+  await click('Save');
+  await heading('Åsa Öberg');
+  await until("!document.querySelector('.record-section:last-child').textContent.includes('Looking for mentions') && document.querySelector('.occurrence-list li')");
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(mark => mark.textContent)"),
+    ['Åsa', 'Åsa Öberg']);
+  const mention = await evaluate("document.querySelector('.occurrence').textContent");
+  assert.match(mention, /Natt över sjön · Chapter 1 · Ängen · Scene 1/u);
+  await evaluate("document.querySelector('.occurrence').click()");
+  await until("document.querySelector('.passage-match')?.textContent === 'Åsa'");
+  assert.equal(await evaluate("document.activeElement.className"), 'passage-match');
+  assert.match(await evaluate("document.querySelector('.passage-match').parentElement.textContent"), /Åsa såg sjön & snön/u);
+  await click('⇤ Back to Codex');
+  await heading('Åsa Öberg');
+
+  await click('Objects');
+  await click('Manage categories');
+  await click('New category');
+  await set('Category name', 'Places');
+  await click('Save');
+  await click('Rename');
+  await set('Category name', 'Sites');
+  await click('Save');
+  await until("!document.querySelector('.record-form') && document.querySelector('.codex-detail').textContent.includes('Sites')");
+  const { categories } = await run('records');
+  await click('New object');
+  await set('Name', 'The lake');
+  await set('Aliases (one per line)', 'sjön');
+  await set('Category', categories[0].id);
+  await click('Save');
+  await heading('The lake');
+  assert.equal(await evaluate("document.querySelector('.record-category').textContent"), 'Sites');
+  await click('Add relationship');
+  const { entities } = await run('records');
+  const character = entities.find(item => item.type === 'character');
+  await set('Related record', character.id);
+  await set('Relationship description', 'Often visits');
+  await click('Save');
+  await until("document.querySelector('.record-section:nth-last-child(2)').textContent.includes('Often visits')");
+  await evaluate("[...document.querySelectorAll('.codex-detail button')].find(button => button.textContent === 'Åsa Öberg').click()");
+  await heading('Åsa Öberg');
+  await until("document.querySelector('.record-section:nth-last-child(2)').textContent.includes('The lake')");
+  await evaluate("[...document.querySelectorAll('.codex-detail button')].find(button => button.textContent === 'The lake').click()");
+  await heading('The lake');
+
+  await shelf();
+  await open('The Forest');
+  await evaluate(`(() => {
+    const scope = document.querySelector('.codex-sidebar select');
+    scope.value = 'all';
+    scope.dispatchEvent(new Event('change'));
+    const search = document.querySelector('.codex-sidebar input');
+    search.value = 'MS. LAKE';
+    search.dispatchEvent(new Event('input'));
+  })()`);
+  await click('Åsa Öberg');
+  await heading('Åsa Öberg');
+  await click('Associate with this book');
+  await until("document.querySelectorAll('.record-section:first-of-type .workspace-actions').length >= 2 && ![...document.querySelectorAll('button')].some(b => b.textContent === 'Associate with this book')");
+  await until("Array.from(document.querySelectorAll('.occurrence')).some(b => b.textContent.includes('The Forest'))");
+  const english = await evaluate("[...document.querySelectorAll('.occurrence')].find(b => b.textContent.includes('The Forest')).textContent");
+  assert.match(english, /The Forest · Chapter 1 · Scene 1.*MS. LAKE/u);
+  await evaluate("[...document.querySelectorAll('.occurrence')].find(b => b.textContent.includes('The Forest')).click()");
+  await until("document.querySelector('.passage-match')?.textContent === 'MS. LAKE'");
+  await click('⇤ Back to Codex');
+  await heading('Åsa Öberg');
+
+  await evaluate("[...document.querySelectorAll('.record-section:first-of-type .workspace-actions')].find(row => row.firstChild.textContent === 'The Forest').querySelector('button').click()");
+  await until("[...document.querySelectorAll('button')].some(b => b.textContent === 'Associate with this book')");
+  const updated = (await run('records')).entities.find(item => item.id === character.id);
+  assert.deepEqual(updated.bookIds, character.bookIds);
+  assert.equal((await run('records')).entities.length, 2);
+
+  for (const [theme, classes, rgb] of [
+    ['Paper', 'body:not(.night, .light)', '251, 250, 247'],
+    ['Night', 'body.night', '35, 34, 33'],
+    ['Light', 'body.light', '251, 250, 247']
+  ]) {
+    menu('View', 'Theme', theme);
+    await until(`document.body.matches('${classes}') &&
+      getComputedStyle(document.querySelector('.codex-detail')).backgroundColor === 'rgb(${rgb})'`);
+  }
+  menu('View', 'Interface language', 'Svenska');
+  await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab').textContent === 'Karaktärer'");
+  assert.ok(await evaluate("document.querySelector('.codex-detail').textContent.includes('Kopplade böcker')"));
 }

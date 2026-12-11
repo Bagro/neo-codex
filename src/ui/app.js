@@ -1,5 +1,6 @@
 import { dress, fitImage, plan } from './cover.js';
 import { parseProse } from './prose.js';
+import { createWorkspace } from './workspace.js';
 
 const $ = id => document.getElementById(id);
 const content = $('content');
@@ -12,11 +13,15 @@ let shelf;
 let setup;
 let destination;
 let book;
+let codexView;
+let reader;
+let passage;
 let chapter;
 let manuscript;
 let chapterError;
 let request = 0;
 let working = false;
+let shelfScroll = 0;
 
 function t(key, args = {}) {
   return (catalogs[language][key] || catalogs[language].unreadable)
@@ -88,8 +93,8 @@ function titleOf(item) {
 function tile(item) {
   const title = titleOf(item);
   const card = node('article', '', 'book-card');
-  const cover = item.online ? button('', () => openBook(item.id), 'tile book')
-    : node('div', '', 'tile book offline');
+  const cover = item.online || item.bindingId ? button('', () => openBook(item),
+    item.online ? 'tile book' : 'tile book offline') : node('div', '', 'tile book offline');
   cover.setAttribute('aria-label', title);
   const typeset = node('span', '', 'b-text fallback-type');
   typeset.append(node('span', title, 'b-title'), node('span', item.author, 'b-author'));
@@ -263,7 +268,7 @@ function renderManuscript() {
   const page = $('manuscript');
   page.replaceChildren();
   if (!chapter) {
-    page.append(node('p', t(book.chapters.length ? 'pickChapter' : 'emptyBook')));
+    page.append(node('p', t(reader.book.chapters.length ? 'pickChapter' : 'emptyBook')));
     return;
   }
   page.append(node('h2', chapterLabel(chapter)));
@@ -281,18 +286,37 @@ function renderManuscript() {
     if (manuscript.story) {
       section.append(node('h3', t('scene', { n: new Intl.NumberFormat(language).format(index + 1) })));
     }
-    for (const block of scene.blocks) section.append(node('p', block, 'prose'));
+    for (const [blockIndex, block] of scene.blocks.entries()) {
+      const paragraph = node('p', block, 'prose');
+      if (passage?.scene === index && passage.block === blockIndex && passage.text === block) {
+        const match = node('mark', block.slice(passage.start, passage.end), 'passage-match');
+        match.tabIndex = -1;
+        paragraph.replaceChildren(document.createTextNode(block.slice(0, passage.start)), match,
+          document.createTextNode(block.slice(passage.end)));
+      }
+      section.append(paragraph);
+    }
     page.append(section);
   }
 }
 
-function renderBook() {
-  content.replaceChildren(node('h1', titleOf(book)));
+function renderReader() {
+  const toolbar = node('nav', '', 'codex-toolbar');
+  toolbar.setAttribute('aria-label', t('manuscriptReader'));
+  toolbar.append(button('⇤ ' + t('backToCodex'), () => {
+    ++request;
+    const scroll = reader.originScroll;
+    reader = chapter = manuscript = chapterError = passage = undefined;
+    status.textContent = '';
+    render();
+    $('bookshelf-view').scrollTop = scroll;
+  }, 'codex-shelf-back'));
+  content.replaceChildren(node('h1', titleOf(reader.book)), toolbar);
   const layout = node('div', '', 'reader');
   const nav = node('nav');
   nav.setAttribute('aria-label', t('chapters'));
   nav.append(node('h2', t('chapters')));
-  for (const item of book.chapters) {
+  for (const item of reader.book.chapters) {
     if (item.issue) {
       nav.append(node('p', t(item.issue)));
       continue;
@@ -312,7 +336,9 @@ function renderBook() {
 function render() {
   setLabels();
   renderLibraries();
-  if (book) renderBook(); else renderShelf();
+  if (reader) renderReader();
+  else if (book && codexView) codexView.draw(content);
+  else renderShelf();
 }
 
 function setWorking(value) {
@@ -331,6 +357,7 @@ async function update(action, ...args) {
   status.textContent = t('loading');
   let previousBook;
   let previousChapter;
+  let previousReader;
   try {
     let result = await invoke(action, ...args);
     if (action === 'pickSetupSource' || action === 'prepareSource') {
@@ -350,15 +377,16 @@ async function update(action, ...args) {
       status.textContent = '';
       return;
     }
-    if (action === 'shelf' && result.books.some(item => item.online && item.id === book?.id)) {
-      previousBook = book.id;
+    if (action === 'shelf' && result.active === shelf?.active) {
+      previousBook = result.books.find(item => item.id === book?.id);
       previousChapter = chapter?.id;
+      if (reader && (reader.bindingId === book?.bindingId || !reader.bindingId)) previousReader = true;
     }
     status.textContent = result.settingsBackup ? t('settingsBackup', { file: result.settingsBackup }) : '';
     shelf = result;
     if (shelf.hasCodex) setup = destination = undefined;
     if (result.language) language = result.language;
-    book = chapter = manuscript = chapterError = undefined;
+    book = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
   } catch (error) {
     status.textContent = t(error.message);
     return;
@@ -367,31 +395,59 @@ async function update(action, ...args) {
     working = false;
     render();
   }
-  if (previousBook) await openBook(previousBook, previousChapter);
+  if (previousBook) {
+    await openBook(previousBook);
+    if (previousReader && previousBook.online && book === previousBook) await openReader(undefined, previousChapter);
+  }
 }
 
-async function openBook(id, previousChapter) {
+async function openBook(item) {
   if (working) return;
   const token = ++request;
+  if (!book) shelfScroll = $('bookshelf-view').scrollTop;
+  book = item;
+  reader = chapter = manuscript = chapterError = passage = undefined;
+  const view = createWorkspace({
+    book, shelf, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader,
+    isVisible: () => codexView === view && !reader,
+    refresh: render,
+    setStatus: message => { if (codexView === view) status.textContent = message; }
+  });
+  codexView = view;
+  status.textContent = '';
+  render();
+  $('bookshelf-view').scrollTop = 0;
+  await view.load();
+  if (token === request) render();
+}
+
+async function openReader(hit, previousChapter) {
+  if (working || !book) return;
+  const token = ++request;
+  const origin = book;
   status.textContent = t('loading');
   try {
-    const next = await invoke('book', id);
+    const sourceBook = hit?.sourceBook ?? await invoke('book', origin.id);
     if (token !== request) return;
-    book = { ...next, title: next.title || shelf?.books.find(item => item.id === id)?.title };
-    chapter = manuscript = chapterError = undefined;
-    renderBook();
+    codexView.pause();
+    reader = { book: { ...sourceBook, title: hit?.title || sourceBook.title || origin.title },
+      bindingId: hit?.id, libraryId: hit?.libraryId, originScroll: $('bookshelf-view').scrollTop };
+    chapter = manuscript = chapterError = passage = undefined;
+    renderReader();
+    $('bookshelf-view').scrollTop = 0;
     status.textContent = '';
-    const choice = book.chapters.find(item => item.id === previousChapter && item.id);
-    if (choice) await openChapter(choice);
+    const choice = sourceBook.chapters.find(item => item.id && item.id === (hit?.chapter.id || previousChapter));
+    if (choice) await openChapter(choice, hit);
   } catch (error) {
     if (token === request) status.textContent = t(error.message);
   }
 }
 
-async function openChapter(item) {
+async function openChapter(item, hit) {
   if (working) return;
   const token = ++request;
   chapter = item;
+  passage = hit;
   manuscript = chapterError = undefined;
   for (const control of content.querySelectorAll('[data-chapter]')) {
     if (control.dataset.chapter === item.id) control.setAttribute('aria-current', 'true');
@@ -400,7 +456,9 @@ async function openChapter(item) {
   renderManuscript();
   status.textContent = t('loading');
   try {
-    const raw = await invoke('chapter', book.id, item.id);
+    const raw = reader.bindingId
+      ? await invoke('boundChapter', reader.libraryId, reader.bindingId, item.id)
+      : await invoke('chapter', reader.book.id, item.id);
     if (token !== request) return;
     manuscript = { story: raw.story, scenes: parseProse(raw.html, raw.sections, raw.story) };
   } catch (error) {
@@ -409,13 +467,23 @@ async function openChapter(item) {
   }
   status.textContent = '';
   renderManuscript();
+  if (hit && !chapterError) {
+    const match = content.querySelector('.passage-match');
+    if (match) {
+      match.focus({ preventScroll: true });
+      match.scrollIntoView({ block: 'center' });
+    } else {
+      status.textContent = t('passageChanged');
+    }
+  }
 }
 
 function goHome() {
   if (working) return;
   ++request;
-  book = chapter = manuscript = chapterError = undefined;
+  book = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
   renderShelf();
+  $('bookshelf-view').scrollTop = shelfScroll;
   status.textContent = '';
 }
 

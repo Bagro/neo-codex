@@ -10,11 +10,12 @@ import { issue } from './neo.js';
 const homePage = 'codex://app/index.html';
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
 const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles.css', 'neo-shelf.css',
+  'workspace.js', 'occurrences.js', 'neo-workspace.css',
   'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
-  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported']);
+  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
 app.commandLine.appendSwitch('disable-background-networking');
@@ -172,7 +173,8 @@ async function start() {
     const result = await pickDirectory({ title: label(title), defaultPath, properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
   };
-  for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind']) {
+  for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind',
+    'records', 'changeRecord', 'boundBook', 'boundChapter']) {
     handle(name, (...args) => run(name, ...args));
   }
   handle('prepareSource', () => run('prepareSource'));

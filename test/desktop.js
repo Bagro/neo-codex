@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -51,6 +51,28 @@ try {
   await mkdir(brokenProfile);
   await writeFile(path.join(brokenProfile, 'settings.json'), '{');
   await launch('recovery', brokenProfile);
+
+  const source = path.join(documents, 'NEO Library');
+  const night = path.join(source, 'book-night', 'chapters', 'ch-a.html');
+  await writeFile(night, (await readFile(night, 'utf8')) +
+    '<p>A&#x30a;<em>sa</em> <strong>Öberg</strong> såg ljuset<span class="fn">Footnote</span>.</p><p>Åsas och Asa.</p>');
+  await writeFile(path.join(path.dirname(night), 'ch-p.html'), '');
+  await writeFile(path.join(path.dirname(night), 'ch-part.html'), '');
+  await writeFile(path.join(path.dirname(night), 'ch-z.html'), '');
+  const forest = path.join(source, 'book-forest');
+  const metadata = path.join(forest, 'book.json');
+  await writeFile(metadata, JSON.stringify({
+    ...JSON.parse(await readFile(metadata, 'utf8')), chapterOrder: ['ch-f']
+  }));
+  await writeFile(path.join(forest, 'chapters', 'ch-f.html'),
+    '<p>M\u200bS. <em>LAKE</em> turned. Ms. Lakewood stayed.</p>');
+  const portable = path.join(documents, 'NEO Codex Library');
+  const original = await tree(portable);
+  await launch('phase2');
+  const updated = await tree(portable);
+  assert.deepEqual(updated.filter(([name]) => ['.gitattributes', 'books', 'library.json'].includes(name)), original);
+  await launch('phase2-returning');
+  assert.deepEqual(await tree(portable), updated);
 } finally {
   await rm(root, { force: true, recursive: true });
 }

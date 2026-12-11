@@ -91,3 +91,9 @@ The matching structures in two source revisions support a narrow compatibility t
 - A source metadata read has an eight-second UI deadline. A provider can continue servicing an OS filesystem call after the deadline. The app supplies no provider hydration request, and recall behavior on unrecognized provider paths remains unverified.
 - Confirmation against both pinned versions used their `book:create` handlers in isolation to generate disposable folders. Both outputs passed discovery and empty-chapter validation. This exercised the on-disk layout. Full upstream desktop release workflows and authored-book layouts still need disposable live verification.
 - Selected images and completed painting files are read as PNG, JPEG, GIF or WebP raster bytes. Seeded abstracts use the pinned Canvas art subset. The [NEO MIT notice](../src/ui/NEO-COVER-LICENSE.txt) ships next to the reused code. The [shelf CSS](../src/ui/neo-shelf.css) carries the same MIT notice. The bundled fonts ship with their own notices in `src/ui/fonts`. The app identity and icons are Codex’s own.
+
+## Phase 2 workspace and prose
+
+Codex inspected the pinned book workspace and adapted the sidebar rows, tab styling and paper treatment for its record views. The workspace retains the existing bundled fonts and theme variables. [Upstream workspace](https://github.com/hughhowey/neo/blob/bd76b79f59f52078150bd72580930df3aa75b3be/index.html#L74-L135) · [Codex workspace CSS](../src/ui/neo-workspace.css) · [NEO MIT notice](../src/ui/NEO-COVER-LICENSE.txt)
+
+Mentions use the same inert prose extraction as the reader. Inline formatting does not split a name. Prose blocks and scene breaks delimit matching, and footnotes, placeholders and outline ghosts are excluded. Book and chapter reads resolve through stable Codex binding IDs in the main process. A missing source or chapter is reported while available results remain usable.

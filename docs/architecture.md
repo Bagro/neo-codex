@@ -1,6 +1,6 @@
 # Architecture
 
-The [NEO integration study](neo-integration.md) records the source evidence and the limits of compatibility. The owner approved the Phase 1 architecture and the direction for library-level entities. The Phase 2 design below awaits owner approval before implementation.
+The [NEO integration study](neo-integration.md) records the source evidence and the limits of compatibility. The owner approved the Phase 1 architecture and the revised Phase 2 architecture for library-level records, and authorized Phase 2 implementation after the independent targeted re-review.
 
 ## Stack and boundaries
 
@@ -20,14 +20,19 @@ The owner approved selective reuse from pinned NEO v2.0.2 for the companion inte
 
 ## Codex storage
 
-Phase 1 creates `library.json` and one versioned JSON binding per book, with safe writes and deterministic serialization. Phase 2 adds individual versioned entity files beside the book bindings.
+The Codex Library stores book bindings, entities, categories and relationships in separate, versioned JSON files. Collection directories are created on the first write to that collection.
 
 ```text
 NEO Codex Library/
+  .gitattributes
   library.json
   books/
-    <codex-book-id>.json
+    <uuid>.json
   entities/
+    <uuid>.json
+  categories/
+    <uuid>.json
+  relationships/
     <uuid>.json
 ```
 
@@ -41,30 +46,30 @@ Machine settings map each source ID to its local canonical root and remember the
 
 Serialize portable JSON as UTF-8 without a BOM, using two-space indentation, LF line endings and exactly one final LF. Use fixed property order for each schema version and sort unordered record arrays by ID using locale-independent comparison. Apply a fixed locale-independent order to other unordered collections and preserve any order that has authored meaning. Identical data must produce identical bytes on each OS. Initialize new Codex libraries with `*.json text eol=lf` in the root `.gitattributes` when the user has no existing file. [Git attributes](https://git-scm.com/docs/gitattributes).
 
-Validate canonical roots before reads and writes. Reject equal or nested libraries and disallow path or link traversal. Keep machine data and runtime writes outside both libraries. Save to a temporary file beside the destination and close it before publication. Publish a new file with a hard link that fails if the name is already in use, then remove the temporary name. Replace an existing file after checking its expected bytes. New-file publication requires a local filesystem with hard-link support. Serialize saves in the main process. Electron allows one Codex instance per local application profile, and saves recheck expected bytes to detect external edits. Changes from another machine are subject to normal Git conflict resolution. On Windows, retry only replacement failures consistent with a transient sharing conflict, up to three retries after 50, 100 and 200 ms. Recheck the destination for external edits before each retry. If replacement fails, preserve the previous file, clean up the temporary file when possible and surface the error. Keep unreadable or newer-version files intact. Recheck parent paths and identities before replacement. The portable Node filesystem API leaves a narrow race if another process replaces a parent directory between validation and a filesystem call. Keep source text, excerpts and derived matches in memory, rebuilt on book open, refresh or alias change as needed.
+Validate canonical roots before reads and writes. Reject equal or nested libraries and disallow path or link traversal. Keep machine data and runtime writes outside both libraries. Save to a temporary file beside the destination and close it before publication. Publish a new file with a hard link that fails if the name is already in use, then remove the temporary name. Replace an existing file after checking its expected bytes. New-file publication requires local hard-link support. Codex reports explicit capability failures separately from ordinary permission and write errors. A temporary name includes a reserved marker and a hash of the destination filename. After interruption, Codex verifies the sibling location, parent and file identities, current ownership where the OS exposes it, and two links before unlinking the temporary name. It verifies the surviving destination before use. Unverified names and files are preserved. [Phase 1 re-review](phase-1-review.md#targeted-re-review) Serialize saves in the main process. Electron allows one Codex instance per local application profile, and saves recheck expected bytes to detect external edits. Changes from another machine are subject to normal Git conflict resolution. On Windows, retry only replacement failures consistent with a transient sharing conflict, up to three retries after 50, 100 and 200 ms. Recheck the destination for external edits before each retry. If replacement fails, preserve the previous file, clean up the temporary file when possible and surface the error. Keep unreadable or newer-version files intact. Recheck parent paths and identities before replacement. The portable Node filesystem API leaves a narrow race if another process replaces a parent directory between validation and a filesystem call. Keep source text, excerpts and derived matches in memory, rebuilt on book open, refresh or alias change as needed.
 
 ## Records and manuscript references
 
-Characters, objects and future events are library-level entities. Each entity has a globally unique UUID and exists once at `entities/<uuid>.json`. A version 1 entity carries its type, authored fields and an array of stable Codex book binding IDs. Relationships reference entities by ID. Store object categories at library scope and give each category a stable ID. A book workspace filters by book association. NEO shelves supply bookshelf presentation only. The model has no series entity or shelf-derived memberships.
+Characters, objects and future events are library-level entities. Each entity has a globally unique UUID and exists once at `entities/<uuid>.json`. A version 1 entity carries its type, name, aliases, free-form description, stable Codex book binding IDs and an optional category ID for objects. Store each relationship once under `relationships/`, with its own UUID, two entity IDs and a user-defined label. Derive both endpoint views from that record. Store each category under `categories/`, with its own UUID and name. A book workspace filters by book association. NEO shelves supply bookshelf presentation only. The model has no series entity or shelf-derived memberships.
 
-Load the entity index independently of the bookshelf, on first use of entity views. Validate each file independently and preserve malformed or unsupported files with diagnostics. Keep associations to unavailable books and books in other configured sources. Resolve their display labels from valid binding metadata when available and show unresolved IDs as unavailable.
+Load the record catalog independently of the bookshelf. Validate each file and report malformed, unsupported and conflicting records by path. Keep other records usable. Each edit or deletion checks the original file revision. Creating an association does not create another entity. Removing a book association updates only that entity record and can leave it with zero books. Explicit record and category deletion keeps references in other records. Keep associations to unavailable books and books in other configured sources. Resolve labels from current or last-known book titles when available and show unresolved IDs as unavailable.
 
-Phase 2 introduces entity files at version 1 without changing the existing version 1 library or binding schema. Opening a Phase 1 library yields an empty entity collection until the author creates records. Existing files and IDs need no migration. If a later schema requires migration, define the affected versions, preserve IDs and unresolved references, retain recoverable originals and verify failed and repeated migrations before enabling it.
+Phase 2 introduces entity, category and relationship files at version 1 without changing the existing version 1 library or binding schema. Opening a Phase 1 library yields an empty entity collection until the author creates records. Existing files and IDs need no migration. If a later schema requires migration, define the affected versions, preserve IDs and unresolved references, retain recoverable originals and verify failed and repeated migrations before enabling it.
 
 ### Phase 2 book workspace
 
-Opening a book lands in its Codex workspace with Characters and Objects as the primary views. Creating a record there associates it with the current book. Authors can link an existing entity to additional books and see the same description and relationships from each. Keep the read-only manuscript reader as a supporting view reachable from occurrences. Continue selectively using the pinned NEO styling and interaction conventions. Events and the timeline belong to Phase 3.
+Opening a book lands in its Codex workspace with Characters and Objects as the primary views. Creating a record there associates it with the current book. Authors can link an existing entity to additional books and see the same description and relationships from each. Keep the read-only manuscript reader as a supporting view reachable from occurrences. The workspace uses the pinned NEO navigation rows, tabs and paper treatment with Codex layout and branding. Select Whole library to find an existing entity and associate it with the current book. [Adapted stylesheet](../src/ui/neo-workspace.css) · [MIT notice](../src/ui/NEO-COVER-LICENSE.txt) Events and the timeline belong to Phase 3.
 
 | Record | Initial fields |
 | --- | --- |
 | Book binding | Codex book ID, Codex-generated source-library ID, NEO folder ID and last-known book title. Use the saved title when source metadata is unavailable. |
 | Character or object | ID, name, aliases, free-form description and associated book binding IDs. Objects can reference a library-level category by ID. |
 | Object category | ID and name. |
-| Relationship | ID, two record IDs and a user-written label. Characters, objects and events can be endpoints. |
-| Event | ID, name, description, associated book binding IDs, story date when known, optional local story time and optional scene links. |
-| Scene date | ID, a scene reference with an author-assigned story date and optional time. |
+| Relationship | ID, two record IDs and a user-written label. Characters and objects can be endpoints in Phase 2. |
 
-Generate occurrences automatically from exact names and explicit aliases in available associated manuscripts. Use Unicode normalization and case-insensitive, word-aware matching. Match multiword aliases across inline markup within prose, preserve meaningful diacritics, and derive excerpts from the original visible text. Initially exclude footnote bodies and markers. Strip NEO's invisible U+200B marker from the text used for matching and scene comparison while preserving meaningful Unicode characters. Track offsets back to the visible text so highlights survive normalization. Shared aliases can yield matches for more than one record. Other forms, such as a Swedish genitive, can be added as aliases. Each result identifies the book, the current chapter from NEO ordering and metadata, and a contextual excerpt.
+Generate occurrences automatically from exact names and explicit aliases in available associated manuscripts. Use Unicode normalization and case-insensitive, word-aware matching. Match multiword aliases across inline markup within prose, preserve meaningful diacritics, and derive excerpts from the original visible text. Initially exclude footnote bodies and markers. Strip NEO's invisible U+200B marker from the text used for matching and scene comparison while preserving meaningful Unicode characters. Track offsets back to the visible text so highlights survive normalization. Shared aliases can yield matches for more than one record. Other forms, such as a Swedish genitive, can be added as aliases. Overlapping aliases yield one mention, preferring the longest at the same start. Each result identifies the book, the current chapter from NEO ordering and metadata, the scene when applicable, and a contextual excerpt. The supporting reader opens the chapter and highlights the passage when the visible text still matches. Mention results stay in memory and represent textual references.
+
+### Phase 3 design
 
 Store dates as ISO calendar dates and optional local clock times without timezone conversion. An event can have zero scene links. Derive scenes on refresh and date them only through author input. Sort dated entries by story date and known time, group unknown times within the same day without inventing a time, and show undated items separately. Use chapter and scene order to make equal-date scene results predictable.
 

@@ -1,7 +1,7 @@
 # Agent handoff
 
-Phase 1 finalization is complete locally. The independent review returned **APPROVED WITH MINOR CHANGES**. The resolutions and audit are recorded with the verification results. [Review resolutions](../docs/phase-1-review.md) · [Current state](CURRENT_STATE.md)
+Phase 2 is ready for owner evaluation. Stop at this boundary. Events, scene dating and timeline visualization remain deferred. [Current state](CURRENT_STATE.md) · [Roadmap](../docs/roadmap.md)
 
-- The owner authorized Phase 2 after the targeted re-review found no blockers. The final Phase 1 corrections are verified. Implement the approved library-level storage and book workspace. [Review resolutions](../docs/phase-1-review.md#targeted-re-review)
-- Launch and test instructions are in the [README](../README.md#run-and-test). Use synthetic or disposable libraries. Leave upstream NEO and owner libraries untouched.
-- Linux and Windows desktop checks, package acceptance, upstream desktop compatibility runs and provider checks remain open. Configure Electron fuses as part of release packaging. Obtain owner approval before adding any native dependency for placeholder detection. [Roadmap](../docs/roadmap.md) · [Availability findings](../docs/neo-integration.md#phase-1-implementation-findings)
+- The owner authorized Phase 2 after the independent targeted Phase 1 re-review found no blocking issues. The interrupted-publication and unsupported-filesystem corrections were committed separately. [Review resolutions](../docs/phase-1-review.md#targeted-re-review)
+- Follow the [README launch and evaluation instructions](../README.md#run-and-test). For repeatable verification, use synthetic fixtures or disposable libraries. Leave upstream NEO and owner libraries untouched.
+- Linux and Windows native acceptance, packaged offline launch, full upstream desktop compatibility runs and provider checks remain open. Obtain owner approval before adding any native provider dependency. Electron fuses remain deferred until release packaging. [Verification](CURRENT_STATE.md#verification-and-open-checks)

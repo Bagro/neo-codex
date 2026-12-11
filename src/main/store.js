@@ -6,10 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { bookFolder } from './neo.js';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 
-const uuid = value => typeof value === 'string' &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value);
-const bindingUuid = value => uuid(value) ||
-  /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value);
+import { bindingUuid, collections, parseVersioned, readRecord, recordData, uuid, validateReferences } from './records.js';
+
 const bindingNamespace = Buffer.from('033b309086d7446db4c5c6e2952f4868', 'hex');
 const ordered = values => [...values].sort();
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
@@ -94,6 +92,10 @@ function sameBytes(a, b) {
   return a === null ? b === null : b !== null && a.equals(b);
 }
 
+const revision = raw => createHash('sha256').update(raw).digest('hex');
+const diagnostic = error => ['malformed', 'newer', 'unsafe', 'changed', 'recordConflict'].includes(error.code) ? error.code
+  : error.code === 'conflict' ? 'changed' : 'unreadable';
+
 export async function replace(root, parts, expected, bytes, {
   platform = process.platform, rename = fs.rename, link = fs.link, unlink = fs.unlink,
   wait = delay, guard = async () => {}
@@ -169,18 +171,6 @@ export async function replace(root, parts, expected, bytes, {
   }
 }
 
-function parse(raw) {
-  let value;
-  try {
-    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
-  } catch {
-    throw fail('malformed');
-  }
-  if (Number.isInteger(value?.version) && value.version > 1) throw fail('newer');
-  if (value?.version !== 1) throw fail('malformed');
-  return value;
-}
-
 export function libraryBytes(data) {
   return json({ version: 1, id: data.id, sources: ordered(data.sources) });
 }
@@ -196,14 +186,14 @@ export function bindingBytes(data) {
 }
 
 function libraryData(raw) {
-  const value = parse(raw);
+  const value = parseVersioned(raw);
   if (Object.keys(value).length !== 3 || !uuid(value.id) || !Array.isArray(value.sources) || !value.sources.every(uuid) ||
     new Set(value.sources).size !== value.sources.length) throw fail('malformed');
   return value;
 }
 
 function bindingData(raw, id, sources) {
-  const value = parse(raw);
+  const value = parseVersioned(raw);
   if (Object.keys(value).length !== 5 || value.id !== id || !sources.includes(value.sourceId) ||
     !bookFolder(value.folderId) || typeof value.lastKnownTitle !== 'string') throw fail('malformed');
   return value;
@@ -267,16 +257,13 @@ export async function openStore(location, exclusions, { create = true, link = fs
   } else {
     libraryData(raw);
   }
-  async function load() {
+  async function load({ tolerateDirectoryError = false } = {}) {
     const metadata = await read(['library.json']);
     if (!metadata) throw fail('conflict');
     const data = libraryData(metadata);
     const groups = new Map();
     const problems = [];
-    const names = await entry(root, ['books'], true).then(({ location }) => fs.readdir(location)).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-      return [];
-    });
+    const names = await directoryNames('books', tolerateDirectoryError ? problems : undefined);
     for (const name of names.sort()) {
       if (!/\.json$/iu.test(name)) continue;
       const file = 'books/' + name;
@@ -290,9 +277,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push({ binding, raw, file });
       } catch (error) {
-        const kind = ['malformed', 'newer', 'unsafe', 'changed'].includes(error.code) ? error.code
-          : error.code === 'conflict' ? 'changed' : 'unreadable';
-        problems.push({ file, kind });
+        problems.push({ file, kind: diagnostic(error) });
       }
     }
     const bindings = [];
@@ -300,7 +285,59 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (group.length === 1) bindings.push(group[0]);
       else for (const { file } of group) problems.push({ file, kind: 'duplicate' });
     }
-    return { metadata, data, bindings, problems };
+    return { metadata, data, bindings, problems, names };
+  }
+
+  async function directoryNames(collection, problems) {
+    try {
+      const { location } = await entry(root, [collection], true);
+      return await fs.readdir(location);
+    } catch (error) {
+      if (error.code !== 'ENOENT') {
+        if (!problems) throw error;
+        problems.push({ file: collection, kind: diagnostic(error) });
+      }
+      return [];
+    }
+  }
+
+  async function loadRecords(state) {
+    const problems = [];
+    const catalog = { entities: [], categories: [], relationships: [], problems };
+    const entries = [];
+    const usedIds = new Set([state.data.id, ...state.data.sources,
+      ...state.names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))]);
+    const duplicates = new Set();
+    for (const collection of collections) {
+      const names = await directoryNames(collection, problems);
+      for (const name of names.sort()) {
+        if (!/\.json$/iu.test(name)) continue;
+        const file = collection + '/' + name;
+        const id = name.slice(0, -5);
+        if (!uuid(id) || !name.endsWith('.json')) {
+          problems.push({ file, kind: 'malformed' });
+          continue;
+        }
+        entries.push({ collection, name, file, id });
+        if (usedIds.has(id)) duplicates.add(id);
+        usedIds.add(id);
+      }
+    }
+    for (const { collection, name, file, id } of entries) {
+      try {
+        if (duplicates.has(id)) {
+          problems.push({ file, kind: 'recordDuplicate' });
+          continue;
+        }
+        const raw = await read([collection, name]);
+        if (!raw) throw fail('changed');
+        const record = readRecord(collection, raw, id);
+        catalog[collection].push({ record, revision: revision(raw), raw });
+      } catch (error) {
+        problems.push({ file, kind: diagnostic(error) });
+      }
+    }
+    return { catalog, usedIds };
   }
 
   async function writable(state) {
@@ -317,6 +354,71 @@ export async function openStore(location, exclusions, { create = true, link = fs
 
   return {
     root, load,
+    async boundSource(libraryId, id) {
+      if (!bindingUuid(id)) throw fail('malformed');
+      const metadata = await read(['library.json']);
+      if (!metadata) throw fail('conflict');
+      const data = libraryData(metadata);
+      if (data.id !== libraryId) throw fail('conflict');
+      const raw = await read(['books', id + '.json']);
+      if (!raw) throw fail('ENOENT');
+      return bindingData(raw, id, data.sources);
+    },
+    async records() {
+      const state = await load({ tolerateDirectoryError: true });
+      const { catalog } = await loadRecords(state);
+      return {
+        libraryId: state.data.id,
+        books: state.bindings.map(({ binding }) => binding),
+        problems: [...state.problems, ...catalog.problems],
+        ...Object.fromEntries(collections.map(collection => [collection,
+          catalog[collection].map(({ record, revision }) => ({ ...record, revision }))]))
+      };
+    },
+    async changeRecord(libraryId, collection, id, expected, fields) {
+      if (!collections.includes(collection) ||
+        (id === null ? expected !== null || fields === null
+          : !uuid(id) || typeof expected !== 'string' || !/^[0-9a-f]{64}$/u.test(expected))) {
+        throw fail('malformed');
+      }
+      const state = await load({ tolerateDirectoryError: true });
+      if (state.data.id !== libraryId) throw fail('conflict');
+      const { catalog, usedIds } = await loadRecords(state);
+      const existing = catalog[collection].find(item => item.record.id === id);
+      if (id !== null && existing?.revision !== expected) throw fail('conflict');
+      const checkWrite = bindingGuard(state);
+      let recordId = id;
+      if (recordId === null) {
+        do { recordId = randomUUID(); } while (usedIds.has(recordId));
+      }
+      const parts = [collection, recordId + '.json'];
+      if (fields === null) {
+        await checkWrite();
+        const parent = await entry(root, [collection], true);
+        const original = await entry(root, parts);
+        if (!sameBytes(existing.raw, await read(parts))) throw fail('conflict');
+        const current = await entry(root, [collection], true);
+        if (!sameEntry(parent.info, current.info)) throw fail('conflict');
+        const target = await entry(root, parts);
+        if (target.info.nlink !== 1 || !sameEntry(original.info, target.info) ||
+          original.info.ctimeMs !== target.info.ctimeMs ||
+          original.info.mtimeMs !== target.info.mtimeMs) throw fail('conflict');
+        await fs.unlink(target.location);
+      } else {
+        const record = recordData(collection, fields, recordId);
+        validateReferences(collection, record, existing?.record, catalog,
+          new Set(state.bindings.map(({ binding }) => binding.id)));
+        const bytes = json(record);
+        if (sameBytes(existing?.raw ?? null, bytes)) return recordId;
+        await checkWrite();
+        await entry(root, [], true);
+        await fs.mkdir(path.join(root, collection), { mode: 0o700 }).catch(error => {
+          if (error.code !== 'EEXIST') throw error;
+        });
+        await replace(root, parts, existing?.raw ?? null, bytes, { guard: checkWrite });
+      }
+      return recordId;
+    },
     async addSource(state) {
       await writable(state);
       const id = randomUUID();

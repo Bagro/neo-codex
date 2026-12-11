@@ -1,0 +1,87 @@
+import { fail } from './paths.js';
+
+export const collections = ['entities', 'categories', 'relationships'];
+export const uuid = value => typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value);
+export const bindingUuid = value => uuid(value) ||
+  (typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value));
+
+const line = value => typeof value === 'string' && value.trim().length > 0 &&
+  value.length <= 512 && !/[\r\n\x00]/u.test(value);
+const arrayOf = (value, accepts, limit) => Array.isArray(value) &&
+  value.length <= limit && value.every(accepts);
+const sortedUnique = values => [...new Set(values)].sort();
+
+export function parseVersioned(raw) {
+  let value;
+  try {
+    value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
+  } catch {
+    throw fail('malformed');
+  }
+  if (Number.isInteger(value?.version) && value.version > 1) throw fail('newer');
+  if (value?.version !== 1) throw fail('malformed');
+  return value;
+}
+
+// A fixed field order doubles as the version 1 serialization format.
+export function recordData(collection, fields, id) {
+  if (!collections.includes(collection) || !fields || typeof fields !== 'object' ||
+    Array.isArray(fields) || !uuid(id)) throw fail('malformed');
+  const base = { version: 1, id };
+  let record;
+  if (collection === 'entities') {
+    const { type, name, aliases, description, bookIds, categoryId } = fields;
+    if (!['character', 'object'].includes(type) || !line(name) ||
+      !arrayOf(aliases, line, 256) || typeof description !== 'string' || description.length > 250_000 ||
+      !arrayOf(bookIds, bindingUuid, 8192) ||
+      (Object.hasOwn(fields, 'categoryId') && (type !== 'object' || !uuid(categoryId)))) throw fail('malformed');
+    record = { ...base, type, name: name.trim(), aliases: sortedUnique(aliases.map(alias => alias.trim())),
+      description: description.replace(/\r\n?/gu, '\n'), bookIds: sortedUnique(bookIds) };
+    if (categoryId !== undefined) record.categoryId = categoryId;
+  } else if (collection === 'categories') {
+    if (!line(fields.name)) throw fail('malformed');
+    record = { ...base, name: fields.name.trim() };
+  } else {
+    const { entityIds, label } = fields;
+    if (!arrayOf(entityIds, uuid, 2) || entityIds.length !== 2 ||
+      entityIds[0] === entityIds[1] || !line(label)) throw fail('malformed');
+    record = { ...base, entityIds: entityIds.toSorted(), label: label.trim() };
+  }
+  if (Object.keys(fields).some(key => key === 'version' || key === 'id' || !Object.hasOwn(record, key))) {
+    throw fail('malformed');
+  }
+  return record;
+}
+
+export function readRecord(collection, raw, id) {
+  let value;
+  try {
+    value = parseVersioned(raw);
+  } catch (error) {
+    if (error.code === 'malformed') {
+      const text = raw.toString('utf8');
+      if (/^<<<<<<< /mu.test(text) && /^=======$/mu.test(text) && /^>>>>>>> /mu.test(text)) {
+        throw fail('recordConflict');
+      }
+    }
+    throw error;
+  }
+  const { version, id: storedId, ...fields } = value;
+  if (id !== storedId) throw fail('malformed');
+  return recordData(collection, fields, id);
+}
+
+export function validateReferences(collection, record, previous, catalog, bookIds) {
+  const known = (name, id) => catalog[name].some(item => item.record.id === id);
+  if (collection === 'entities') {
+    if (previous && record.type !== previous.type) throw fail('malformed');
+    if (record.bookIds.some(id => !previous?.bookIds.includes(id) && !bookIds.has(id)) ||
+      (record.categoryId && record.categoryId !== previous?.categoryId && !known('categories', record.categoryId))) {
+      throw fail('recordReference');
+    }
+  } else if (collection === 'relationships' &&
+    record.entityIds.some(id => !previous?.entityIds.includes(id) && !known('entities', id))) {
+    throw fail('recordReference');
+  }
+}

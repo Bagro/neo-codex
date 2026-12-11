@@ -7,7 +7,7 @@ function visibleText(root) {
   while (nodes.length) {
     const node = nodes.pop();
     if (typeof node === 'string') chunks.push(node);
-    else if (node.nodeType === 3) chunks.push(node.data);
+    else if (node.nodeType === 3) chunks.push(node.data.replace(/[\t\n\f\r ]+/gu, ' '));
     else if (node.nodeType === 1 && !node.matches(excluded)) {
       if (node.tagName === 'BR' || breaks.has(node.tagName)) {
         chunks.push('\n');
@@ -16,7 +16,7 @@ function visibleText(root) {
       for (let child = node.lastChild; child; child = child.previousSibling) nodes.push(child);
     }
   }
-  return chunks.join('').replaceAll('\u200b', '').trim();
+  return chunks.join('').replaceAll('\u200b', '');
 }
 
 export function parseProse(html, sectionIds, story = true) {
@@ -28,21 +28,37 @@ export function parseProse(html, sectionIds, story = true) {
   const claimed = new Set();
   const scenes = [];
   let scene = { sectionId: null, blocks: [] };
+  let pending = '';
+  function flush() {
+    for (const line of pending.split('\n')) {
+      const text = line.trim();
+      if (text) scene.blocks.push(text);
+    }
+    pending = '';
+  }
   for (const node of template.content.childNodes) {
     const text = visibleText(node);
-    if (story && node.nodeType === 1 && node.matches('p.scene-break') && text === '***') {
+    if (story && node.nodeType === 1 && node.matches('p.scene-break') && text.trim() === '***') {
+      flush();
       scenes.push(scene);
       scene = { sectionId: null, blocks: [] };
       continue;
     }
-    if (!text) continue;
+    if (!text.trim() && node.nodeType === 1 && node.tagName !== 'BR' && !breaks.has(node.tagName)) continue;
     const id = node.nodeType === 1 ? node.getAttribute('data-sec-id') : null;
     if (story && !scene.sectionId && known.has(id) && !claimed.has(id)) {
       scene.sectionId = id;
       claimed.add(id);
     }
-    scene.blocks.push(text);
+    if (node.nodeType === 1 && breaks.has(node.tagName)) {
+      flush();
+      pending = text;
+      flush();
+    } else {
+      pending += text;
+    }
   }
+  flush();
   scenes.push(scene);
   return scenes;
 }

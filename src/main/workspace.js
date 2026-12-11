@@ -236,6 +236,15 @@ export async function workspace(profile, documents) {
       .then(root => method(root, ...args)));
   }
 
+  async function readBound(method, libraryId, id, ...args) {
+    const library = await store();
+    const binding = await library.boundSource(libraryId, id);
+    const location = source(binding.sourceId);
+    if (!location) throw fail('missing');
+    return limitSourceWait(checkedSource(location, library.root)
+      .then(root => method(root, binding.folderId, ...args)));
+  }
+
   const operations = {
     preferences: () => ({ language: settings.language, theme: settings.theme }),
     shelf: () => shelf(),
@@ -276,6 +285,14 @@ export async function workspace(profile, documents) {
     book: id => readSource(neo.readBook, id),
     chapter: (id, chapter) => readSource(neo.readChapter, id, chapter),
     cover: id => readSource(neo.readCover, id),
+    records: async () => {
+      const catalog = await (await store()).records();
+      catalog.books = catalog.books.map(binding => ({ ...binding, mapped: !!source(binding.sourceId) }));
+      return catalog;
+    },
+    changeRecord: async (...args) => (await store()).changeRecord(...args),
+    boundBook: (...args) => readBound(neo.readBook, ...args),
+    boundChapter: (...args) => readBound(neo.readChapter, ...args),
     bind: async id => {
       const library = await store();
       const state = await library.load();
@@ -300,7 +317,7 @@ export async function workspace(profile, documents) {
       if (recovery && !['preferences', 'shelf', 'resetSettings'].includes(operation)) throw fail('settingsRecovery');
       return operations[operation](...args);
     };
-    if (['book', 'chapter', 'cover'].includes(operation)) {
+    if (['book', 'chapter', 'cover', 'boundBook', 'boundChapter'].includes(operation)) {
       return tail.then(execute);
     }
     const job = tail.then(execute);
