@@ -48,8 +48,12 @@ function setLabels() {
   for (const item of document.querySelectorAll('[data-label]')) {
     item.textContent = t(item.dataset.label);
   }
+  document.body.classList.toggle('mac-bar', navigator.platform.toLowerCase().includes('mac'));
   document.body.classList.toggle('light', shelf?.theme === 'light');
   document.body.classList.toggle('night', shelf?.theme === 'night');
+  document.body.classList.toggle('in-workspace', Boolean(reader || (book && codexView)));
+  const activeBook = reader?.book || book;
+  document.title = activeBook ? `${titleOf(activeBook)} — NEO Codex` : 'NEO Codex';
   $('home').setAttribute('aria-label', 'NEO Codex · ' + t('shelf'));
 }
 
@@ -301,17 +305,21 @@ function renderManuscript() {
 }
 
 function renderReader() {
-  const toolbar = node('nav', '', 'codex-toolbar');
-  toolbar.setAttribute('aria-label', t('manuscriptReader'));
-  toolbar.append(button('⇤ ' + t('backToCodex'), () => {
+  const bar = node('header', '', 'codex-topbar');
+  bar.setAttribute('aria-label', t('manuscriptReader'));
+  const left = node('div', '', 'codex-topbar-left');
+  left.append(button('⇤ ' + t('backToCodex'), () => {
     ++request;
-    const scroll = reader.originScroll;
+    const detailScroll = reader.detailScroll;
     reader = chapter = manuscript = chapterError = passage = undefined;
     status.textContent = '';
     render();
-    $('bookshelf-view').scrollTop = scroll;
-  }, 'codex-shelf-back'));
-  content.replaceChildren(node('h1', titleOf(reader.book)), toolbar);
+    const scroller = content.querySelector('.codex-detail-scroll');
+    if (scroller && detailScroll !== undefined) scroller.scrollTop = detailScroll;
+  }, 'codex-shelf-back'), node('span', '·', 'codex-topbar-sep'),
+  node('span', titleOf(reader.book), 'codex-book-title'));
+  bar.append(left);
+  content.replaceChildren(bar);
   const layout = node('div', '', 'reader');
   const nav = node('nav');
   nav.setAttribute('aria-label', t('chapters'));
@@ -326,9 +334,11 @@ function renderReader() {
     control.dataset.chapter = item.id;
     nav.append(control);
   }
+  const scrollWrap = node('div', '', 'reader-scroll');
   const page = node('article', '', 'manuscript');
   page.id = 'manuscript';
-  layout.append(nav, page);
+  scrollWrap.append(page);
+  layout.append(nav, scrollWrap);
   content.append(layout);
   renderManuscript();
 }
@@ -352,6 +362,7 @@ function setWorking(value) {
 
 async function update(action, ...args) {
   if (working) return;
+  if (action === 'shelf' && codexView && !(await codexView.canLeave())) return;
   setWorking(true);
   ++request;
   status.textContent = t('loading');
@@ -423,18 +434,19 @@ async function openBook(item) {
 
 async function openReader(hit, previousChapter) {
   if (working || !book) return;
+  if (codexView && !(await codexView.canLeave())) return;
   const token = ++request;
   const origin = book;
   status.textContent = t('loading');
   try {
     const sourceBook = hit?.sourceBook ?? await invoke('book', origin.id);
     if (token !== request) return;
+    const detailScroll = content.querySelector('.codex-detail-scroll')?.scrollTop ?? 0;
     codexView.pause();
     reader = { book: { ...sourceBook, title: hit?.title || sourceBook.title || origin.title },
-      bindingId: hit?.id, libraryId: hit?.libraryId, originScroll: $('bookshelf-view').scrollTop };
+      bindingId: hit?.id, libraryId: hit?.libraryId, detailScroll };
     chapter = manuscript = chapterError = passage = undefined;
     renderReader();
-    $('bookshelf-view').scrollTop = 0;
     status.textContent = '';
     const choice = sourceBook.chapters.find(item => item.id && item.id === (hit?.chapter.id || previousChapter));
     if (choice) await openChapter(choice, hit);
@@ -478,10 +490,12 @@ async function openChapter(item, hit) {
   }
 }
 
-function goHome() {
+async function goHome() {
   if (working) return;
+  if (codexView && !(await codexView.canLeave())) return;
   ++request;
   book = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
+  setLabels();
   renderShelf();
   $('bookshelf-view').scrollTop = shelfScroll;
   status.textContent = '';
@@ -491,7 +505,7 @@ $('home').addEventListener('click', goHome);
 $('close-libraries').addEventListener('click', () => { $('library-panel').hidden = true; });
 window.codex.onMenu(async (action, value) => {
   if (working) return;
-  if (action === 'home') goHome();
+  if (action === 'home') await goHome();
   if (action === 'shelf') await update('shelf');
   if (action === 'libraries') {
     const panel = $('library-panel');

@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-The revised Phase 2 functionality is ready for owner evaluation. The workspace design still awaits approval and a dedicated visual redesign. See the [verification record](ai_context/CURRENT_STATE.md) for completed and outstanding platform checks.
+The Phase 2 functionality and minimalist workspace UI/UX redesign are complete and await owner evaluation. See the [verification record](ai_context/CURRENT_STATE.md) for completed and outstanding platform checks.
 
 ## Run and test
 
@@ -29,9 +29,9 @@ The version check should print `v45.7.0`, the Electron pin in `package.json` and
 
 1. On first launch, select your existing **NEO Library**. Codex offers the standard location in your OS Documents folder when it is available.
 2. Confirm **NEO Codex Library** alongside the selected NEO Library, or choose another empty folder or an existing Codex Library. When reconnecting an existing Codex Library, select its saved source to retain the book bindings. The libraries must be in separate, non-nested folders.
-3. Pick a book to open its Codex workspace. Choose **Characters**, **Locations** or **Objects**, then create a record with a name, optional aliases and a free-form description. Later launches open the bookshelf using your saved local configuration.
-4. To reuse a record in another book, open that book, switch the list from **This book** to **Whole library**, find the record, and select **Associate with this book**. Edit the same record from either book. **Remove book association** removes only that link.
-5. Under **Objects**, use **Manage categories** to create or rename an optional category and expand **Filter by category** to narrow the list. Add a relationship from either record and follow the related name to open its details. Select a manuscript mention to see its highlighted passage, then use **Back to Codex** to return. Character mentions include the full name and the first word of the name automatically. Add a surname as an alias when the manuscript uses it on its own.
+3. Pick a book to open its Codex workspace. Choose **Characters**, **Locations** or **Objects**, select **+** to create a record with a name, optional aliases and a free-form description, and edit existing entries inline with automatic saving. Later launches open the bookshelf using your saved local configuration.
+4. To reuse a record in another book, open that book, switch the list from **This book** to **Whole library**, find the record, and select **+ Associate with this book** (or use **+ Link book** in the entry's **Associated books** section). Edit the same record from either book. Removing a book association removes only that link; deleting from the library is available under the entry's **⋯** menu.
+5. Under **Objects**, type directly in the **Category** combobox while creating or editing an object to pick an existing category or create a new one immediately. Use the sidebar category menu to filter the list or open **Manage categories** to rename or delete categories. Add a relationship with **+ Add** and follow the related name to open its details. Expand **Manuscript mentions** by book and chapter to reveal excerpts, select a mention to see its highlighted passage in the supporting manuscript reader, and use **Back to Codex** to return. Character mentions include the full name and the first word of the name automatically. Add a surname as an alias when the manuscript uses it on its own.
 
 Use **View** to refresh the bookshelf, change between English and Svenska, or select Paper, Night or Light. Use **File → Libraries** to locate a moved source or Codex Library. For a renamed book folder, use **Relink book** on its saved tile. If the bookshelf reports a binding problem, follow the guidance for the named file and refresh after resolving it. If local settings are malformed, the recovery view shows their path. Confirming a reset saves the original settings in a local backup.
 
