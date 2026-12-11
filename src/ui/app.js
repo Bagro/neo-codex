@@ -1,4 +1,5 @@
 import { dress, fitImage, plan } from './cover.js';
+import { formatChapterLabel } from './occurrences.js';
 import { parseProse } from './prose.js';
 import { createWorkspace } from './workspace.js';
 
@@ -262,10 +263,7 @@ function renderShelf() {
 }
 
 function chapterLabel(item) {
-  if (item.issue) return t(item.issue);
-  if (item.kind === 'unnumbered' && item.title) return item.title;
-  const n = item.number ? new Intl.NumberFormat(language).format(item.number) : '';
-  return [t(item.kind, { n }), item.title].filter(Boolean).join(' · ');
+  return formatChapterLabel(item, { t, catalogs, language });
 }
 
 function renderManuscript() {

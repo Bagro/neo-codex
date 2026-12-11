@@ -272,8 +272,17 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
       await evaluate(`${bookScope}.querySelector('.mention-book-toggle').click()`);
     }
     await until(`${bookScope}?.querySelector('.mention-chapter-toggle')`);
-    await evaluate(`${bookScope}.querySelector('.mention-chapter-toggle').click()`);
+    if (!await evaluate(`${bookScope}?.querySelector('.mention-scene-toggle')`)) {
+      await evaluate(`${bookScope}.querySelector('.mention-chapter-toggle').click()`);
+    }
+    await until(`${bookScope}?.querySelector('.mention-scene-toggle')`);
+    assert.equal(await evaluate(`${bookScope}.querySelector('.occurrence-list')`), null);
+    const sceneButtons = await evaluate(`${bookScope}.querySelectorAll('.mention-scene-toggle').length`);
+    for (let index = 0; index < sceneButtons; index++) {
+      await evaluate(`${bookScope}.querySelectorAll('.mention-scene-toggle')[${index}].click()`);
+    }
     await until(`${bookScope}?.querySelector('.occurrence-list li')`);
+    assert.equal(await evaluate(`${bookScope}.querySelector('.occurrence-scene')`), null);
     return evaluate(`[...${bookScope}.querySelectorAll('.occurrence-excerpt mark')].map(mark => mark.textContent)`);
   };
 
@@ -318,7 +327,8 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   assert.deepEqual(await expandMentions(), ['Åsa', 'Åsa Öberg', 'Åsas']);
   const mentionRef = await evaluate("document.querySelector('.mention-chapter-toggle').textContent");
   assert.match(mentionRef, /Chapter 1 · Ängen/u);
-  assert.equal(await evaluate("document.querySelector('.occurrence-scene').textContent"), 'Scene 1');
+  const sceneLabels = await evaluate("[...document.querySelectorAll('.mention-scene-toggle')].map(b => [b.firstChild.lastChild.textContent, b.querySelector('.mention-count').textContent])");
+  assert.deepEqual(sceneLabels, [['Scene 1', '1'], ['Scene 2', '2']]);
 
   // Navigate to highlighted passage in supporting manuscript reader and return
   await evaluate("document.querySelector('.occurrence').click()");
@@ -556,7 +566,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await until("document.querySelectorAll('.book-chip').length >= 2 && ![...document.querySelectorAll('button')].some(b => b.textContent.includes('Associate with this book'))");
   assert.deepEqual(await expandMentions('The Forest'), ['MS. LAKE']);
   const english = await evaluate("[...document.querySelectorAll('.occurrence')].find(o => o.textContent.includes('MS. LAKE')).textContent");
-  assert.match(english, /Scene 1.*MS\. LAKE/u);
+  assert.match(english, /MS\. LAKE/u);
   await evaluate("[...document.querySelectorAll('.occurrence')].find(o => o.textContent.includes('MS. LAKE')).click()");
   await until("document.querySelector('.passage-match')?.textContent === 'MS. LAKE'");
   await click('⇤ Back to Codex');
@@ -591,6 +601,8 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
       }
       await until("document.querySelector('.mention-chapter-toggle')");
       await evaluate("document.querySelector('.mention-chapter-toggle').click()");
+      await until("document.querySelector('.mention-scene-toggle')");
+      await evaluate("document.querySelector('.mention-scene-toggle').click()");
       await until("document.querySelector('.occurrence')");
     }
     await evaluate("document.querySelector('.occurrence').click()");

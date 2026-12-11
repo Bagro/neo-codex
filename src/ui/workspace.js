@@ -35,6 +35,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   let mentionsExpanded = false;
   let expandedBooks = new Set();
   let expandedChapters = new Set();
+  let expandedScenes = new Set();
   let activeMenuClose;
 
   let sidebarListEl;
@@ -327,7 +328,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       if (savedEntity) {
         if (!matchesCategory(savedEntity)) categoryFilter = 'all';
         if (search && search.key !== mentionKey(savedEntity)) {
-          search = { key: mentionKey(savedEntity), results: [], issues: [], running: true, limitByChapter: new Map() };
+          search = { key: mentionKey(savedEntity), results: [], issues: [], running: true, limitByGroup: new Map() };
           void findOccurrences(savedEntity, search);
           drawOccurrences();
         }
@@ -447,6 +448,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       mentionsExpanded = false;
       expandedBooks = new Set();
       expandedChapters = new Set();
+      expandedScenes = new Set();
       query = '';
       categoryFilter = 'all';
       setSaveState('');
@@ -467,6 +469,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       mentionsExpanded = false;
       expandedBooks = new Set();
       expandedChapters = new Set();
+      expandedScenes = new Set();
       if (!entity.bookIds.includes(book.bindingId)) allBooks = true;
       if (!keepFilter) {
         query = '';
@@ -489,6 +492,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       mentionsExpanded = false;
       expandedBooks = new Set();
       expandedChapters = new Set();
+      expandedScenes = new Set();
       initDraft(null);
       setSaveState('');
       redraw();
@@ -1449,11 +1453,53 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       bookEntry.count += 1;
       const chId = hit.chapter.id;
       if (!bookEntry.chapters.has(chId)) {
-        bookEntry.chapters.set(chId, { key: `${hit.id}:${chId}`, chapter: hit.chapter, hits: [] });
+        bookEntry.chapters.set(chId, {
+          key: `${hit.id}:${chId}`,
+          chapter: hit.chapter,
+          story: Boolean(hit.story),
+          scenes: new Map(),
+          hits: [],
+          count: 0
+        });
       }
-      bookEntry.chapters.get(chId).hits.push(hit);
+      const chEntry = bookEntry.chapters.get(chId);
+      chEntry.count += 1;
+      chEntry.hits.push(hit);
+      if (hit.story) {
+        if (!chEntry.scenes.has(hit.scene)) {
+          chEntry.scenes.set(hit.scene, { key: `${hit.id}:${chId}:${hit.scene}`, scene: hit.scene, hits: [] });
+        }
+        chEntry.scenes.get(hit.scene).hits.push(hit);
+      }
     }
-    return [...books.values()].map(bookEntry => ({ ...bookEntry, chapters: [...bookEntry.chapters.values()] }));
+    return [...books.values()].map(bookEntry => ({
+      ...bookEntry,
+      chapters: [...bookEntry.chapters.values()].map(chEntry => ({
+        ...chEntry,
+        scenes: [...chEntry.scenes.values()]
+      }))
+    }));
+  }
+
+  function renderOccurrenceList(container, groupKey, hits) {
+    const limit = search.limitByGroup.get(groupKey) || 50;
+    const list = node('ul', '', 'occurrence-list');
+    for (const hit of hits.slice(0, limit)) {
+      const li = node('li');
+      const open = button('', () => openReader(hit), 'occurrence');
+      const quote = node('span', hit.quote.before, 'occurrence-excerpt');
+      quote.append(node('mark', hit.quote.match), document.createTextNode(hit.quote.after));
+      open.append(quote);
+      li.append(open);
+      list.append(li);
+    }
+    container.append(list);
+    if (hits.length > limit) {
+      container.append(button(t('moreOccurrences'), () => {
+        search.limitByGroup.set(groupKey, limit + 50);
+        drawOccurrences();
+      }, 'quiet-action'));
+    }
   }
 
   function drawOccurrences() {
@@ -1511,6 +1557,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       if (bookOpen) {
         const chaptersWrap = node('div', '', 'mention-book-chapters');
         for (const chGroup of bookGroup.chapters) {
+          const chEl = node('div', '', 'mention-chapter');
           const chOpen = expandedChapters.has(chGroup.key);
           const chBtn = button('', () => {
             if (expandedChapters.has(chGroup.key)) expandedChapters.delete(chGroup.key);
@@ -1522,32 +1569,36 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
           const chArrow = node('span', '▸', 'disclosure-arrow' + (chOpen ? ' is-open' : ''));
           chArrow.setAttribute('aria-hidden', 'true');
           chLeft.append(chArrow, document.createTextNode(chapterLabel(chGroup.chapter)));
-          chBtn.append(chLeft, node('span', fmt.format(chGroup.hits.length), 'mention-count'));
-          chaptersWrap.append(chBtn);
+          chBtn.append(chLeft, node('span', fmt.format(chGroup.count), 'mention-count'));
+          chEl.append(chBtn);
 
           if (chOpen) {
-            const limit = search.limitByChapter.get(chGroup.key) || 50;
-            const list = node('ul', '', 'occurrence-list');
-            for (const hit of chGroup.hits.slice(0, limit)) {
-              const li = node('li');
-              const open = button('', () => openReader(hit), 'occurrence');
-              if (hit.story) {
-                open.append(node('span', t('scene', { n: fmt.format(hit.scene + 1) }), 'occurrence-scene'));
+            if (chGroup.story) {
+              const scenesWrap = node('div', '', 'mention-chapter-scenes');
+              for (const sceneGroup of chGroup.scenes) {
+                const sceneEl = node('div', '', 'mention-scene');
+                const sceneOpen = expandedScenes.has(sceneGroup.key);
+                const sceneBtn = button('', () => {
+                  if (expandedScenes.has(sceneGroup.key)) expandedScenes.delete(sceneGroup.key);
+                  else expandedScenes.add(sceneGroup.key);
+                  drawOccurrences();
+                }, 'mention-scene-toggle');
+                sceneBtn.setAttribute('aria-expanded', String(sceneOpen));
+                const sceneLeft = node('span', '');
+                const sceneArrow = node('span', '▸', 'disclosure-arrow' + (sceneOpen ? ' is-open' : ''));
+                sceneArrow.setAttribute('aria-hidden', 'true');
+                sceneLeft.append(sceneArrow, document.createTextNode(t('scene', { n: fmt.format(sceneGroup.scene + 1) })));
+                sceneBtn.append(sceneLeft, node('span', fmt.format(sceneGroup.hits.length), 'mention-count'));
+                sceneEl.append(sceneBtn);
+                if (sceneOpen) renderOccurrenceList(sceneEl, sceneGroup.key, sceneGroup.hits);
+                scenesWrap.append(sceneEl);
               }
-              const quote = node('span', hit.quote.before, 'occurrence-excerpt');
-              quote.append(node('mark', hit.quote.match), document.createTextNode(hit.quote.after));
-              open.append(quote);
-              li.append(open);
-              list.append(li);
-            }
-            chaptersWrap.append(list);
-            if (chGroup.hits.length > limit) {
-              chaptersWrap.append(button(t('moreOccurrences'), () => {
-                search.limitByChapter.set(chGroup.key, limit + 50);
-                drawOccurrences();
-              }, 'quiet-action'));
+              chEl.append(scenesWrap);
+            } else {
+              renderOccurrenceList(chEl, chGroup.key, chGroup.hits);
             }
           }
+          chaptersWrap.append(chEl);
         }
         bookEl.append(chaptersWrap);
       }
@@ -1822,7 +1873,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     if (entity && draft?.id === entity.id) {
       const key = mentionKey(entity);
       if (!search || search.key !== key) {
-        search = { key, results: [], issues: [], running: true, limitByChapter: new Map() };
+        search = { key, results: [], issues: [], running: true, limitByGroup: new Map() };
         void findOccurrences(entity, search);
       }
       drawOccurrences();

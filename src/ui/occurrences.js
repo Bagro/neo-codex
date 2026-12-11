@@ -57,3 +57,34 @@ export function excerpt(text, { start, end }, length = 55) {
     after: trailing.trimEnd() + (end + trailing.length < text.length ? '…' : '')
   };
 }
+
+export function formatChapterLabel(item, { t, catalogs, language }) {
+  if (item.issue) return t(item.issue);
+  const title = (item.title || '').trim().normalize('NFC');
+  if (item.kind === 'unnumbered' && title) return title;
+  const n = item.number ? new Intl.NumberFormat(language).format(item.number) : '';
+  const base = t(item.kind, { n });
+  if (!title) return base;
+  const fold = value => value.normalize('NFC').toLocaleLowerCase(language);
+  const foldedTitle = fold(title);
+  const foldedBase = fold(base);
+  if (item.number && (foldedTitle === fold(String(item.number)) || foldedTitle === foldedBase)) {
+    return base;
+  }
+  const variants = Object.values(catalogs)
+    .map(dict => (dict[item.kind] || '').replace(/\{(\w+)\}/g, (_, key) => key === 'n' ? n : '').normalize('NFC'))
+    .filter(Boolean)
+    .map(fold);
+  if (variants.includes(foldedTitle)) return base;
+  if (item.number && variants.some(prefix =>
+    foldedTitle.startsWith(prefix) && /^[\s:.\-–—·]/u.test(title.slice(prefix.length)))) {
+    return title;
+  }
+  if (item.number) {
+    const match = title.match(/^(\d+)\s*[:.\-–—·]\s+(.+)$/u);
+    if (match && Number(match[1]) === item.number) {
+      return [base, match[2].trim()].join(' · ');
+    }
+  }
+  return [base, title].join(' · ');
+}

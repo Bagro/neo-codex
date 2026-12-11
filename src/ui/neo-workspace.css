@@ -940,11 +940,11 @@ body.light .combobox-menu {
   font-size: 12.5px;
   color: var(--danger);
 }
-.mention-book {
+.mention-book, .mention-chapter, .mention-scene {
   display: grid;
   gap: 4px;
 }
-.mention-book-toggle, .mention-chapter-toggle {
+.mention-book-toggle, .mention-chapter-toggle, .mention-scene-toggle {
   width: 100%;
   border: 0;
   background: none;
@@ -960,20 +960,23 @@ body.light .combobox-menu {
   text-align: left;
 }
 .mention-book-toggle { font-weight: 500; }
+.mention-scene-toggle { font-size: 12.5px; color: var(--muted); }
 .mention-book-toggle > span:first-child,
-.mention-chapter-toggle > span:first-child {
+.mention-chapter-toggle > span:first-child,
+.mention-scene-toggle > span:first-child {
   display: inline-flex;
   align-items: center;
   gap: 7px;
   min-width: 0;
 }
 .mention-book-toggle:hover:not(:disabled),
-.mention-chapter-toggle:hover:not(:disabled) {
+.mention-chapter-toggle:hover:not(:disabled),
+.mention-scene-toggle:hover:not(:disabled) {
   background: var(--row-hover);
   color: var(--text-strong);
   border-color: transparent;
 }
-.mention-book-chapters {
+.mention-book-chapters, .mention-chapter-scenes {
   padding-left: 16px;
   display: grid;
   gap: 2px;

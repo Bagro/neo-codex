@@ -7,7 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { openStore } from '../src/main/store.js';
 import { workspace } from '../src/main/workspace.js';
-import { entityMentionMatcher, excerpt, mentionMatcher } from '../src/ui/occurrences.js';
+import { entityMentionMatcher, excerpt, formatChapterLabel, mentionMatcher } from '../src/ui/occurrences.js';
 import { fixture, jsonFile, tree } from './fixture.js';
 
 async function temp(t) {
@@ -306,4 +306,27 @@ test('location and object mentions use whole names and explicit aliases', () => 
   const expected = ['North Harbour', 'North Harbours', "North Harbour's", 'Docks'];
   assert.deepEqual(spans(entityMentionMatcher(entity), text), expected);
   assert.deepEqual(spans(entityMentionMatcher({ ...entity, type: 'object' }), text), expected);
+});
+
+test('chapter labels avoid redundant numbering while preserving meaningful titles', async () => {
+  const catalogs = {
+    en: JSON.parse(await fs.readFile(new URL('../src/ui/locales/en.json', import.meta.url), 'utf8')),
+    sv: JSON.parse(await fs.readFile(new URL('../src/ui/locales/sv.json', import.meta.url), 'utf8'))
+  };
+  const label = (item, language) => {
+    const t = (key, args = {}) => catalogs[language][key].replace(/\{(\w+)\}/g, (_, k) => args[k] ?? '');
+    return formatChapterLabel(item, { t, catalogs, language });
+  };
+  assert.equal(label({ kind: 'chapter', number: 1, title: '1' }, 'sv'), 'Kapitel 1');
+  assert.equal(label({ kind: 'chapter', number: 1, title: '1' }, 'en'), 'Chapter 1');
+  assert.equal(label({ kind: 'chapter', number: 1, title: 'Kapitel 1' }, 'sv'), 'Kapitel 1');
+  assert.equal(label({ kind: 'chapter', number: 1, title: 'Kapitel 1' }, 'en'), 'Chapter 1');
+  assert.equal(label({ kind: 'chapter', number: 1, title: 'Kapitel 1: Gryning' }, 'sv'), 'Kapitel 1: Gryning');
+  assert.equal(label({ kind: 'chapter', number: 1, title: '1. Morgon' }, 'sv'), 'Kapitel 1 · Morgon');
+  assert.equal(label({ kind: 'chapter', number: 1, title: 'Ängen' }, 'en'), 'Chapter 1 · Ängen');
+  assert.equal(label({ kind: 'chapter', number: 1, title: '1984' }, 'en'), 'Chapter 1 · 1984');
+  assert.equal(label({ kind: 'chapter', number: 2, title: '1' }, 'en'), 'Chapter 2 · 1');
+  assert.equal(label({ kind: 'part', number: 2, title: '2' }, 'sv'), 'Del 2');
+  assert.equal(label({ kind: 'prologue', number: null, title: 'Prolog' }, 'sv'), 'Prolog');
+  assert.equal(label({ kind: 'unnumbered', number: null, title: 'Interlude' }, 'en'), 'Interlude');
 });
