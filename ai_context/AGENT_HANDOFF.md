@@ -1,5 +1,7 @@
 # Agent handoff
 
-The owner approved the Phase 0 foundation and authorized Phase 1. Both minor review changes are incorporated. [Current state](CURRENT_STATE.md) · [Decisions](DECISIONS.md)
+The owner approved Phase 0 and authorized Phase 1. The Phase 1 local-library implementation is ready for owner evaluation. [Current state](CURRENT_STATE.md) · [Decisions](DECISIONS.md)
 
-Start Phase 1 with disposable synthetic libraries and follow the [roadmap checks](../docs/roadmap.md#phase-1--read-only-bookshelf-and-manuscript). Stop at the Phase 1 owner evaluation boundary.
+- The workspace blocks creating `.git`. The Git bundle preserves the Phase 0 and Phase 1 commits from a temporary local checkout.
+- Outstanding Phase 1 acceptance checks are the pinned Electron desktop smoke tests, native packaging and offline launch on all target platforms, and full disposable-library runs against both pinned NEO releases. Verify live provider behavior before claiming provider support. [Roadmap](../docs/roadmap.md#phase-1--read-only-bookshelf-and-manuscript)
+- Wait for owner evaluation before Phase 2. Obtain owner approval before adding a native dependency for placeholder detection. [Availability findings](../docs/neo-integration.md#phase-1-implementation-findings)

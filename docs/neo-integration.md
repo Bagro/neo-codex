@@ -58,7 +58,7 @@ The small `i18n.js` helper remains a reuse candidate if it fits the original Cod
 
 ## Reader and open compatibility questions
 
-| Risk | Proposed behavior or Phase 1 check |
+| Risk | Reader behavior or Phase 1 check |
 | --- | --- |
 | Source paths and read-only access | Try the OS Documents convention and offer a folder picker for custom libraries. Keep local path mappings in OS per-user app data. Use direct reads of validated paths. The upstream `library:read` and `book:readMeta` paths can create or repair files, so they cannot serve as Codex read APIs. [Recovery handlers](https://github.com/hughhowey/neo/blob/bd76b79f59f52078150bd72580930df3aa75b3be/main.js#L1025-L1203) |
 | Unlisted projects, copies and moved roots | Use shelf order when available and discover valid unshelved novels separately. Key bindings by the Codex-generated source-library ID and NEO folder ID. Retain Codex data and display the last-known title if a source disappears. Remap an existing library ID explicitly on a new machine or after a root move. Offer explicit relinking for renamed or ambiguous book folders. Never infer identity from a title, an export UUID or the copied metadata alone. |
@@ -66,7 +66,7 @@ The small `i18n.js` helper remains a reuse candidate if it fits the original Cod
 | Partial, malformed or cloud-only files | Derive a book from valid metadata and its listed chapters. Reread metadata if it changes during a scan and show incomplete results when saves are still in flight. Distinguish missing, unreadable, malformed and unavailable data from a legitimately empty book or chapter. Ignore snapshots, backups, temporary files and unlisted chapter files during normal discovery. Apply the local availability policy below before reading placeholder content. |
 | HTML and format drift | Parse markup as data and extract visible prose with meaningful block boundaries. Exclude outline ghosts, placeholder UI, notes, discarded prose and, initially, footnote bodies and markers. Strip the invisible U+200B marker from occurrence matching and scene comparison while preserving meaningful Unicode characters, valid inline text and entities. Check both reference releases with focused synthetic fixtures. Report unexpected structures without altering the source. |
 | Scene links after edits | Prefer a persistent section ID that resolves to one validated scene across all chapters. Preserve links through minor edits and moves, including chapter merges, wherever the same scene can be identified reliably. Mark missing or ambiguous links unresolved for manual relinking, preserving dates and related event data. See the [architecture](architecture.md#records-and-manuscript-references) for the behavior expected in Phase 3. |
-| Missing or changing covers | Respect the selected mode. Verify local images and paintings, and reproduce an available seeded abstract offline. Use a simple title tile for unavailable or unreadable covers. Cross-platform typography and pixel parity remain to be tested. |
+| Missing or changing covers | Respect the selected mode. Verify local images and paintings, and reproduce an available seeded abstract offline. Use a simple title tile for unavailable or unreadable covers. Phase 1 reuses the pinned seeded Canvas painting and applies Codex title and author layout. Cross-platform raster decoding and typography remain to be tested. |
 
 ### Local availability of source files
 
@@ -81,3 +81,13 @@ Skip known unavailable files and on-demand files whose local availability cannot
 If reliable placeholder detection requires a native dependency, report the findings and obtain owner approval before adding it. Ordinary local libraries and Git synchronization take priority.
 
 The matching structures in two source revisions support a narrow compatibility target. A published, versioned library schema was not located. Before claiming support, generate disposable libraries with the two versions and verify representative samples and read-only behavior on Linux, macOS and Windows. See the [roadmap](roadmap.md) for acceptance checks.
+
+
+### Phase 1 implementation findings
+
+- Local filesystem libraries and fully local Git checkouts are the supported path for evaluation. Codex skips recognized OneDrive and macOS cloud-provider roots and displays an unavailable state. This conservative policy includes fully downloaded files under recognized roots. Unknown sync roots, redirected folders outside the known roots and Linux provider mounts require a fully local copy for evaluation.
+- On macOS, the reader checks legacy stand-ins and examines the dataless flag with the system `stat` command. The synthetic legacy stand-in check passed. Live provider eviction, enumeration and recall behavior still need a disposable iCloud or File Provider library on macOS.
+- Windows Cloud Files state requires file attributes and the reparse tag. Node's public `fs.Stats` does not expose the reparse tag or the Windows recall attributes. Exact state would need a native helper, binding or external tool that can query those fields. This implementation uses neither hydration APIs nor a native provider dependency. Owner approval is required before selecting or adding a native dependency. The known-root mitigation has yet to be verified on Windows with OneDrive. [Node filesystem metadata](https://nodejs.org/api/fs.html#class-fsstats) · [Microsoft Cloud Files state](https://learn.microsoft.com/en-us/windows/win32/api/cfapi/nf-cfapi-cfgetplaceholderstatefromattributetag)
+- A source metadata read has an eight-second UI deadline. A provider can continue servicing an OS filesystem call after the deadline. The app supplies no provider hydration request, and recall behavior on unrecognized provider paths remains unverified.
+- Confirmation against both pinned versions used their `book:create` handlers in isolation to generate disposable folders. Both outputs passed discovery and empty-chapter validation. This exercised the on-disk layout. Full upstream desktop release workflows and authored-book layouts still need disposable live verification.
+- Selected images and completed painting files are read as PNG, JPEG, GIF or WebP raster bytes. Seeded abstracts use the pinned Canvas art subset. The [NEO MIT notice](../src/ui/NEO-COVER-LICENSE.txt) ships next to the reused code. The typography and application assets are Codex's own.

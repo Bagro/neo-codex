@@ -12,3 +12,8 @@ coverage/
 .env
 .env.*
 !.env.example
+/neo-codex-history.bundle
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*

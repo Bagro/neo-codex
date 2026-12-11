@@ -12,8 +12,9 @@
 - The owner approved Phase 0 subject to both minor changes from the independent re-review and authorized Phase 1 with the approved architecture, MIT license, stack and initial compatibility target of desktop novels from NEO v2.0.2 with targeted v1.6.6 checks. Screenplays and composed volumes are outside that target. [NEO integration study](../docs/neo-integration.md#evidence-and-scope)
 ## Deferred
 
-- Platform-specific placeholder checks require runtime validation after the Phase 1 gate. The matching method for scene links is a Phase 3 implementation choice. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
+- Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. The matching method for scene links is a Phase 3 implementation choice. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
 
 ## Pending owner decisions
 
+- Evaluate Phase 1 and decide whether to authorize Phase 2. [Current state](CURRENT_STATE.md)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

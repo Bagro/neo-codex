@@ -1,7 +1,16 @@
 # Current state
 
-Phase 0 is complete. The owner approved the foundation and authorized Phase 1 on December 11, 2026.
+Phase 1 implementation is at the owner evaluation boundary. Phase 2 awaits an owner decision.
 
-- Independent re-review verdict was **APPROVED WITH MINOR CHANGES**. All previous findings were closed. The review reported that all 56 local links and anchors then resolved.
-- Both minor findings are addressed. Phase 1 now owns initial library metadata, book bindings, safe writes and deterministic serialization. The integration study requires owner approval for any native placeholder detection dependency. [Roadmap](../docs/roadmap.md) · [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)
-- This foundation contains documentation and the MIT license. Live compatibility, placeholder handling, cover fidelity and platform packaging are Phase 1 checks.
+- Phase 0 independent re-review verdict was **APPROVED WITH MINOR CHANGES**. The owner approved the Phase 0 foundation and authorized Phase 1 on December 11, 2026. Both minor changes are incorporated, covering Phase 1 storage and the native placeholder dependency approval gate. [Decisions](DECISIONS.md) · [Roadmap](../docs/roadmap.md)
+- Phase 1 includes an independent bilingual Electron shell, a read-only NEO reader, shelf ordering and unshelved novel discovery, original NEO seeded art and raster covers, chapter discovery, plain-text scenes, and a separate versioned Codex Library. Local settings, source mappings and Electron runtime paths use OS per-user application data. [Architecture](../docs/architecture.md)
+- Workspace permissions blocked writing `.git` in the project directory. A temporary local repository contains the Phase 0 foundation and Phase 1 changes. The Git bundle in the project directory preserves the history for import. No remote was configured and nothing was pushed.
+
+## Verification and open checks
+
+- Ten Node tests passed on macOS arm64. They cover unchanged source bytes and tree entries, local mapping and relinking, chapter order and interrupted saves, macOS legacy stand-ins, cover selection, path and link guards, exact JSON bytes, newer schema preservation, localization catalog parity, and simulated Windows rename failure and retry. A disposable Git checkout also preserved the JSON bytes with `core.autocrlf=true` and the documented LF rule. All 58 local documentation links and anchors resolved.
+- A temporary DOM harness exercised both interface languages, the bookshelf, cover selection, chapter browsing, scene breaks, section ID claims and visible prose. It used the real workspace code, a simulated preload and canvas, and disposable data. `npm run test:desktop` still needs a working Electron desktop session.
+- The two pinned NEO `book:create` handlers generated disposable book layouts that Codex opened successfully. Existing NEO libraries and the upstream repository were untouched. Live end-to-end testing against both desktop releases remains open.
+- macOS arm64 package assembly was checked with cached Electron 44.9.3. The app pins Electron 45.7.0. Its binary download was blocked by GitHub DNS, and the cached Electron process aborted during AppKit startup in this environment. Linux and Windows native builds and offline smoke tests remain open. The Windows save retry checks use injected errors. [Roadmap](../docs/roadmap.md#phase-1--read-only-bookshelf-and-manuscript)
+- The install audit reported 11 moderate and 1 high finding in development dependencies. The inspected macOS app archive contains the app, assets and license notices and excludes npm tooling. A fresh full audit was blocked by npm registry DNS.
+- Cloud provider support remains a documented limitation. The Windows reparse tag and recall attributes are outside Node's public stat interface, and live provider tests remain open on every platform. Owner approval is required before adding any native provider dependency. [Implementation findings](../docs/neo-integration.md#phase-1-implementation-findings)

@@ -8,6 +8,8 @@ The owner approved the Phase 0 foundation with both minor review changes incorpo
 
 ## Phase 1 · Read-only bookshelf and manuscript
 
+The local-library implementation is at the owner evaluation boundary. See [verification and open checks](../ai_context/CURRENT_STATE.md#verification-and-open-checks).
+
 Ship a minimal bilingual desktop shell with source folder selection, a bookshelf showing NEO titles and covers, and read-only chapter and scene references. Use synthetic fixtures first, then generate disposable NEO libraries to compare behavior on the two reference releases. Package and smoke-test Linux, macOS and Windows without a network connection.
 
 Create versioned `library.json` and book bindings. Check byte-identical JSON, LF checkouts and small Git diffs. Exercise transient and persistent Windows replacement failures and external edits during a retry. Verify that failed saves preserve the previous file. Ordinary local libraries and Git synchronization are the primary use cases.
