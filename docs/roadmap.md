@@ -1,0 +1,23 @@
+# Roadmap
+
+## Phase 0 · Foundation and approval
+
+The [architecture](architecture.md) records the approved stack, data layout and identity rules. The [NEO integration study](neo-integration.md) sets desktop novels from NEO v2.0.2 as the initial compatibility target, with targeted v1.6.6 checks. Screenplays and composed volumes remain outside that target.
+
+The owner approved the Phase 0 foundation with both minor review changes incorporated and authorized Phase 1. The owner has approved the [MIT License](../LICENSE) for NEO Codex. Unsigned development and test packages are approved. Signing and notarization for public distribution are outside the Phase 1 test package scope.
+
+## Phase 1 · Read-only bookshelf and manuscript
+
+Ship a minimal bilingual desktop shell with source folder selection, a bookshelf showing NEO titles and covers, and read-only chapter and scene references. Use synthetic fixtures first, then generate disposable NEO libraries to compare behavior on the two reference releases. Package and smoke-test Linux, macOS and Windows without a network connection.
+
+Create versioned `library.json` and book bindings. Check byte-identical JSON, LF checkouts and small Git diffs. Exercise transient and persistent Windows replacement failures and external edits during a retry. Verify that failed saves preserve the previous file. Ordinary local libraries and Git synchronization are the primary use cases.
+
+Verify discovery with a read-only source tree and compare source files and directory entries before and after the workflow. Cover custom paths, local mappings for moved roots and another machine, copied folders, last-known titles for unavailable sources, non-ASCII text, concurrent source saves, chapter kinds and scene markers. Test local availability detection and bounded UI behavior for provider placeholders on each OS without requesting hydration. Verify all cover modes offline, including title and author layout, Swedish glyphs and packaged reuse notices. Verify that portable data stays in the Codex Library and that settings, absolute paths and runtime writes stay in OS per-user app data.
+
+## Phase 2 · Records and occurrences
+
+Add character and object records, aliases, user-defined object categories, descriptions and ID-only relationships using globally unique record IDs. Extend the versioned book files and build the in-memory mention list. Verify chapter labels and excerpts for Swedish and English text, including composed and decomposed accents, inline markup, overlapping aliases and shared names. Verify that footnote bodies and markers produce no occurrences and that U+200B does not interrupt matching. Verify stable ordering of authored record arrays.
+
+## Phase 3 · Events and timeline
+
+Add event dates, times and relationships, optional scene links, and scene dating. Show events and scenes in story order with an undated section. Verify independent events, date-only entries and equal timestamps. Test links after minor edits, reordering and cross-chapter moves, including chapter merges. Cover persistent section IDs, scenes without IDs, duplicate candidates and missing scenes. Verify that ambiguous links stay unresolved with their timeline data intact and can be relinked manually. Confirm that the complete workflow runs offline in both languages on all three platforms.

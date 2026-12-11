@@ -1,0 +1,14 @@
+.DS_Store
+.AppleDouble
+Thumbs.db
+Desktop.ini
+*~
+node_modules/
+dist/
+out/
+build/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
