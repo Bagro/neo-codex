@@ -1,4 +1,4 @@
-import { abstractCover } from './cover.js';
+import { dress, fitImage, plan } from './cover.js';
 import { parseProse } from './prose.js';
 
 const $ = id => document.getElementById(id);
@@ -9,6 +9,8 @@ const catalogs = Object.fromEntries(await Promise.all(['en', 'sv'].map(async lan
 let language = navigator.languages[0]?.toLowerCase().split('-')[0];
 if (!Object.hasOwn(catalogs, language)) language = 'en';
 let shelf;
+let setup;
+let destination;
 let book;
 let chapter;
 let manuscript;
@@ -37,11 +39,12 @@ function button(label, action, className) {
 }
 
 function setLabels() {
-  $('language').value = language;
   document.documentElement.lang = language;
   for (const item of document.querySelectorAll('[data-label]')) {
     item.textContent = t(item.dataset.label);
   }
+  document.body.classList.toggle('light', shelf?.theme === 'light');
+  document.body.classList.toggle('night', shelf?.theme === 'night');
   $('home').setAttribute('aria-label', 'NEO Codex · ' + t('shelf'));
 }
 
@@ -67,16 +70,13 @@ function renderLibraries() {
   const actions = $('library-actions');
   actions.replaceChildren();
   if (shelf?.sources.length) {
-    const select = selectBox(shelf.sources.map((source, index) => {
-      const n = new Intl.NumberFormat(language).format(index + 1);
-      return [source.id, t(source.title ? 'sourceWithTitle' : 'source', { n, title: source.title })];
-    }), t('sourceLabel'));
+    const select = selectBox(shelf.sources.map(sourceOption), t('sourceLabel'));
     select.value = shelf.active;
     select.addEventListener('change', () => update('activate', select.value));
     actions.append(select, button(t('remap'), () => update('chooseSource', shelf.active)));
   }
-  actions.append(button(t('chooseSource'), () => update('chooseSource')),
-    button(t('chooseCodex'), () => update('chooseCodex')));
+  if (shelf?.hasCodex) actions.append(button(t('chooseSource'), () => update('chooseSource')));
+  if (!shelf || shelf.hasCodex) actions.append(button(t('chooseCodex'), () => update('chooseCodex')));
 }
 
 function titleOf(item) {
@@ -86,38 +86,19 @@ function titleOf(item) {
 function tile(item) {
   const title = titleOf(item);
   const card = node('article', '', 'book-card');
-  const cover = node('span', '', 'cover');
-  const typeset = node('span', '', 'cover-type');
-  typeset.append(node('span', title, 'cover-title'), node('span', item.author, 'cover-author'));
+  const cover = item.online ? button('', () => openBook(item.id), 'tile book')
+    : node('div', '', 'tile book offline');
+  cover.setAttribute('aria-label', title);
+  const typeset = node('span', '', 'b-text fallback-type');
+  typeset.append(node('span', title, 'b-title'), node('span', item.author, 'b-author'));
   typeset.setAttribute('aria-hidden', 'true');
   cover.append(typeset);
-  const label = node('span', title, 'book-title');
-  const tile = item.online ? button('', () => openBook(item.id), 'tile') : node('div', '', 'tile offline');
-  tile.append(cover, label);
+  card.append(cover);
   if (item.online) {
-    invoke('cover', item.id).then(plan => {
-      if (!tile.isConnected) return;
-      if (plan.mode === 'abstract') cover.prepend(abstractCover(plan.seed));
-      if (plan.url) {
-        const image = node('img');
-        image.alt = '';
-        image.addEventListener('load', () => {
-          if (plan.mode === 'image') typeset.hidden = true;
-        });
-        image.addEventListener('error', () => {
-          image.remove();
-          cover.title = t('coverIssue');
-        });
-        image.src = plan.url;
-        cover.prepend(image);
-      } else if (plan.issue) {
-        cover.title = t(plan.issue);
-      }
-    }).catch(() => { cover.title = t('coverIssue'); });
+    renderCover(cover, typeset, item).catch(() => { cover.title = t('coverIssue'); });
   } else {
-    tile.append(node('small', t('offline')));
+    card.append(node('small', t('offline')));
   }
-  card.append(tile);
   if (!item.online && shelf.relinkTargets.length) {
     const select = selectBox(shelf.relinkTargets.map(book => [book.id, titleOf(book)]), t('replacement'));
     const controls = node('div', '', 'relink');
@@ -129,16 +110,99 @@ function tile(item) {
   return card;
 }
 
-function renderShelf() {
-  content.replaceChildren(node('h1', t('shelf')));
-  if (!shelf?.active) {
-    const intro = node('div', '', 'intro');
-    intro.append(node('p', t('chooseIntro')),
-      button(t('chooseSource'), () => update('chooseSource'), 'primary'));
-    if (shelf?.hasDefaultSource) intro.append(button(t('useDefault'), () => update('defaultSource')));
-    content.append(intro);
+async function renderCover(cover, typeset, item) {
+  const source = await invoke('cover', item.id);
+  if (!cover.isConnected) return;
+  if (source.issue) cover.title = t(source.issue);
+  if (source.mode === 'title') return;
+  if (source.mode === 'image') {
+    const image = node('img');
+    image.alt = '';
+    image.src = source.url;
+    await image.decode();
+    typeset.hidden = true;
+    cover.prepend(image);
     return;
   }
+  const painting = source.mode === 'painted' ? await fitImage(source.url) : undefined;
+  if (source.mode === 'painted' && !painting) cover.title = t('coverIssue');
+  const title = item.title === 'Untitled' ? t('untitled') : titleOf(item);
+  const composition = await plan({ id: item.id, coverSeed: source.seed, title, author: item.author }, painting);
+  if (!cover.isConnected) return;
+  const canvas = node('canvas');
+  canvas.setAttribute('aria-hidden', 'true');
+  canvas.width = composition.canvas.width;
+  canvas.height = composition.canvas.height;
+  canvas.getContext('2d').drawImage(composition.canvas, 0, 0);
+  cover.prepend(canvas);
+  typeset.classList.remove('fallback-type');
+  dress(cover, composition);
+}
+
+function showGroup(name, books) {
+  const group = node('section', '', 'shelf');
+  const grid = node('div', '', 'shelf-books');
+  for (const item of books) grid.append(tile(item));
+  group.append(node('h2', name, 'shelf-label'), grid);
+  content.append(group);
+}
+
+function sourceOption(source, index) {
+  const n = new Intl.NumberFormat(language).format(index + 1);
+  return [source.id, t(source.title ? 'sourceWithTitle' : 'source', { n, title: source.title })];
+}
+
+function renderSetup() {
+  const intro = node('section', '', 'setup');
+  if (!setup || shelf.hasCodex) {
+    const preparing = !shelf.hasCodex;
+    intro.append(node('h1', t('sourceHeading')), node('p', t('chooseIntro')));
+    const pick = preparing ? 'pickSetupSource' : 'chooseSource';
+    const useDefault = preparing ? 'prepareSource' : 'selectSource';
+    if (shelf.defaultSource) {
+      intro.append(node('p', shelf.defaultSource, 'location'),
+        button(t('useDefault'), () => update(useDefault), 'btn-gold'));
+    }
+    intro.append(button(t(shelf.defaultSource ? 'chooseOtherSource' : 'chooseSource'),
+      () => preparing ? update(pick, shelf.defaultSource) : update(pick),
+      shelf.defaultSource ? undefined : 'btn-gold'));
+  } else {
+    intro.append(node('h1', t('codexHeading')), node('p', t('codexIntro')),
+      node('p', destination?.location || setup.codex, 'location'));
+    if (destination?.sources.length) {
+      const select = selectBox([
+        ['', t('pickSavedSource')], ...destination.sources.map(sourceOption), ['new', t('newSource')]
+      ], t('sourceLabel'));
+      const open = button(t('openCodex'), () => update('configure', destination.location,
+        select.value), 'btn-gold');
+      select.value = destination.sourceId || '';
+      open.disabled = !select.value;
+      select.addEventListener('change', () => {
+        destination.sourceId = select.value;
+        open.disabled = !select.value;
+      });
+      intro.append(node('p', t('existingCodexIntro')), select, open);
+    } else {
+      intro.append(button(t(destination ? 'openCodex' : 'useCodexDefault'), () => destination
+        ? update('configure', destination.location) : update('inspectCodex', setup.codex), 'btn-gold'));
+    }
+    intro.append(button(t('chooseOtherCodex'), () => update('pickSetupCodex', setup.codex)),
+      button(t('back'), () => {
+        setup = destination = undefined;
+        renderShelf();
+      }));
+  }
+  content.append(intro);
+}
+
+function renderShelf() {
+  content.replaceChildren();
+  if (!shelf) return;
+  if (!shelf.active) {
+    renderSetup();
+    return;
+  }
+  content.append(node('h1', t('shelf'), 'sr-only'));
   if (!shelf.sources.find(source => source.id === shelf.active)?.mapped) {
     content.append(node('p', t('mapIntro')), button(t('remap'), () => update('chooseSource', shelf.active)));
   }
@@ -152,11 +216,17 @@ function renderShelf() {
     details.append(issues);
     content.append(details);
   }
-  if (shelf.books.length) {
-    const grid = node('div', '', 'shelf');
-    for (const item of shelf.books) grid.append(tile(item));
-    content.append(grid);
-  } else if (!shelf.warnings.length && shelf.sources.find(source => source.id === shelf.active)?.mapped) {
+  const online = new Map(shelf.books.filter(book => book.online).map(book => [book.id, book]));
+  const grouped = new Set(shelf.shelves.flatMap(group => group.bookIds));
+  for (const group of shelf.shelves) {
+    showGroup(group.name || t('unnamedShelf'), group.bookIds.map(id => online.get(id)));
+  }
+  const unshelved = shelf.books.filter(book => book.online && !grouped.has(book.id));
+  const offline = shelf.books.filter(book => !book.online);
+  if (unshelved.length) showGroup(t('unshelved'), unshelved);
+  if (offline.length) showGroup(t('unavailableShelf'), offline);
+  if (!shelf.books.length && !shelf.shelves.length && !shelf.warnings.length &&
+    shelf.sources.find(source => source.id === shelf.active)?.mapped) {
     content.append(node('p', t('emptyShelf')));
   }
 }
@@ -227,7 +297,7 @@ function render() {
 function setWorking(value) {
   working = value;
   for (const control of document.querySelectorAll(
-    '#refresh, #language, #library-actions :is(button, select), #content :is(button, select)'
+    '#library-actions :is(button, select), #content :is(button, select)'
   )) {
     control.disabled = value;
   }
@@ -241,7 +311,20 @@ async function update(action, ...args) {
   let previousBook;
   let previousChapter;
   try {
-    const result = await invoke(action, ...args);
+    let result = await invoke(action, ...args);
+    if (action === 'pickSetupSource' || action === 'prepareSource') {
+      if (result) {
+        setup = result;
+        destination = undefined;
+      }
+      return;
+    }
+    if (action === 'inspectCodex' && !result.length) {
+      result = await invoke('configure', args[0]);
+    } else if (action === 'inspectCodex' || action === 'pickSetupCodex') {
+      if (result) destination = action === 'inspectCodex' ? { location: args[0], sources: result } : result;
+      return;
+    }
     if (!result) {
       status.textContent = '';
       return;
@@ -250,17 +333,18 @@ async function update(action, ...args) {
       previousBook = book.id;
       previousChapter = chapter?.id;
     }
+    status.textContent = '';
     shelf = result;
+    if (shelf.hasCodex) setup = destination = undefined;
     if (result.language) language = result.language;
     book = chapter = manuscript = chapterError = undefined;
-    render();
-    status.textContent = '';
   } catch (error) {
     status.textContent = t(error.message);
-    render();
     return;
   } finally {
-    setWorking(false);
+    if (status.textContent === t('loading')) status.textContent = '';
+    working = false;
+    render();
   }
   if (previousBook) await openBook(previousBook, previousChapter);
 }
@@ -306,28 +390,38 @@ async function openChapter(item) {
   renderManuscript();
 }
 
-$('home').addEventListener('click', () => {
+function goHome() {
+  if (working) return;
   ++request;
   book = chapter = manuscript = chapterError = undefined;
   renderShelf();
-  if (!working) status.textContent = '';
-});
-$('refresh').addEventListener('click', () => update('shelf'));
-$('libraries').addEventListener('click', () => {
-  const panel = $('library-panel');
-  panel.hidden = !panel.hidden;
-  $('libraries').setAttribute('aria-expanded', String(!panel.hidden));
-});
-$('language').addEventListener('change', async event => {
-  try {
-    await invoke('language', event.target.value);
-    language = event.target.value;
-    if (shelf) shelf.language = language;
-    status.textContent = '';
-  } catch (error) {
-    status.textContent = t(error.message);
+  status.textContent = '';
+}
+
+$('home').addEventListener('click', goHome);
+$('close-libraries').addEventListener('click', () => { $('library-panel').hidden = true; });
+window.codex.onMenu(async (action, value) => {
+  if (working) return;
+  if (action === 'home') goHome();
+  if (action === 'shelf') await update('shelf');
+  if (action === 'libraries') {
+    const panel = $('library-panel');
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) $('close-libraries').focus();
   }
-  render();
+  if (action === 'language' || action === 'theme') {
+    setWorking(true);
+    try {
+      await invoke(action, value);
+      if (action === 'language') language = value;
+      if (shelf) shelf[action] = value;
+    } catch (error) {
+      status.textContent = t(error.message);
+    } finally {
+      working = false;
+      render();
+    }
+  }
 });
 render();
 await update('shelf');

@@ -10,6 +10,8 @@
 - Maintain provider-independent agent context in five Git-tracked Markdown files. [Agent continuity rules](../AGENTS.md#agent-continuity)
 
 - The owner approved Phase 0 subject to both minor changes from the independent re-review and authorized Phase 1 with the approved architecture, MIT license, stack and initial compatibility target of desktop novels from NEO v2.0.2 with targeted v1.6.6 checks. Screenplays and composed volumes are outside that target. [NEO integration study](../docs/neo-integration.md#evidence-and-scope)
+- The owner approved the Phase 1 evaluation revisions on December 11, 2026. Setup selects the source first and defaults the Codex Library to a sibling folder. The bookshelf mirrors NEO’s shelf order and cover composition and selectively reuses the pinned implementation, CSS and assets with Codex branding. [Architecture](../docs/architecture.md#phase-1-visual-direction)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. The matching method for scene links is a Phase 3 implementation choice. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)

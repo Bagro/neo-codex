@@ -1,0 +1,225 @@
+/* Shelf cover art and typography adapted from NEO v2.0.2 (bd76b79).
+ * Copyright (c) 2026 Hugh Howey. See NEO-COVER-LICENSE.txt. */
+
+/* Color and font tokens from NEO's Paper theme. */
+:root {
+  --bg: #191919;
+  --bg-soft: #222;
+  --paper: #fbfaf7;
+  --ink: #1c1c1c;
+  --accent: #c9a86a;
+  --muted: #8a8a8a;
+  --pane: #202020;
+  --body-font: Georgia, Gelasio, "Times New Roman", serif;
+}
+
+#dragstrip {
+  position: fixed; top: 0; left: 0; right: 0; height: 28px;
+  -webkit-app-region: drag; z-index: 500;
+}
+
+#bookshelf-view {
+  position: absolute; inset: 0;
+  overflow-y: auto;
+  padding: 48px 60px 80px;
+}
+
+#shelf-header {
+  display: flex; align-items: baseline; justify-content: space-between;
+  margin-bottom: 36px;
+}
+
+.shelf { margin-bottom: 44px; }
+
+.shelf-label {
+  font-size: 12px; text-transform: uppercase; letter-spacing: 2px;
+  color: var(--muted); margin-bottom: 14px; display: inline-block;
+  border-bottom: 1px solid transparent; min-width: 60px;
+}
+
+.shelf-books {
+  display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-end;
+  min-height: 150px; padding-bottom: 10px;
+  border-bottom: 4px solid #2e2a24;
+  box-shadow: 0 10px 14px -12px rgba(0, 0, 0, 0.9);
+}
+
+.book {
+  width: 104px; height: 150px; border-radius: 3px 6px 6px 3px;
+  position: relative; cursor: pointer; flex-shrink: 0;
+  display: flex; flex-direction: column; justify-content: space-between;
+  transition: transform 0.12s ease;
+}
+
+.book:hover { transform: translateY(-5px); }
+
+.book {
+  box-shadow: inset 3px 0 6px -3px rgba(0,0,0,0.45), 2px 3px 8px rgba(0,0,0,0.45);
+  color: #fff; overflow: hidden;
+}
+
+.btn-gold {
+  background: var(--accent); border: none; border-radius: 6px;
+  padding: 8px 20px; color: #191919; font-size: 14px; cursor: pointer;
+}
+
+.btn-gold:hover { filter: brightness(1.08); }
+
+body.night {
+  --paper: #232221;
+  --ink: #d6d2c6;
+}
+
+body.light {
+  --bg: #efede8;
+  --bg-soft: #fbfaf8;
+  --pane: #f5f3ef;
+  --accent: #7c5d26;
+  --muted: #6a665e;
+  color: #2b2926;
+}
+
+body.light .shelf-books { border-bottom-color: #d6cab3; box-shadow: 0 10px 14px -12px rgba(0,0,0,0.3); }
+
+body.light .book { box-shadow: inset 3px 0 6px -3px rgba(0,0,0,0.35), 2px 3px 8px rgba(0,0,0,0.22); }
+
+@font-face { font-family: 'NEO Anton'; src: url('fonts/anton-latin-400-normal.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'NEO Bebas'; src: url('fonts/bebas-neue-latin-400-normal.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'NEO Oswald'; src: url('fonts/oswald-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'NEO Abril'; src: url('fonts/abril-fatface-latin-400-normal.woff2') format('woff2'); font-weight: 400; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-900-normal.woff2') format('woff2'); font-weight: 900; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-900-italic.woff2') format('woff2'); font-weight: 900; font-style: italic; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; }
+@font-face { font-family: 'NEO Cinzel'; src: url('fonts/cinzel-latin-900-normal.woff2') format('woff2'); font-weight: 900; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/josefin-sans-latin-700-normal.woff2') format('woff2'); font-weight: 700; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/josefin-sans-latin-600-normal.woff2') format('woff2'); font-weight: 600; }
+@font-face { font-family: 'NEO Anton'; src: url('fonts/anton-latin-ext-400-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Bebas'; src: url('fonts/bebas-neue-latin-ext-400-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Oswald'; src: url('fonts/oswald-latin-ext-700-normal.woff2') format('woff2'); font-weight: 700; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Abril'; src: url('fonts/abril-fatface-latin-ext-400-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-ext-900-normal.woff2') format('woff2'); font-weight: 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-ext-900-italic.woff2') format('woff2'); font-weight: 900; font-style: italic; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-ext-700-normal.woff2') format('woff2'); font-weight: 700; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-latin-ext-400-italic.woff2') format('woff2'); font-weight: 400; font-style: italic; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Cinzel'; src: url('fonts/cinzel-latin-ext-900-normal.woff2') format('woff2'); font-weight: 900; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/josefin-sans-latin-ext-700-normal.woff2') format('woff2'); font-weight: 700; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/josefin-sans-latin-ext-600-normal.woff2') format('woff2'); font-weight: 600; unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'NEO Oswald'; src: url('fonts/oswald-cyrillic-700-normal.woff2') format('woff2'); font-weight: 700; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-cyrillic-900-normal.woff2') format('woff2'); font-weight: 900; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/playfair-display-cyrillic-900-italic.woff2') format('woff2'); font-weight: 900; font-style: italic; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'NEO Anton'; src: url('fonts/russo-one-cyrillic-400-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; size-adjust: 122.8%; ascent-override: 95.8%; descent-override: 26.8%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Bebas'; src: url('fonts/oswald-cyrillic-500-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; size-adjust: 86.4%; ascent-override: 104.1%; descent-override: 34.7%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Abril'; src: url('fonts/playfair-display-cyrillic-900-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; size-adjust: 91.7%; ascent-override: 115.4%; descent-override: 31.7%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Cinzel'; src: url('fonts/forum-cyrillic-400-normal.woff2') format('woff2'); font-weight: 900; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; size-adjust: 106.1%; ascent-override: 92.0%; descent-override: 35.1%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/jost-latin-700-normal.ttf') format('truetype'); font-weight: 700; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; size-adjust: 105.1%; ascent-override: 71.3%; descent-override: 23.8%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/jost-latin-700-normal.ttf') format('truetype'); font-weight: 600; unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; size-adjust: 104.0%; ascent-override: 72.1%; descent-override: 24.0%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Anton'; src: url('fonts/noto-sans-kr-hangul-900-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 117.2%; ascent-override: 100.3%; descent-override: 28.1%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Bebas'; src: url('fonts/noto-sans-kr-hangul-900-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 95.5%; ascent-override: 94.2%; descent-override: 31.4%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Oswald'; src: url('fonts/noto-sans-kr-hangul-var.woff2') format('woff2'); font-weight: 700; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 110.5%; ascent-override: 108.0%; descent-override: 26.2%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Abril'; src: url('fonts/noto-serif-kr-hangul-900-normal.woff2') format('woff2'); font-weight: 400; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 96.0%; ascent-override: 110.2%; descent-override: 30.3%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/noto-serif-kr-hangul-var.woff2') format('woff2'); font-weight: 900; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 97.1%; ascent-override: 111.4%; descent-override: 25.8%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/noto-serif-kr-hangul-var.woff2') format('woff2'); font-weight: 900; font-style: italic; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 97.1%; ascent-override: 111.4%; descent-override: 25.8%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/noto-serif-kr-hangul-var.woff2') format('woff2'); font-weight: 700; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 97.1%; ascent-override: 111.4%; descent-override: 25.8%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Playfair'; src: url('fonts/noto-serif-kr-hangul-var.woff2') format('woff2'); font-weight: 400; font-style: italic; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 97.1%; ascent-override: 111.4%; descent-override: 25.8%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Cinzel'; src: url('fonts/noto-serif-kr-hangul-var.woff2') format('woff2'); font-weight: 900; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 96.0%; ascent-override: 101.6%; descent-override: 38.7%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/noto-sans-kr-hangul-var.woff2') format('woff2'); font-weight: 700; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 95.8%; ascent-override: 78.3%; descent-override: 26.1%; line-gap-override: 0.0%; }
+@font-face { font-family: 'NEO Josefin'; src: url('fonts/noto-sans-kr-hangul-var.woff2') format('woff2'); font-weight: 600; unicode-range: U+1100-11FF, U+3000-303F, U+3130-318F, U+A960-A97F, U+AC00-D7A3, U+D7B0-D7FF; size-adjust: 95.8%; ascent-override: 78.3%; descent-override: 26.1%; line-gap-override: 0.0%; }
+
+.book .b-text {
+  position: absolute; left: 8px; right: 8px; z-index: 2;
+  display: flex; flex-direction: column; pointer-events: none;
+}
+.book .b-title { display: flex; flex-direction: column; align-items: center; }
+.book .b-line { display: block; white-space: nowrap; line-height: 1; }
+.book .b-author {
+  font-family: 'NEO Josefin', 'Helvetica Neue', sans-serif; font-weight: 600;
+  font-size: 7.5px; text-transform: uppercase; letter-spacing: 1.6px; text-align: center;
+  margin-top: 7px; opacity: 0.9;
+}
+/* ink — the title and the author line each take their own from the art beneath them */
+.book.cv-light { color: #fff; }
+.book.cv-light .b-title { text-shadow: 0 1px 6px rgba(0,0,0,0.45); }
+.book.cv-dark { color: #141414; }
+.book.cv-dark .b-title { text-shadow: 0 1px 4px rgba(255,255,255,0.3); }
+.book.cv-au-light .b-author { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
+.book.cv-au-dark .b-author { color: #141414; opacity: 0.8; }
+.book.cv-au-long .b-author { letter-spacing: 0.8px; font-size: 6.5px; }
+/* a small plate under the author line when the art beneath it is ambiguous */
+.book.cv-au-scrim .b-author { align-self: center; padding: 3px 6px 2px; border-radius: 2px; }
+.book.cv-au-scrim.cv-au-light .b-author { background: rgba(0,0,0,0.5); text-shadow: none; }
+.book.cv-au-scrim.cv-au-dark .b-author { background: rgba(255,255,255,0.6); opacity: 1; }
+.book.cv-stack.cv-au-scrim .b-author, .book.cv-oswald.cv-au-scrim .b-author { align-self: flex-start; }
+.book.cv-band .b-author { background: none !important; padding: 0; }
+/* the veil, only when the art fights the type */
+.book.cv-scrim::after {
+  content: ''; position: absolute; left: 0; right: 0; z-index: 1; pointer-events: none;
+}
+.book.cv-light.cv-scrim::after { background: radial-gradient(ellipse at center, rgba(0,0,0,0.5), rgba(0,0,0,0) 72%); }
+.book.cv-dark.cv-scrim::after { background: radial-gradient(ellipse at center, rgba(255,255,255,0.55), rgba(255,255,255,0) 72%); }
+
+/* stack — Anton: a tower of condensed caps from the top, author at the foot */
+.book.cv-stack .b-text { top: 10px; bottom: 9px; justify-content: space-between; }
+.book.cv-stack .b-title { font-family: 'NEO Anton', Impact, sans-serif; align-items: stretch; text-align: left; }
+.book.cv-stack .b-line { line-height: 0.9; letter-spacing: 0.3px; }
+.book.cv-stack .b-line.b-small { line-height: 1.4; letter-spacing: 2px; }
+.book.cv-stack .b-author { text-align: left; }
+.book.cv-stack.cv-scrim::after { top: 0; bottom: 30%; background: linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,0.6)); }
+.book.cv-dark.cv-stack.cv-scrim::after { background: linear-gradient(to top, rgba(255,255,255,0), rgba(255,255,255,0.65)); }
+
+/* bebas — tall condensed caps, centred, with tracked-out connectors */
+.book.cv-bebas .b-text { top: 12px; bottom: 12px; justify-content: center; }
+.book.cv-bebas .b-title { font-family: 'NEO Bebas', Impact, sans-serif; }
+.book.cv-bebas .b-line { line-height: 0.88; letter-spacing: 0.5px; }
+.book.cv-bebas .b-line.b-small { line-height: 1.5; letter-spacing: 3px; }
+.book.cv-bebas.cv-scrim::after { top: 18%; bottom: 18%; }
+
+/* black — Playfair Black, the connectors in a whispered italic */
+.book.cv-black .b-text { top: 12px; bottom: 12px; justify-content: center; }
+.book.cv-black .b-title { font-family: 'NEO Playfair', Georgia, serif; font-weight: 900; }
+.book.cv-black .b-line { line-height: 0.98; }
+.book.cv-black .b-line.b-ital { font-style: italic; font-weight: 900; line-height: 1.4; }
+.book.cv-black.cv-scrim::after { top: 18%; bottom: 18%; }
+
+/* fat — Abril Fatface, the block sitting low over the author line */
+.book.cv-fat .b-text { bottom: 10px; justify-content: flex-end; }
+.book.cv-fat .b-title { font-family: 'NEO Abril', 'NEO Playfair', Georgia, serif; }
+.book.cv-fat .b-line { line-height: 0.98; }
+.book.cv-fat .b-line.b-ital { font-family: 'NEO Playfair', Georgia, serif; font-style: italic; font-weight: 900; line-height: 1.4; }
+.book.cv-fat.cv-scrim::after { top: 30%; bottom: 0; background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.65)); }
+.book.cv-dark.cv-fat.cv-scrim::after { background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.7)); }
+
+/* cinzel — heavy inscriptional caps inside a thin frame */
+.book.cv-cinzel .b-text { top: 16px; bottom: 14px; justify-content: center; }
+.book.cv-cinzel .b-title { font-family: 'NEO Cinzel', Georgia, serif; font-weight: 900; }
+.book.cv-cinzel .b-line { line-height: 1.05; letter-spacing: 0.5px; }
+.book.cv-cinzel .b-line.b-small { line-height: 1.6; letter-spacing: 2.5px; }
+.book.cv-cinzel::before {
+  content: ''; position: absolute; inset: 5px; z-index: 2;
+  border: 1.5px solid currentColor; opacity: 0.6;
+  border-radius: 2px 4px 4px 2px; pointer-events: none;
+}
+.book.cv-cinzel.cv-scrim::after { top: 18%; bottom: 18%; }
+
+/* band — a solid ribbon across the middle, always legible */
+.book.cv-band .b-text { top: 50%; transform: translateY(-50%); left: 0; right: 0; padding: 9px 8px 8px; }
+.book.cv-band .b-title { font-family: 'NEO Josefin', 'Helvetica Neue', sans-serif; font-weight: 700; }
+.book.cv-band .b-line { line-height: 1.05; letter-spacing: 0.8px; }
+.book.cv-band .b-title::after { content: ''; display: block; width: 16px; height: 1.5px; background: currentColor; margin: 6px auto 0; opacity: 0.7; }
+.book.cv-band .b-author { margin-top: 5px; }
+.book.cv-band.cv-light .b-text { background: rgba(10,10,10,0.78); }
+.book.cv-band.cv-dark .b-text { background: rgba(255,255,255,0.86); }
+.book.cv-band .b-title, .book.cv-band .b-author { text-shadow: none; }
+.book.cv-band.cv-light .b-author { color: #fff; }
+.book.cv-band.cv-dark .b-author { color: #141414; }
+.book.cv-band.cv-scrim::after { display: none; }
+
+/* oswald — bold left-set caps under a thick rule, author at the foot */
+.book.cv-oswald .b-text { top: 10px; bottom: 9px; justify-content: space-between; }
+.book.cv-oswald .b-title { font-family: 'NEO Oswald', 'NEO Anton', sans-serif; font-weight: 700; align-items: stretch; text-align: left; }
+.book.cv-oswald .b-title::before { content: ''; display: block; width: 26px; height: 4px; background: currentColor; margin-bottom: 7px; }
+.book.cv-oswald .b-line { line-height: 0.95; }
+.book.cv-oswald .b-line.b-small { line-height: 1.4; letter-spacing: 2px; }
+.book.cv-oswald .b-author { text-align: left; }
+.book.cv-oswald.cv-scrim::after { top: 0; bottom: 30%; background: linear-gradient(to top, rgba(0,0,0,0), rgba(0,0,0,0.6)); }
+.book.cv-dark.cv-oswald.cv-scrim::after { background: linear-gradient(to top, rgba(255,255,255,0), rgba(255,255,255,0.65)); }

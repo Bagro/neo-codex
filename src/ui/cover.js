@@ -1,5 +1,5 @@
-// NEO v2.0.2 seeded Canvas art by Hugh Howey. See NEO-COVER-LICENSE.txt.
-// Source: https://github.com/hughhowey/neo/blob/bd76b79f59f52078150bd72580930df3aa75b3be/covers.js
+/* Shelf cover art and typography adapted from NEO v2.0.2 (bd76b79).
+ * Copyright (c) 2026 Hugh Howey. See NEO-COVER-LICENSE.txt. */
 
 // Tiles are 104×150 CSS px. Paint at 2× so retina shelves stay crisp.
 const W = 208;
@@ -210,6 +210,8 @@ const STYLES = {
   }
 };
 
+const cache = new Map(); // seed -> { canvas }
+
 // Paint the abstract for a seed onto a canvas of any size: the styles draw
 // in tile coordinates under a scale, so a KDP-sized export is the same
 // picture, crisp, not a blown-up thumbnail.
@@ -228,11 +230,226 @@ function paintInto(canvas, seed) {
   return style;
 }
 
-export function abstractCover(seed) {
+// Paint (or fetch from cache) the tile-sized abstract for a seed string.
+function paintAbstract(seed) {
+  if (cache.has(seed)) return cache.get(seed);
   const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  canvas.setAttribute('aria-hidden', 'true');
-  paintInto(canvas, String(seed));
-  return canvas;
+  canvas.width = W; canvas.height = H;
+  paintInto(canvas, seed);
+  const entry = { canvas };
+  cache.set(seed, entry);
+  return entry;
 }
+
+// Fit an image (data URL) into the tile canvas the way CSS "cover" would,
+// so ink sampling sees what the shelf shows.
+function fitImage(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const scale = Math.max(W / img.width, H / img.height);
+      const dw = img.width * scale, dh = img.height * scale;
+      ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      resolve({ canvas });
+    };
+    img.onerror = () => resolve(null);
+    img.src = dataUrl;
+  });
+}
+
+// ---------- typography ----------
+// The title is the design. Each template names a face and a stance; the
+// layout engine below breaks the title into lines and sizes every line to
+// run the full width of the tile, the way display type on a bestseller
+// does — with the small connecting words ("of", "the") dropped to a whisper.
+const TILE_W = 104, TILE_H = 150, PAD = 8;
+const AVAIL_W = TILE_W - PAD * 2;
+
+const TEMPLATES = [
+  // face: css font shorthand family; weight; caps; anchor: where the block sits
+  { id: 'stack',  family: 'NEO Anton',    weight: 400, caps: true,  anchor: 'top',    lead: 0.9,  max: 46, minLines: 1, maxLines: 4, connectors: 'small' },
+  { id: 'bebas',  family: 'NEO Bebas',    weight: 400, caps: true,  anchor: 'center', lead: 0.88, max: 48, minLines: 1, maxLines: 4, connectors: 'small' },
+  { id: 'black',  family: 'NEO Playfair', weight: 900, caps: false, anchor: 'center', lead: 0.98, max: 40, minLines: 1, maxLines: 3, connectors: 'italic' },
+  { id: 'fat',    family: 'NEO Abril',    weight: 400, caps: false, anchor: 'bottom', lead: 0.98, max: 40, minLines: 1, maxLines: 3, connectors: 'italic' },
+  { id: 'cinzel', family: 'NEO Cinzel',   weight: 900, caps: true,  anchor: 'center', lead: 1.05, max: 30, minLines: 1, maxLines: 4, connectors: 'small', frame: true },
+  { id: 'band',   family: 'NEO Josefin',  weight: 700, caps: true,  anchor: 'center', lead: 1.0,  max: 30, minLines: 1, maxLines: 3, connectors: 'inline', band: true },
+  { id: 'oswald', family: 'NEO Oswald',   weight: 700, caps: true,  anchor: 'top',    lead: 0.95, max: 40, minLines: 1, maxLines: 4, connectors: 'small', rule: true }
+];
+
+// a word's lookup form: lowercase letters, accents stripped (é → e, ё → е)
+const connKey = (w) => w.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}]/gu, '');
+const CONNECTORS = new Set(['the', 'of', 'a', 'an', 'and', 'in', 'on', 'to', 'for', 'at', 'by', 'from', 'or', 'with', 'is', 'are', 'my', 'your', 'our', 'his', 'her', 'its',
+  // hu — Hungarian articles and small words
+  'az', 'egy', 'es', 'meg', 'vagy', 'de',
+  // el — Greek connector words
+  'ο', 'η', 'το', 'οι', 'τα',
+  'του', 'της', 'των',
+  'ενας', 'ενα', 'μια',
+  'και', 'κι', 'η',
+  'σε', 'στο', 'στη', 'στην', 'στον', 'στους', 'στις',
+  'με', 'για', 'απο', 'προς', 'ως', 'που',
+  // small words of the other languages NEO speaks, so their titles set as
+  // gracefully as English ones (accents are stripped before the lookup)
+  'le', 'la', 'les', 'un', 'une', 'des', 'du', 'de', 'et', 'en', 'au', 'aux', 'sur', 'pour', 'par', 'dans', 'ou', 'avec', 'mon', 'ma', 'mes', 'ton', 'ta', 'tes', 'son', 'sa', 'ses', // fr
+  'el', 'los', 'las', 'del', 'y', 'una', 'con', 'por', 'sin', 'mi', 'tu', 'su', // es
+  'o', 'os', 'as', 'do', 'da', 'dos', 'das', 'e', 'em', 'um', 'uma', 'no', 'na', // pt
+  'der', 'die', 'das', 'und', 'von', 'im', 'ein', 'eine', 'des', 'dem', 'den', 'mit', 'zum', 'zur', // de
+  'il', 'lo', 'i', 'gli', 'di', 'della', 'dei', 'nel', 'nella', 'per', // it
+  'het', 'een', 'van', 'op', 'met', // nl
+  'w', 'z', 'na', 'do', 'ze', 'we', // pl
+  'si', 'in', 'din', 'cu', 'pe', 'pentru', 'un', 'o', 'al', 'ale', 'la', 'de', 'sau', 'spre', 'sub', 'intre', 'fara', // ro ('ai' left out: "When AI Dreams")
+  'и', 'а', 'но', 'или', 'в', 'во', 'на', 'о', 'об', 'с', 'со', 'к', 'по', 'из', 'за', 'от', 'до', 'для', 'без', 'под', 'над', 'про', 'у', 'мой', 'моя', 'моё', 'мои', 'его', 'её', 'их', // ru
+  'і', 'й', 'та', 'але', 'або', 'чи', 'із', 'зі', 'від', 'мій', 'моє', 'мої', 'її', 'їх' // uk
+].map(connKey));
+
+// Load the subsets used by this title before measuring its lines.
+async function loadType(template, title, author) {
+  await Promise.all([
+    document.fonts.load(`${template.weight} 20px "${template.family}"`, template.caps ? title.toUpperCase() : title),
+    document.fonts.load('italic 900 20px "NEO Playfair"', title),
+    document.fonts.load('600 20px "NEO Josefin"', author.toUpperCase())
+  ]);
+}
+
+const measureCtx = document.createElement('canvas').getContext('2d');
+function widthAt100(text, family, weight, italic) {
+  measureCtx.font = `${italic ? 'italic ' : ''}${weight} 100px "${family}", sans-serif`;
+  return measureCtx.measureText(text).width;
+}
+
+// Break a title into lines. Big words want a line each; connectors ride
+// alone as a small line (or stay inline in the band template); long titles
+// are balanced into the template's maximum number of lines by character count.
+function breakLines(title, t) {
+  const words = title.trim().split(/\s+/).filter(Boolean);
+  const isConn = (w) => CONNECTORS.has(connKey(w));
+  let lines;
+  if (words.length <= t.maxLines) {
+    lines = words.map((w) => ({ text: w, small: isConn(w) && t.connectors !== 'inline' && words.length > 1 }));
+  } else {
+    // greedy balance: connectors glue to the following word
+    const groups = [];
+    for (let i = 0; i < words.length; i++) {
+      if (isConn(words[i]) && i < words.length - 1 && t.connectors !== 'inline') {
+        groups.push(words[i] + ' ' + words[++i]);
+      } else groups.push(words[i]);
+    }
+    const total = groups.join(' ').length;
+    const target = Math.ceil(total / t.maxLines);
+    lines = [];
+    let cur = '';
+    for (const g of groups) {
+      if (cur && (cur + ' ' + g).length > target && lines.length < t.maxLines - 1) {
+        lines.push({ text: cur, small: false });
+        cur = g;
+      } else cur = cur ? cur + ' ' + g : g;
+    }
+    if (cur) lines.push({ text: cur, small: false });
+  }
+  // a lone leading connector on a two-word title ("The Road") stays big
+  if (lines.length === 2 && lines[0].small) lines[0].small = false;
+  return lines;
+}
+
+// Size every line to the tile width, then shrink the block if it's tall.
+function layout(title, t) {
+  const lines = breakLines(title, t);
+  const availH = t.anchor === 'center' ? TILE_H * 0.62 : TILE_H * 0.66;
+  let big = 0;
+  for (const ln of lines) {
+    const txt = t.caps ? ln.text.toUpperCase() : ln.text;
+    const italic = ln.small && t.connectors === 'italic';
+    const w = widthAt100(txt, t.family, t.weight, italic) || 50;
+    ln.text = txt;
+    ln.italic = italic;
+    ln.size = Math.min(t.max, (AVAIL_W / w) * 100);
+    if (!ln.small) big = Math.max(big, ln.size);
+  }
+  for (const ln of lines) {
+    if (ln.small) ln.size = Math.min(ln.size, Math.max(8, big * 0.34));
+  }
+  let h = lines.reduce((n, ln) => n + ln.size * t.lead, 0);
+  if (h > availH) {
+    const k = availH / h;
+    for (const ln of lines) ln.size = Math.max(7, ln.size * k);
+    h = availH;
+  }
+  return { lines, height: h };
+}
+
+// Where the block and the author line land, as fractions of the tile,
+// so ink can be sampled exactly there.
+function regions(t, blockH) {
+  const bh = blockH / TILE_H;
+  const auH = 14 / TILE_H;
+  let top;
+  if (t.anchor === 'top') top = 10 / TILE_H;
+  else if (t.anchor === 'bottom') top = 1 - auH - 0.06 - bh;
+  else top = 0.5 - bh / 2 - 0.02;
+  const title = [PAD / TILE_W, Math.max(0, top), 1 - PAD / TILE_W, Math.min(1, top + bh)];
+  const authorTop = t.anchor === 'top' ? 1 - auH - 0.05 : Math.min(1 - auH, top + bh + 0.03);
+  const author = [PAD / TILE_W, authorTop, 1 - PAD / TILE_W, Math.min(1, authorTop + auH)];
+  return { title, author };
+}
+
+// Mean luminance and its spread inside a region of the canvas.
+function inkFor(canvas, region) {
+  const ctx = canvas.getContext('2d');
+  const x0 = Math.floor(region[0] * W), y0 = Math.floor(region[1] * H);
+  const x1 = Math.max(x0 + 1, Math.ceil(region[2] * W)), y1 = Math.max(y0 + 1, Math.ceil(region[3] * H));
+  const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  let sum = 0, sumSq = 0, n = 0;
+  for (let i = 0; i < d.length; i += 16) { // every 4th pixel is plenty
+    const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+    sum += l; sumSq += l * l; n++;
+  }
+  const mean = sum / n;
+  const sd = Math.sqrt(Math.max(0, sumSq / n - mean * mean));
+  // white ink on dark art, near-black on pale art; a scrim when the art is
+  // mid-toned or busy enough that either ink would struggle
+  const light = mean < 0.56;
+  const scrim = Math.abs(mean - 0.5) < 0.22 || sd > 0.2;
+  return { light, scrim, mean, sd };
+}
+
+// Decide everything about a book's cover from its metadata. `art` is an
+// optional { canvas } for a painting — when absent
+// the abstract is used.
+async function plan(meta, art) {
+  const seed = String(meta.coverSeed || meta.id);
+  const r = rng(hash('type:' + seed));
+  const template = pick(r, TEMPLATES);
+  const entry = art || paintAbstract(seed);
+  await loadType(template, meta.title, meta.author);
+  const laid = layout(meta.title, template);
+  const reg = regions(template, laid.height);
+  const ink = inkFor(entry.canvas, reg.title);
+  const authorInk = inkFor(entry.canvas, reg.author);
+  const longAuthor = (meta.author || '').length > 16;
+  return { canvas: entry.canvas, template: template.id, lines: laid.lines, ink, authorInk, longAuthor };
+}
+
+// Apply a plan to a tile element: background, template class, ink class,
+// and the title lines themselves (the author line is the window's).
+function dress(el, planned) {
+  if (planned.authorInk.scrim) el.classList.add('cv-au-scrim');
+  el.classList.add('cv-' + planned.template, planned.ink.light ? 'cv-light' : 'cv-dark',
+    planned.authorInk.light ? 'cv-au-light' : 'cv-au-dark');
+  if (planned.ink.scrim) el.classList.add('cv-scrim');
+  if (planned.longAuthor) el.classList.add('cv-au-long');
+  const titleEl = el.querySelector('.b-title');
+  if (titleEl) {
+    titleEl.replaceChildren();
+    for (const ln of planned.lines) {
+      const span = document.createElement('span');
+      span.className = 'b-line' + (ln.small ? ' b-small' : '') + (ln.italic ? ' b-ital' : '');
+      span.style.fontSize = ln.size.toFixed(1) + 'px';
+      span.textContent = ln.text;
+      titleEl.appendChild(span);
+    }
+  }
+}
+export { dress, fitImage, plan };

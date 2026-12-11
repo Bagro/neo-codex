@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron';
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -9,10 +9,10 @@ import { issue } from './neo.js';
 
 const homePage = 'codex://app/index.html';
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
-const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles.css',
+const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles.css', 'neo-shelf.css',
   'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
-  '.json': 'application/json' };
+  '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
@@ -75,10 +75,13 @@ async function start() {
   protocol.handle('codex', async request => {
     const url = new URL(request.url);
     const name = url.pathname.slice(1);
-    if (url.host !== 'app' || !exposed.has(name)) return new Response(null, { status: 404 });
-    return new Response(await readFile(path.join(ui, name)), {
-      headers: { 'Content-Type': mime[path.extname(name)] + '; charset=utf-8' }
+    const font = /^fonts\/[a-z0-9-]+\.(woff2|ttf)$/.test(name);
+    if (url.host !== 'app' || (!exposed.has(name) && !font)) return new Response(null, { status: 404 });
+    const data = await readFile(path.join(ui, name)).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
     });
+    if (!data) return new Response(null, { status: 404 });
+    return new Response(data, { headers: { 'Content-Type': mime[path.extname(name)] } });
   });
   const webSession = session.defaultSession;
   webSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -90,11 +93,48 @@ async function start() {
 
   // Preserve a usable window and localized error when machine settings cannot be read.
   const available = await workspace(profile, documents).then(run => ({ run }), error => ({ error }));
+  const catalogs = Object.fromEntries(await Promise.all(['en', 'sv'].map(async language =>
+    [language, JSON.parse(await readFile(path.join(ui, 'locales', language + '.json'), 'utf8'))])));
+  const systemLanguage = app.getLocale().split('-')[0];
+  const preferences = available.run ? await available.run('preferences') : {};
+  let language = Object.hasOwn(catalogs, preferences.language) ? preferences.language
+    : Object.hasOwn(catalogs, systemLanguage) ? systemLanguage : 'en';
+  let theme = preferences.theme || 'paper';
   let window;
+
+  const label = key => catalogs[language][key];
+  const command = (name, value) => window?.webContents.send('codex:menu', name, value);
+  function setMenu() {
+    const template = [
+      { label: label('fileMenu'), submenu: [
+        { label: label('libraries'), accelerator: 'CmdOrCtrl+,', click: () => command('libraries') },
+        { type: 'separator' }, { role: process.platform === 'darwin' ? 'close' : 'quit',
+          label: label(process.platform === 'darwin' ? 'closeWindow' : 'quit') }
+      ] },
+      { label: label('viewMenu'), submenu: [
+        { label: label('shelf'), click: () => command('home') },
+        { label: label('refresh'), accelerator: 'CmdOrCtrl+R', click: () => command('shelf') },
+        { type: 'separator' },
+        { label: label('theme'), submenu: ['paper', 'night', 'light'].map(value => ({
+          label: label(value), type: 'radio', checked: theme === value, click: () => command('theme', value)
+        })) },
+        { label: label('language'), submenu: [['en', 'English'], ['sv', 'Svenska']].map(([value, name]) => ({
+          label: name, type: 'radio', checked: language === value, click: () => command('language', value)
+        })) },
+        { role: 'togglefullscreen', label: label('fullScreen') }
+      ] }
+    ];
+    if (process.platform === 'darwin') template.unshift({ role: 'appMenu', label: 'NEO Codex' });
+    Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  }
+  setMenu();
+
   function show() {
     window = new BrowserWindow({
       width: 1060, height: 760, minWidth: 400, minHeight: 470, show: false,
-      backgroundColor: '#f5f2eb', autoHideMenuBar: true,
+      title: 'NEO Codex',
+      ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
+      backgroundColor: theme === 'light' ? '#efede8' : '#191919',
       icon: fileURLToPath(new URL('../assets/icon.png', import.meta.url)),
       webPreferences: {
         preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
@@ -123,27 +163,48 @@ async function start() {
     });
   }
   const run = (...args) => available.run(...args);
-  const choose = async () => {
-    const result = await dialog.showOpenDialog(window, { properties: ['openDirectory'] });
-    return result.filePaths[0];
+  let pickDirectory = options => dialog.showOpenDialog(window, options);
+  const choose = async (title, defaultPath) => {
+    const result = await pickDirectory({ title: label(title), defaultPath, properties: ['openDirectory'] });
+    return result.canceled ? undefined : result.filePaths[0];
   };
-  for (const name of ['shelf', 'activate', 'language', 'book', 'chapter', 'cover', 'relink', 'bind']) {
+  for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind',
+    'prepareSource', 'inspectCodex', 'configure']) {
     handle(name, (...args) => run(name, ...args));
   }
+  for (const name of ['language', 'theme']) {
+    handle(name, async value => {
+      await run(name, value);
+      if (name === 'language') language = value;
+      else {
+        theme = value;
+        window.setBackgroundColor(theme === 'light' ? '#efede8' : '#191919');
+      }
+      setMenu();
+    });
+  }
+  handle('selectSource', () => run('selectSource'));
   handle('chooseCodex', async () => {
-    const location = await choose();
+    const location = await choose('chooseCodex');
     if (location) return run('chooseCodex', location);
   });
+  handle('pickSetupCodex', async suggestion => {
+    const location = await choose('chooseCodex', path.dirname(suggestion));
+    if (location) return { location, sources: await run('inspectCodex', location) };
+  });
   handle('chooseSource', async existingId => {
-    const location = await choose();
+    const location = await choose('chooseSource', documents);
     if (location) return run('selectSource', location, existingId);
   });
-  handle('defaultSource', () => run('selectSource'));
+  handle('pickSetupSource', async suggestion => {
+    const location = await choose('chooseSource', suggestion || documents);
+    if (location) return run('prepareSource', location);
+  });
   show();
 
   if (testing) {
     const { smoke } = await import('../../test/desktop-smoke.js');
-    await smoke(window, () => window.loadURL(homePage), run);
+    await smoke(window, () => window.loadURL(homePage), run, picker => { pickDirectory = picker; });
     console.log(`Desktop checks passed (Electron ${process.versions.electron})`);
     app.exit(0);
   }

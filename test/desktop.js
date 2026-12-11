@@ -1,24 +1,28 @@
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { fixture } from './fixture.js';
+import { fixture, tree } from './fixture.js';
 
 const require = createRequire(import.meta.url);
-const root = await mkdtemp(path.join(tmpdir(), 'neo-codex-desktop-'));
-try {
-  const documents = path.join(root, 'Documents');
-  await mkdir(documents);
-  await fixture(path.join(documents, 'NEO Library'));
+const root = await realpath(await mkdtemp(path.join(tmpdir(), 'neo-codex-desktop-')));
+const documents = path.join(root, 'Documents');
+const profile = path.join(root, 'profile');
+const custom = path.join(root, 'Existing Codex Library');
+
+async function launch(scenario, localProfile = profile) {
   const child = spawn(process.env.NEO_CODEX_TEST_ELECTRON || require('electron'),
     [fileURLToPath(new URL('../', import.meta.url)), '--disable-background-networking'], {
       env: {
         ...process.env,
         NEO_CODEX_DESKTOP_TEST: '1',
-        NEO_CODEX_TEST_PROFILE: path.join(root, 'profile'),
-        NEO_CODEX_TEST_DOCUMENTS: documents
+        NEO_CODEX_TEST_SCENARIO: scenario,
+        NEO_CODEX_TEST_PROFILE: localProfile,
+        NEO_CODEX_TEST_DOCUMENTS: documents,
+        NEO_CODEX_TEST_CUSTOM: custom
       },
       stdio: 'inherit'
     });
@@ -28,10 +32,21 @@ try {
       child.once('error', reject);
       child.once('exit', (code, signal) => resolve({ code, signal }));
     });
-    if (code !== 0) throw new Error(`Electron smoke test exited with ${signal || code}`);
+    if (code !== 0) throw new Error(`Electron smoke scenario ${scenario} exited with ${signal || code}`);
   } finally {
     clearTimeout(timer);
   }
+}
+
+try {
+  await mkdir(documents);
+  await fixture(path.join(documents, 'NEO Library'));
+  await launch('first');
+  await launch('returning');
+  await cp(path.join(documents, 'NEO Codex Library'), custom, { recursive: true });
+  const before = await tree(custom);
+  await launch('custom', path.join(root, 'second-profile'));
+  assert.deepEqual(await tree(custom), before);
 } finally {
   await rm(root, { force: true, recursive: true });
 }

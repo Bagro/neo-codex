@@ -25,7 +25,21 @@ test('discovery and portable bindings leave a read-only NEO tree unchanged', asy
   try {
     const run = await workspace(profile, root);
     assert.deepEqual((await run('shelf')).books, []);
-    const shelf = await run('selectSource', source);
+    const setup = await run('prepareSource', source);
+    assert.deepEqual(setup, { source, codex: path.join(root, 'NEO Codex Library') });
+    assert.deepEqual(await fs.readdir(profile), []);
+    await assert.rejects(fs.lstat(setup.codex), { code: 'ENOENT' });
+    await assert.rejects(run('configure', path.join(source, 'nested')), { code: 'overlap' });
+    await assert.rejects(run('configure', root), { code: 'overlap' });
+    const overlapLink = path.join(root, 'overlap-link');
+    await fs.symlink(source, overlapLink, 'junction');
+    await assert.rejects(run('configure', overlapLink), { code: 'overlap' });
+    const shelf = await run('configure', setup.codex);
+    assert.deepEqual(shelf.shelves, [
+      { name: 'Sjöar', bookIds: ['book-night'] },
+      { name: 'Forest', bookIds: ['book-forest'] },
+      { name: 'Empty shelf', bookIds: [] }
+    ]);
     assert.deepEqual(shelf.books.map(book => book.id), ['book-night', 'book-forest', 'book-unshelved']);
     assert.ok(shelf.books.every(book => book.bindingId && book.online));
     const book = await run('book', 'book-night');
@@ -58,7 +72,10 @@ test('moved root, second machine and explicit folder relink retain identities an
   const source = await fixture(path.join(root, 'old'));
   const profile = await fs.mkdtemp(path.join(root, 'profile-'));
   const run = await workspace(profile, root);
-  const first = await run('selectSource', source);
+  await run('prepareSource', source);
+  const codex = path.join(root, 'portable');
+  await fs.mkdir(codex);
+  const first = await run('configure', codex);
   const bindingId = first.books[0].bindingId;
   const moved = path.join(root, 'moved');
   await fs.rename(source, moved);
@@ -66,9 +83,18 @@ test('moved root, second machine and explicit folder relink retain identities an
   assert.equal(shelf.books.find(book => book.bindingId === bindingId).title, 'Natt över sjön');
   assert.ok(shelf.books.every(book => !book.online));
   const other = await workspace(await fs.mkdtemp(path.join(root, 'other-')), root);
-  assert.equal((await other('shelf')).sources[0].mapped, false);
+  assert.equal((await other('shelf')).active, null);
   await fs.rename(path.join(moved, 'book-night'), path.join(moved, 'book-ny'));
-  shelf = await other('selectSource', moved, first.active);
+  await other('prepareSource', moved);
+  const portable = await tree(codex);
+  const candidates = await other('inspectCodex', codex);
+  assert.deepEqual(candidates.map(candidate => candidate.id), [first.active]);
+  assert.ok(candidates[0].title);
+  assert.deepEqual(await tree(codex), portable);
+  await assert.rejects(other('configure', codex), { code: 'conflict' });
+  assert.deepEqual(await tree(codex), portable);
+  shelf = await other('configure', codex, first.active);
+  assert.deepEqual(await tree(codex), portable);
   assert.equal(shelf.active, first.active);
   assert.deepEqual(shelf.relinkTargets.map(book => book.id), ['book-ny']);
   shelf = await other('relink', bindingId, 'book-ny');
@@ -85,6 +111,17 @@ test('copied metadata retains independent folder identity and malformed entries 
   assert.deepEqual(shelf.warnings, [
     { id: 'book-missing', kind: 'missing' }, { id: 'book-partial', kind: 'malformed' }
   ]);
+  await jsonFile(path.join(root, 'library.json'), {
+    shelves: [
+      { name: 'Second name first', bookIds: ['book-forest', 'book-night', 'book-deleted'] },
+      { name: 'First name second', bookIds: ['book-unshelved'] }
+    ]
+  });
+  const reorganized = await scan(root);
+  assert.deepEqual(reorganized.shelves, [
+    { name: 'Second name first', bookIds: ['book-forest', 'book-night'] },
+    { name: 'First name second', bookIds: ['book-unshelved'] }
+  ]);
   assert.equal((await readBook(root, 'book-forest')).id, 'book-forest');
   await assert.rejects(readChapter(root, 'book-night', 'ch-z'), { code: 'ENOENT' });
   assert.equal(issue(Object.assign(new Error(), { code: 'EACCES' })), 'unreadable');
@@ -92,6 +129,52 @@ test('copied metadata retains independent folder identity and malformed entries 
   assert.deepEqual(await readCover(root, 'book-forest'), { mode: 'title', issue: 'malformed' });
   assert.deepEqual(coverPlan({ coverMode: 'abstract', coverImage: 'cover.png' }, 'book-a'),
     { mode: 'abstract', seed: 'book-a' });
+});
+
+test('saved version-one configuration opens a custom Codex Library and preserves authored bytes', async t => {
+  const root = await temp(t);
+  const documents = path.join(root, 'Documents');
+  await fs.mkdir(documents);
+  const source = await fixture(path.join(root, 'Custom', 'Source'));
+  const codex = path.join(root, 'Custom', 'Saved Codex');
+  const profile = await fs.mkdtemp(path.join(root, 'profile-'));
+  const library = await openStore(codex, () => [source, profile]);
+  const sourceId = await library.addSource(await library.load());
+  await library.syncBindings(await library.load(), sourceId, (await scan(source)).books);
+  const { bindings } = await library.load();
+  const bindingId = bindings.find(({ binding }) => binding.folderId === 'book-night').binding.id;
+  const bookFile = path.join(codex, 'books', bindingId + '.json');
+  const book = JSON.parse(await fs.readFile(bookFile, 'utf8'));
+  await fs.writeFile(bookFile, JSON.stringify(book) + '\n');
+  await fs.writeFile(path.join(codex, 'Notes.md'), 'Author’s notes\n');
+  const settings = { version: 1, codex, active: sourceId, language: 'sv', paths: { [sourceId]: source } };
+  await jsonFile(path.join(profile, 'settings.json'), settings);
+  const before = await tree(codex);
+  const run = await workspace(profile, documents);
+  const bookshelf = await run('shelf');
+  assert.equal(bookshelf.active, sourceId);
+  assert.equal(bookshelf.language, 'sv');
+  assert.equal(bookshelf.books.find(item => item.id === 'book-night').bindingId, bindingId);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(profile, 'settings.json'), 'utf8')), settings);
+  assert.deepEqual(await tree(codex), before);
+  await assert.rejects(fs.lstat(path.join(documents, 'NEO Codex Library')), { code: 'ENOENT' });
+  await assert.rejects(fs.lstat(path.join(path.dirname(source), 'NEO Codex Library')), { code: 'ENOENT' });
+});
+
+test('sibling default follows a custom source outside Documents', async t => {
+  const root = await temp(t);
+  const documents = path.join(root, 'Documents');
+  await fs.mkdir(documents);
+  const source = await fixture(path.join(root, 'Elsewhere', 'Drafts'));
+  const profile = await fs.mkdtemp(path.join(root, 'profile-'));
+  const run = await workspace(profile, documents);
+  assert.equal((await run('shelf')).defaultSource, undefined);
+  const setup = await run('prepareSource', source);
+  assert.equal(setup.codex, path.join(root, 'Elsewhere', 'NEO Codex Library'));
+  await run('configure', setup.codex);
+  const reopened = await workspace(profile, documents);
+  assert.equal((await reopened('shelf')).books.length, 3);
+  await assert.rejects(fs.lstat(path.join(documents, 'NEO Codex Library')), { code: 'ENOENT' });
 });
 
 test('nested and linked paths cannot direct Codex writes into an unmapped NEO source', async t => {
@@ -177,8 +260,9 @@ test('a configured Codex Library is never recreated implicitly after a move', as
   const root = await temp(t);
   const source = await fixture(path.join(root, 'NEO Library'));
   const run = await workspace(await fs.mkdtemp(path.join(root, 'profile-')), root);
-  const before = await run('selectSource', source);
-  const codex = path.join(root, 'NEO Codex Library');
+  const setup = await run('prepareSource');
+  const codex = setup.codex;
+  const before = await run('configure', codex);
   const moved = path.join(root, 'moved');
   await fs.rename(codex, moved);
   await assert.rejects(run('shelf'), { code: 'ENOENT' });

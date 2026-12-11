@@ -11,7 +11,11 @@ export async function jsonFile(location, value) {
 export async function fixture(root) {
   await mkdir(root, { recursive: true });
   await jsonFile(path.join(root, 'library.json'), {
-    shelves: [{ bookIds: ['book-night', 'book-script', 'book-bound-cover', 'book-night', 'book-forest'] }]
+    shelves: [
+      { name: 'Sjöar', bookIds: ['book-night', 'book-script', 'book-bound-cover', 'book-night'] },
+      { name: 'Forest', bookIds: ['book-forest'] },
+      { name: 'Empty shelf', bookIds: [] }
+    ]
   });
   const books = {
     'book-night': {

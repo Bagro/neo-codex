@@ -6,6 +6,7 @@ import { openStore, replace, snapshot } from './store.js';
 
 const settingsFile = ['settings.json'];
 const languages = new Set(['en', 'sv']);
+const themes = new Set(['paper', 'night', 'light']);
 
 function limitSourceWait(promise) {
   let timer;
@@ -21,14 +22,16 @@ export async function workspace(profile, documents) {
   const loaded = saved ? JSON.parse(saved.toString('utf8')) : {};
   if (!loaded || typeof loaded !== 'object' || Array.isArray(loaded) ||
     (saved && loaded.version !== 1)) throw fail('malformed');
-  let settings = { language: loaded.language, codex: loaded.codex, active: loaded.active,
+  let settings = { language: loaded.language, theme: loaded.theme, codex: loaded.codex, active: loaded.active,
     paths: Object.fromEntries(Object.entries(loaded.paths || {}).filter(([, value]) =>
       typeof value === 'string' && path.isAbsolute(value))) };
   if (settings.codex && !path.isAbsolute(settings.codex)) throw fail('malformed');
   let tail = Promise.resolve();
+  let setupSource;
 
   const exclusions = () => [profile, defaultSource, ...Object.values(settings.paths)];
   const codexLocation = () => settings.codex || defaultCodex;
+  const hasSavedLibrary = () => settings.codex || (settings.active && source(settings.active));
   const store = () => openStore(codexLocation(), exclusions, { create: false });
   const source = id => Object.hasOwn(settings.paths, id) ? settings.paths[id] : undefined;
 
@@ -43,17 +46,21 @@ export async function workspace(profile, documents) {
   async function checkedSource(location, codex) {
     const root = await canonical(location);
     separate(root, profile);
-    separate(root, codex);
+    if (codex) separate(root, codex);
     await entry(root, [], true);
     return root;
   }
 
   async function shelf(initialScan) {
-    const result = { language: settings.language, sources: [], active: null, hasCodex: false,
-      books: [], warnings: [], relinkTargets: [] };
-    const codex = await canonical(codexLocation());
-    if (!settings.codex && !(await snapshotIfPresent(codex))) {
-      result.hasDefaultSource = await entry(defaultSource, [], true).then(() => true, () => false);
+    const result = { language: settings.language, theme: settings.theme || 'paper', sources: [],
+      active: null, hasCodex: false, books: [], shelves: [], warnings: [], relinkTargets: [] };
+    const suggestSource = async () => {
+      if (await entry(defaultSource, [], true).then(() => true, () => false)) {
+        result.defaultSource = defaultSource;
+      }
+    };
+    if (!hasSavedLibrary()) {
+      await suggestSource();
       return result;
     }
     const library = await store();
@@ -68,7 +75,7 @@ export async function workspace(profile, documents) {
     result.active = active || null;
     if (active && source(active) && settings.active !== active) await save({ ...settings, active });
     if (!active) {
-      result.hasDefaultSource = await entry(defaultSource, [], true).then(() => true, () => false);
+      await suggestSource();
       return result;
     }
     let found = [];
@@ -77,6 +84,7 @@ export async function workspace(profile, documents) {
         const scan = initialScan || await limitSourceWait(
           checkedSource(source(active), library.root).then(neo.scan));
         found = scan.books;
+        result.shelves = scan.shelves;
         result.warnings = scan.warnings;
       } catch (error) {
         result.warnings.push({ kind: error.code === 'timeout' ? 'timeout' : neo.issue(error) });
@@ -104,18 +112,43 @@ export async function workspace(profile, documents) {
     return result;
   }
 
-  async function snapshotIfPresent(root) {
-    for (const excluded of exclusions()) separate(root, excluded);
-    return snapshot(root, ['library.json']);
-  }
-
-  async function selectSource(location, existingId) {
-    const codex = await canonical(codexLocation());
-    const root = await checkedSource(location || defaultSource, codex);
+  async function validateSource(root) {
     const found = await limitSourceWait(neo.scan(root));
     if (!found.books.length && found.warnings.some(warning => !warning.id)) throw fail('invalidSource');
-    const library = await openStore(codexLocation(), exclusions, { create: !settings.codex });
-    const state = await library.load();
+    return found;
+  }
+
+  async function prepareSource(location = defaultSource) {
+    if (hasSavedLibrary()) throw fail('conflict');
+    setupSource = undefined;
+    const root = await checkedSource(location);
+    await validateSource(root);
+    setupSource = root;
+    return { source: root, codex: path.join(path.dirname(root), 'NEO Codex Library') };
+  }
+
+  async function setupLocations(location) {
+    if (!setupSource || hasSavedLibrary()) throw fail('conflict');
+    const codex = await canonical(location);
+    return { codex, root: await checkedSource(setupSource, codex) };
+  }
+
+  async function inspectCodex(location) {
+    const { codex, root } = await setupLocations(location);
+    try {
+      const library = await openStore(codex, () => [...exclusions(), root], { create: false });
+      const state = await library.load();
+      return state.data.sources.map(id => ({
+        id, title: state.bindings.find(item => item.binding.sourceId === id && item.binding.lastKnownTitle)
+          ?.binding.lastKnownTitle || ''
+      }));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      return [];
+    }
+  }
+
+  async function connect(library, state, root, found, existingId) {
     const mapped = state.data.sources.find(id => source(id) && samePath(source(id), root));
     if (existingId && (!state.data.sources.includes(existingId) || (mapped && mapped !== existingId))) {
       throw fail('conflict');
@@ -123,6 +156,25 @@ export async function workspace(profile, documents) {
     const id = existingId || mapped || await library.addSource(state);
     await save({ ...settings, codex: library.root, active: id, paths: { ...settings.paths, [id]: root } });
     return shelf(found);
+  }
+
+  async function configure(location, existingId) {
+    const { codex, root } = await setupLocations(location);
+    const found = await validateSource(root);
+    const library = await openStore(codex, () => [...exclusions(), root], { create: !existingId });
+    const state = await library.load();
+    if (!existingId && state.data.sources.length) throw fail('conflict');
+    const result = await connect(library, state, root, found, existingId === 'new' ? undefined : existingId);
+    setupSource = undefined;
+    return result;
+  }
+
+  async function selectSource(location = defaultSource, existingId) {
+    if (!hasSavedLibrary()) throw fail('conflict');
+    const root = await checkedSource(location, await canonical(codexLocation()));
+    const found = await validateSource(root);
+    const library = await store();
+    return connect(library, await library.load(), root, found, existingId);
   }
 
   async function readSource(method, ...args) {
@@ -133,11 +185,14 @@ export async function workspace(profile, documents) {
   }
 
   const operations = {
+    preferences: () => ({ language: settings.language, theme: settings.theme }),
     shelf: () => shelf(),
+    prepareSource, inspectCodex, configure,
     chooseCodex: async location => {
       const library = await openStore(location, exclusions);
-      await library.load();
-      await save({ ...settings, codex: library.root, active: undefined });
+      const state = await library.load();
+      const active = state.data.sources.includes(settings.active) ? settings.active : undefined;
+      await save({ ...settings, codex: library.root, active });
       return shelf();
     },
     selectSource,
@@ -149,6 +204,10 @@ export async function workspace(profile, documents) {
     language: async language => {
       if (!languages.has(language)) throw fail('malformed');
       await save({ ...settings, language });
+    },
+    theme: async theme => {
+      if (!themes.has(theme)) throw fail('malformed');
+      await save({ ...settings, theme });
     },
     book: id => readSource(neo.readBook, id),
     chapter: (id, chapter) => readSource(neo.readChapter, id, chapter),

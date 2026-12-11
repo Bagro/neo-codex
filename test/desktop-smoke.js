@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { realpath, readdir } from 'node:fs/promises';
+import { realpath, readdir, readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { app } from 'electron';
+import { app, Menu } from 'electron';
 import { tree } from './fixture.js';
 
-export async function smoke(window, load, run) {
+export async function smoke(window, load, run, setPicker) {
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
   const before = await tree(source);
   const contents = window.webContents;
@@ -32,7 +32,7 @@ export async function smoke(window, load, run) {
     const loading = load();
     debuggerApi.attach('1.3');
     await Promise.all([loading, debuggerApi.sendCommand('Network.enable')]);
-    await checkInterface(evaluate, run, remoteRequests);
+    await checkInterface(window, evaluate, run, remoteRequests, source, setPicker);
     assert.deepEqual(await tree(source), before);
     // The hostile chapter fixture deliberately includes an inline onerror handler.
     const unexpectedErrors = messages.filter(({ level, sourceId, message }) =>
@@ -56,11 +56,11 @@ export async function smoke(window, load, run) {
       decodedImages: [...document.images].filter(image => image.naturalWidth).length,
       canvases: document.querySelectorAll('canvas').length,
       covers: [...document.querySelectorAll('.book-card')].map(card => {
-        const cover = card.querySelector('.cover');
+        const cover = card.querySelector('.book');
         const image = cover?.querySelector('img');
         const canvas = cover?.querySelector('canvas');
         return {
-          book: card.querySelector('.book-title')?.textContent,
+          book: cover?.getAttribute('aria-label'),
           issue: cover?.title,
           image: image && { complete: image.complete, width: image.naturalWidth, height: image.naturalHeight },
           canvas: canvas && { width: canvas.width, height: canvas.height }
@@ -75,7 +75,7 @@ export async function smoke(window, load, run) {
   }
 }
 
-async function checkInterface(evaluate, run, remoteRequests) {
+async function checkInterface(window, evaluate, run, remoteRequests, source, setPicker) {
   async function until(expression) {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (await evaluate(expression)) return;
@@ -84,27 +84,85 @@ async function checkInterface(evaluate, run, remoteRequests) {
     throw new Error('Desktop interface did not reach expected state: ' + expression);
   }
 
-  await until("['Bookshelf', 'Bokhylla'].includes(document.querySelector('h1')?.textContent) && !document.getElementById('refresh').disabled");
-  await evaluate(`document.getElementById('language').value = 'en';
-    document.getElementById('language').dispatchEvent(new Event('change'))`);
-  const defaultButton = "[...document.querySelectorAll('button')].find(b => b.textContent === 'Open NEO Library in Documents')";
-  await until(`document.documentElement.lang === 'en' && (${defaultButton})?.disabled === false`);
+  function menu(...labels) {
+    let list = Menu.getApplicationMenu();
+    for (const [index, label] of labels.entries()) {
+      const item = list.items.find(item => item.label === label);
+      assert.ok(item, `Native menu item ${label}`);
+      if (index === labels.length - 1) item.click(undefined, window);
+      else list = item.submenu;
+    }
+  }
 
-  // The English button already exists when refresh starts. Check its state in the
-  // same task so the regression test does not depend on how quickly IPC replies.
-  assert.equal(await evaluate(`document.getElementById('refresh').click();
-    (${defaultButton})?.disabled`), true, 'Library selection should be disabled during refresh');
-  await until(`(${defaultButton})?.disabled === false`);
-  await evaluate(`(${defaultButton}).click()`);
-  await until("document.querySelectorAll('.book-card').length === 3 && Array.from(document.images).filter(img => img.naturalWidth).length === 2 && Boolean(document.querySelector('canvas'))");
-  assert.ok(await evaluate(`(() => {
-    const sample = document.createElement('canvas');
-    sample.width = sample.height = 1;
-    const context = sample.getContext('2d');
-    context.drawImage(document.querySelector('canvas'), 0, 0);
-    return context.getImageData(0, 0, 1, 1).data[3];
-  })()`),
-    'Seeded cover should paint pixels to the canvas');
+  const control = label => `[...document.querySelectorAll('button')].find(b => b.textContent === ${JSON.stringify(label)})`;
+  async function click(label) {
+    const expression = control(label);
+    await until(`(${expression})?.disabled === false`);
+    await evaluate(`(${expression}).click()`);
+  }
+
+  const scenario = process.env.NEO_CODEX_TEST_SCENARIO;
+  const custom = process.env.NEO_CODEX_TEST_CUSTOM;
+  const portable = scenario === 'custom' ? custom : path.join(path.dirname(source), 'NEO Codex Library');
+  if (scenario !== 'returning') {
+    await until("document.querySelector('.setup h1') && !document.querySelector('.setup button').disabled");
+    const swedish = await evaluate("document.documentElement.lang === 'sv'");
+    menu(swedish ? 'Visa' : 'View', swedish ? 'Gränssnittsspråk' : 'Interface language', 'English');
+    const standard = 'Open NEO Library in Documents';
+    await until(`document.documentElement.lang === 'en' && (${control(standard)})?.disabled === false`);
+    if (scenario === 'first') {
+      await click(standard);
+      assert.equal(await evaluate(`(${control(standard)})?.disabled ?? true`), true);
+      await until("document.querySelector('.setup h1')?.textContent === 'Select your NEO Codex Library'");
+      assert.equal(await evaluate("document.querySelector('.setup .location').textContent"), portable);
+      await click('Use this location');
+    } else {
+      const picks = [undefined, source, custom];
+      const shown = [];
+      setPicker(async options => {
+        shown.push(options);
+        const location = picks.shift();
+        return { canceled: !location, filePaths: location ? [location] : [] };
+      });
+      await click('Choose another NEO Library…');
+      await until(`(${control(standard)})?.disabled === false`);
+      await click('Choose another NEO Library…');
+      await click('Choose another folder…');
+      await until("document.querySelector('.setup select')?.options.length === 3");
+      assert.deepEqual(shown.map(options => options.defaultPath), [source, source, path.dirname(source)]);
+      assert.equal(await evaluate(`(${control('Open Codex Library')}).disabled`), true);
+      await evaluate(`const option = document.querySelector('.setup select');
+        option.selectedIndex = 1; option.dispatchEvent(new Event('change'))`);
+      await click('Open Codex Library');
+    }
+  } else {
+    await until("document.querySelectorAll('.book-card').length === 3");
+    assert.equal(await evaluate("Boolean(document.querySelector('.setup'))"), false);
+    assert.equal(await evaluate("document.documentElement.lang"), 'sv');
+    assert.equal(await evaluate("getComputedStyle(document.body).backgroundColor"), 'rgb(239, 237, 232)');
+    menu('Visa', 'Gränssnittsspråk', 'English');
+    await until("document.documentElement.lang === 'en'");
+  }
+
+  await until("document.querySelectorAll('.book-card').length === 3 && Array.from(document.images).filter(img => img.naturalWidth).length === 1 && document.querySelectorAll('canvas').length === 2");
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.shelf')].map(section => [
+    section.querySelector('.shelf-label').textContent,
+    [...section.querySelectorAll('.tile')].map(tile => tile.getAttribute('aria-label'))
+  ])`), [['Sjöar', ['Natt över sjön']], ['Forest', ['The Forest']], ['Empty shelf', []], ['Unshelved', ['Unshelved']]]);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.tile')].map(tile => {
+    const rect = tile.getBoundingClientRect();
+    return [rect.width, rect.height, tile.querySelector('.b-text').hidden];
+  })`), [[104, 150, false], [104, 150, true], [104, 150, false]]);
+  assert.ok(await evaluate(`[...document.querySelectorAll('.tile:has(canvas)')].every(tile => {
+    const line = tile.querySelector('.b-line');
+    const font = getComputedStyle(line).fontFamily.split(',')[0];
+    const canvas = tile.querySelector('canvas');
+    const author = tile.querySelector('.b-author');
+    return font.includes('NEO') && line.style.fontSize.endsWith('px') &&
+      [...document.fonts].some(face => face.family === font.replaceAll('"', '') && face.status === 'loaded') &&
+      getComputedStyle(author).fontFamily.includes('NEO Josefin') &&
+      canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] > 0;
+  })`), 'Painted and seeded covers use the upstream layout, local fonts and visible canvas art');
   await evaluate("document.querySelector('.tile').click()");
   await until("document.querySelector('h1').textContent === 'Natt över sjön'");
   await evaluate("document.querySelector('[data-chapter=ch-a]').click()");
@@ -119,18 +177,22 @@ async function checkInterface(evaluate, run, remoteRequests) {
       '<p data-sec-id="a">Second</p><p data-sec-id="b">Third</p>', ['a', 'b']))`);
   assert.deepEqual(parsed.map(scene => scene.sectionId), ['a', 'b']);
 
-  await evaluate("document.getElementById('refresh').click()");
-  await until("!document.getElementById('refresh').disabled && document.querySelectorAll('.scene').length === 2");
+  menu('View', 'Refresh');
+  await until("document.getElementById('status').textContent === '' && document.querySelectorAll('.scene').length === 2");
   assert.equal(await evaluate("document.querySelector('[data-chapter=ch-a]').getAttribute('aria-current')"), 'true');
 
-  await evaluate(`document.getElementById('language').value = 'sv';
-    document.getElementById('language').dispatchEvent(new Event('change'))`);
+  menu('View', 'Theme', 'Light');
+  await until("getComputedStyle(document.body).backgroundColor === 'rgb(239, 237, 232)'");
+  menu('View', 'Interface language', 'Svenska');
   await until("document.documentElement.lang === 'sv' && document.querySelector('h3')?.textContent === 'Scen 1'");
   assert.equal((await run('shelf')).language, 'sv');
+  menu('Arkiv', 'Bibliotek');
+  await until("!document.getElementById('library-panel').hidden");
   const profile = await realpath(process.env.NEO_CODEX_TEST_PROFILE);
   assert.equal(app.getPath('userData'), profile);
   assert.equal(app.getPath('sessionData'), path.join(profile, 'runtime'));
   assert.equal(app.getPath('logs'), path.join(profile, 'logs'));
-  const portable = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Codex Library');
+  const settings = JSON.parse(await readFile(path.join(profile, 'settings.json'), 'utf8'));
+  assert.equal(settings.codex, portable);
   assert.deepEqual((await readdir(portable)).sort(), ['books', 'library.json']);
 }

@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-Phase 1 is ready for owner evaluation as a local-library implementation. It includes a Swedish and English bookshelf, source covers, and read-only chapter and scene browsing. The pinned desktop smoke test passed on macOS arm64. Cross-platform acceptance checks remain open. See the [verification record](ai_context/CURRENT_STATE.md).
+Phase 1 is ready for owner evaluation as a local-library implementation. It includes bilingual setup, the NEO shelf arrangement and cover typography, and read-only chapter and scene browsing. The pinned desktop smoke test passed on macOS arm64. Cross-platform acceptance checks remain open. See the [verification record](ai_context/CURRENT_STATE.md).
 
 ## Run and test
 
@@ -27,9 +27,11 @@ The version check should print `v45.7.0`, the Electron pin in `package.json` and
 
 ### Open your libraries
 
-1. To choose a custom Codex Library, open **Libraries → Choose Codex Library** first. Select an existing Codex Library or a separate empty folder. Otherwise, Codex creates `~/Documents/NEO Codex Library` when you connect a source with the standard macOS Documents location.
-2. Select **Open NEO Library** and choose the existing library root that contains `library.json` and the `book-…` folders. Use the Documents shortcut if your library is in the standard location. Keep both libraries separate, with neither inside the other.
-3. Pick a book, then a chapter. Use the language selector to switch between English and Svenska. For a moved source or the same Codex Library on a different computer, use **Locate this NEO Library** to keep its bindings. For a renamed book folder, use **Relink book** on the saved tile.
+1. On first launch, select your existing **NEO Library**. Codex offers the standard location in your OS Documents folder when it is available.
+2. Confirm **NEO Codex Library** alongside the selected NEO Library, or choose another empty folder or an existing Codex Library. When reconnecting an existing Codex Library, select its saved source to retain the book bindings. The libraries must be in separate, non-nested folders.
+3. Pick a book, then a chapter. Later launches open the bookshelf using your saved local configuration.
+
+Use **View** to refresh the bookshelf, change between English and Svenska, or select Paper, Night or Light. Use **File → Libraries** to locate a moved source or Codex Library. For a renamed book folder, use **Relink book** on its saved tile.
 
 Use fully local folders. Recognized cloud-provider roots can be unavailable even when their files are downloaded. The Phase 1 compatibility target covers desktop novels. Screenplays and composed volumes are outside that target.
 
@@ -41,7 +43,7 @@ npm run test:desktop
 npm run package
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures. `npm run test:desktop` requires a working desktop session and launches Electron with synthetic libraries and a temporary application profile. `npm run package` builds an unpacked development package for the host system under `dist/`.
+`npm test` exercises the filesystem reader and store using disposable fixtures. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles to check first launch, relaunch and reconnecting an existing Codex Library. `npm run package` builds an unpacked development package for the host system under `dist/`.
 
 Use a fully local checkout for Git synchronization. In the Codex Library's root `.gitattributes`, add `*.json text eol=lf` for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 

@@ -111,17 +111,15 @@ export function issue(error) {
 
 export function coverPlan(meta, folder) {
   const image = text(meta.coverImage);
+  const seed = meta.coverSeed;
+  const abstractSeed = (typeof seed === 'number' || typeof seed === 'string') && seed ? seed : folder;
+  const abstract = { mode: 'abstract', seed: abstractSeed };
   const painting = meta.coverArt?.status === 'done' ? text(meta.coverArt.file) : '';
-  if (meta.coverMode === 'abstract') return abstract();
-  if (meta.coverMode === 'painted' && painting) return { mode: 'painted', file: painting };
+  if (meta.coverMode === 'abstract') return abstract;
+  if (meta.coverMode === 'painted' && painting) return { mode: 'painted', file: painting, seed: abstractSeed };
   if (image) return { mode: 'image', file: image };
-  if (painting) return { mode: 'painted', file: painting };
-  return abstract();
-
-  function abstract() {
-    const seed = meta.coverSeed;
-    return { mode: 'abstract', seed: (typeof seed === 'number' || typeof seed === 'string') && seed ? seed : folder };
-  }
+  if (painting) return { mode: 'painted', file: painting, seed: abstractSeed };
+  return abstract;
 }
 
 function imageMime(data) {
@@ -146,16 +144,19 @@ export async function scan(root) {
     .filter(item => item.isDirectory() && bookFolder(item.name)).map(item => item.name).sort();
   const present = new Set(names);
   const warnings = [];
-  let ordered = [];
+  let shelves = [];
   try {
     const library = await json(root, ['library.json']);
     if (!Array.isArray(library.shelves)) throw fail('malformed');
-    ordered = library.shelves.flatMap(shelf => list(shelf?.bookIds)).filter(id => present.has(id));
+    shelves = library.shelves.filter(shelf => Array.isArray(shelf?.bookIds)).map(shelf => ({
+      name: typeof shelf.name === 'string' ? shelf.name : '',
+      bookIds: [...new Set(shelf.bookIds.filter(id => present.has(id)))]
+    }));
   } catch (error) {
     warnings.push({ kind: issue(error) });
   }
   const books = [];
-  const ids = [...new Set([...ordered, ...names])];
+  const ids = [...new Set([...shelves.flatMap(shelf => shelf.bookIds), ...names])];
   for (let start = 0; start < ids.length; start += 8) {
     const results = await Promise.all(ids.slice(start, start + 8).map(async id => {
       try {
@@ -170,7 +171,9 @@ export async function scan(root) {
       if (warning) warnings.push(warning);
     }
   }
-  return { books, warnings };
+  const readable = new Set(books.map(book => book.id));
+  for (const shelf of shelves) shelf.bookIds = shelf.bookIds.filter(id => readable.has(id));
+  return { books, shelves, warnings };
 }
 
 export async function readCover(root, id) {
@@ -180,9 +183,11 @@ export async function readCover(root, id) {
     const data = await bytes(root, [id, cover.file], 24 * megabyte);
     const mime = imageMime(data);
     if (!mime) throw fail('malformed');
-    return { mode: cover.mode, url: `data:${mime};base64,${data.toString('base64')}` };
+    return { mode: cover.mode, seed: cover.seed, url: `data:${mime};base64,${data.toString('base64')}` };
   } catch (error) {
-    return { mode: 'title', issue: issue(error) };
+    return cover.mode === 'painted'
+      ? { mode: 'abstract', seed: cover.seed, issue: issue(error) }
+      : { mode: 'title', issue: issue(error) };
   }
 }
 
