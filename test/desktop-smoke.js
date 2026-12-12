@@ -7,6 +7,7 @@ import { tree } from './fixture.js';
 import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
+import { checkRelationshipMap } from './desktop-relationship-map.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
@@ -132,6 +133,13 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   };
   if (scenario.startsWith('preferences-')) {
     await checkPreferences({ scenario, evaluate, until, click, clickAria, run });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario === 'relationship-map') {
+    await checkRelationshipMap({ evaluate, until, click, clickAria, menu, run,
+      command: (method, params) => window.webContents.debugger.sendCommand(method, params),
+      resize: (width, height) => window.setSize(width, height) });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -548,6 +556,13 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
     const location = entities.find(item => item.type === 'location');
     assert.equal(location.bookIds.length, 2);
     assert.deepEqual(location.aliases, ['Old Port']);
+    await click('View map');
+    await until("document.querySelector('.relationship-map-center')?.textContent.includes('North Harbour')");
+    await until("document.querySelector('.relationship-map-column button')");
+    await click('Close');
+    await selectedName('North Harbour');
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(el => el.textContent)"),
+      ['North Harbour', 'North Harbour’s']);
     menu('View', 'Interface language', 'Svenska');
     await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab[aria-selected=true]').textContent === 'Platser'");
     await clickAria('Ny plats');

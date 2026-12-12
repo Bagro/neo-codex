@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -187,6 +187,50 @@ try {
   const afterDeletion = await tree(workspaceLibrary);
   await launch('preferences-invalid', workspaceProfile, async () => {
     assert.deepEqual(await tree(workspaceLibrary), afterDeletion);
+  });
+
+  const mapLibrary = path.join(root, 'Map Codex Library');
+  const mapProfile = path.join(root, 'map-profile');
+  const graph = await openStore(mapLibrary, () => [], { standalone: true });
+  const mapCodex = await graph.changeCodex(null, 'Map story');
+  const foreignCodex = await graph.changeCodex(null, 'Other map story');
+  const { id: mapLibraryId } = (await graph.load()).data;
+  const add = (type, name, extra = {}) => graph.changeRecord(mapLibraryId, 'entities', null, null,
+    { type, name, aliases: [], description: '', bookIds: [], ...extra }, { codexId: mapCodex });
+  const link = (a, b, descriptions = {}) => graph.changeRecord(mapLibraryId, 'relationships', null, null,
+    { entityIds: [a, b], descriptions }, { codexId: mapCodex });
+  const origin = await add('character', 'Cartographer 01', { description: 'Original notes.\n'.repeat(90) });
+  const place = await add('location', 'North Harbour');
+  const object = await add('object', 'Å'.repeat(512));
+  const event = await add('event', 'Crossing', { manuscriptIds: [] });
+  await add('event', 'Unconnected event', { manuscriptIds: [] });
+  await link(origin, place, { [origin]: 'Visited', [place]: 'Hosted' });
+  await link(origin, place);
+  await link(origin, object, { [origin]: 'Recovered ' + 'from the harbour '.repeat(27) + 'intact' });
+  await link(origin, event, { [event]: 'Witnessed by' });
+  await link(place, event);
+  for (let index = 2; index <= 25; index++) {
+    const person = await add('character', 'Cartographer ' + String(index).padStart(2, '0'));
+    await link(origin, person);
+  }
+  const missing = await add('character', 'Deleted endpoint');
+  const unavailable = await add('object', 'Unreadable endpoint');
+  const foreign = await add('location', 'Foreign endpoint');
+  for (const id of [missing, unavailable, foreign]) await link(origin, id);
+  const entityFile = id => path.join(mapLibrary, 'entities', id + '.json');
+  await unlink(entityFile(missing));
+  await writeFile(entityFile(unavailable), '{');
+  const foreignRecord = JSON.parse(await readFile(entityFile(foreign), 'utf8'));
+  await writeFile(entityFile(foreign), JSON.stringify({ ...foreignRecord, codexId: foreignCodex }));
+  await mkdir(mapProfile);
+  await writeFile(path.join(mapProfile, 'settings.json'), JSON.stringify({
+    version: 1, codex: mapLibrary, paths: {}, language: 'en'
+  }));
+  const mapBefore = await tree(mapLibrary);
+  await launch('relationship-map', mapProfile, async () => {
+    assert.deepEqual(await tree(mapLibrary), mapBefore);
+    const settings = JSON.parse(await readFile(path.join(mapProfile, 'settings.json'), 'utf8'));
+    assert.doesNotMatch(JSON.stringify(settings), /"(?:relationshipMap|zoom|graph)":/u);
   });
 } finally {
   const passed = results.filter(Boolean).length;

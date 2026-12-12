@@ -1,4 +1,5 @@
 import { createRelationships } from './workspace-relationships.js';
+import { openRelationshipMap } from './relationship-map.js';
 import { createStoryWorkspace } from './workspace-story.js';
 import { displayDate, displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
@@ -53,6 +54,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   let restoreDetailScroll;
   let captureScroll = [];
   let lastSaved;
+  let relationshipMap;
   const entityViews = preferences.entities;
 
   function rememberView() {
@@ -185,8 +187,22 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   });
   const relationships = createRelationships({
     node, button, t, foldText, missing, sortBy, catalog: () => catalog, isWriting: () => writing,
-    redraw, confirmModal, openMenuAt, changeOther, pick
+    redraw, confirmModal, openMenuAt, changeOther, pick, showMap
   });
+
+  function showMap(entity) {
+    if (relationshipMap || writing) return;
+    captureScroll.forEach(capture => capture());
+    relationshipMap = openRelationshipMap({
+      id: entity.id, node, button, t, catalog: () => catalog, language: lang,
+      openDetails(id, close) {
+        const target = catalog.entities.find(item => item.id === id);
+        if (target) return pick(target, false, close);
+      },
+      fallbackFocus: () => document.querySelector('.relationship-map-open'),
+      onClose() { relationshipMap = undefined; }
+    });
+  }
   const mentionKey = entity => [entity.id, entity.name, ...entity.aliases, '|', ...entity.bookIds].join('\u0000');
 
   function redraw() {
@@ -260,6 +276,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   async function loadCatalog({ afterWrite = false } = {}) {
     try {
       catalog = await invoke('records');
+      relationshipMap?.refresh();
       loadError = undefined;
       reloadAfterWrite = false;
       validateView();
@@ -602,11 +619,13 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     proceed();
   }
 
-  function pick(entity, keepFilter = false) {
-    if (writing || (entity.id === selected && draft?.id !== null)) return;
+  function pick(entity, keepFilter = false, beforePick) {
+    if (writing) return;
+    if (entity.id === selected && draft?.id !== null) return beforePick?.();
     const proceed = () => {
       entity = catalog.entities.find(item => item.id === entity.id);
       if (!entity) return redraw();
+      beforePick?.();
       if (type !== entity.type) switchView(entity.type);
       else captureScroll.forEach(capture => capture());
       if (selected !== entity.id) changeSelection(entity.id);
@@ -1430,6 +1449,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   }
 
   function draw(container) {
+    relationshipMap?.refresh();
     captureScroll = [];
     const previousStory = story.remember(container);
     const focusedTab = container.contains(document.activeElement) &&
@@ -1601,7 +1621,10 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   return {
     draw,
     load: refreshCatalog,
-    canLeave: ensureCanLeave,
+    canLeave() {
+      relationshipMap?.close();
+      return relationshipMap ? false : ensureCanLeave();
+    },
     pause() {
       if (search?.running) search = undefined;
     }

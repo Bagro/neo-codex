@@ -2,7 +2,7 @@ import { entityCombobox } from './workspace-combobox.js';
 
 export function createRelationships({
   node, button, t, foldText, missing, sortBy, catalog: getCatalog, isWriting, redraw,
-  confirmModal, openMenuAt, changeOther, pick
+  confirmModal, openMenuAt, changeOther, pick, showMap
 }) {
   let relationshipComposer = false;
   let relationshipDraft = { other: '', label: '' };
@@ -13,14 +13,17 @@ export function createRelationships({
     const group = node('section', '', 'entry-section');
     const head = node('div', '', 'section-head');
     head.append(node('h3', t('relationships')));
+    const actions = node('div', '', 'relationship-section-actions');
+    actions.append(button(t('openRelationshipMap'), () => showMap(entity), 'section-action relationship-map-open'));
     const otherEntities = sortBy(catalog.entities.filter(item => item.id !== entity.id), item => item.name);
     if (otherEntities.length && !relationshipComposer) {
-      head.append(button('+ ' + t('add'), () => {
+      actions.append(button('+ ' + t('add'), () => {
         relationshipComposer = true;
         relationshipDraft = { other: '', label: '' };
         redraw();
       }, 'section-action'));
     }
+    head.append(actions);
     group.append(head);
 
     const existing = catalog.relationships.filter(item => item.entityIds.includes(entity.id));
