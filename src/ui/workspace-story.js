@@ -1,0 +1,479 @@
+import { indexReferences, readStructure, resolveReference } from './manuscript-references.js';
+import { displayMoment, sceneMoment } from './story-date.js';
+import { storyDateFields } from './story-date-fields.js';
+import { entityCombobox } from './workspace-combobox.js';
+import { openWorkspaceModal } from './workspace-modal.js';
+import { renderTimeline, storySelect } from './workspace-timeline.js';
+
+export function createStoryWorkspace({
+  node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, bookId: currentBookId,
+  labelForBook, confirmModal, redraw, writeReference, reload, openReader, pick, startEvent, attachEvent, showFromEntity
+}) {
+  let cache = new Map();
+  let requests = new Map();
+  let view;
+  let destination;
+  let filters;
+  const expanded = new Set();
+  const scroll = new Map();
+
+  function rowKey(bookId, chapterId, position) {
+    return JSON.stringify([bookId, chapterId, position]);
+  }
+
+  function restoreControl(key) {
+    if (!key) return undefined;
+    return document.querySelector('.story-panel [data-story-focus="' + CSS.escape(key) + '"]');
+  }
+
+  function reset() {
+    cache = new Map();
+    requests = new Map();
+  }
+
+  function index(bookId) {
+    const libraryId = getCatalog().libraryId;
+    if (cache.has(bookId)) return Promise.resolve(cache.get(bookId));
+    if (!requests.has(bookId)) {
+      const destinationCache = cache;
+      const destinationRequests = requests;
+      const job = readStructure(invoke, libraryId, bookId).then(result => {
+        destinationRequests.delete(bookId);
+        if (getCatalog().libraryId === libraryId) destinationCache.set(bookId, result);
+        return result;
+      });
+      requests.set(bookId, job);
+    }
+    return requests.get(bookId);
+  }
+
+  function requestIndexes(bookIds) {
+    const pending = [...new Set(bookIds)].filter(id => !cache.has(id) && !requests.has(id));
+    if (!pending.length) return;
+    const generation = cache;
+    void Promise.all(pending.map(index)).then(() => { if (cache === generation) redraw(); });
+  }
+
+  const references = (indexes = cache) => indexReferences(getCatalog().manuscript, indexes);
+  const sceneLabel = scene => t('scene', { n: new Intl.NumberFormat(lang()).format(scene.position + 1) });
+
+  function labelForEntry(chapter, scene, record) {
+    const label = chapter ? chapterLabel(chapter.chapter)
+      : t(record.target.scene ? 'timeline_scene' : 'timeline_chapter') + ' · ' + record.target.chapterId;
+    return scene ? label + ' · ' + sceneLabel(scene) : label;
+  }
+
+  function showStructure(bookId, target) {
+    view = bookId;
+    destination = target;
+    if (target?.chapter) expanded.add(rowKey(bookId, target.chapter.chapter.id));
+    if (target?.record) {
+      const resolved = references().byId.get(target.record.id);
+      if (resolved?.chapter) expanded.add(rowKey(bookId, resolved.chapter.chapter.id));
+    }
+    redraw();
+  }
+
+  function focusDestination(container, predicate) {
+    if (!destination || !predicate(destination)) return;
+    destination = undefined;
+    requestAnimationFrame(() => {
+      if (!container.isConnected) return;
+      container.focus({ preventScroll: true });
+      container.scrollIntoView({ block: 'center' });
+    });
+  }
+
+  function actionModal(title, build, save, { label = t('saveRecord'), error: onError } = {}) {
+    let busy = false;
+    const focus = document.activeElement?.dataset.storyFocus;
+    const dialog = openWorkspaceModal(node, title, {
+      canClose: () => !busy, fallbackFocus: () => restoreControl(focus)
+    });
+    const form = node('form', '', 'story-form');
+    const error = node('p', '', 'story-form-error');
+    error.setAttribute('role', 'alert');
+    error.hidden = true;
+    const actions = node('div', '', 'codex-modal-actions');
+    const cancel = button(t('cancel'), () => dialog.close(), 'btn-quiet');
+    const submit = button(label, () => {}, 'btn-gold compact');
+    submit.type = 'submit';
+    const input = build({ form, submit, close: dialog.close });
+    actions.append(cancel, submit);
+    form.append(error, actions);
+    dialog.modal.append(form);
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (busy || submit.disabled) return;
+      const controls = [...form.elements].filter(control => !control.disabled);
+      const value = input();
+      busy = true;
+      for (const control of controls) control.disabled = true;
+      error.hidden = true;
+      try {
+        const done = await save(value);
+        busy = false;
+        dialog.close(true);
+        if (typeof done === 'function') await done();
+      } catch (problem) {
+        const message = onError ? await onError(problem) : problem.message;
+        error.textContent = t(message);
+        error.hidden = false;
+      } finally {
+        busy = false;
+        for (const control of controls) control.disabled = false;
+      }
+    });
+    (form.querySelector('input, select') || cancel).focus();
+  }
+
+  async function reviewReferenceConflict(original) {
+    if (!original) return undefined;
+    const loaded = await reload();
+    const latest = loaded && getCatalog().manuscript.find(record => record.id === original.id);
+    if (!latest) return undefined;
+    const detail = node('p', [labelForBook(latest.target.bookId), latest.target.chapterId,
+      latest.moment ? displayMoment(latest.moment, lang()) : t('noStoryDate'), latest.sceneTime].filter(Boolean).join(' · '));
+    const retry = await confirmModal({ title: t('reviewConflict'), message: t('referenceConflictDetail'),
+      confirmLabel: t('keepLocalChanges'), cancelLabel: t('continueEditing'), detail });
+    return retry ? latest : undefined;
+  }
+
+  function editDate(target, title, existing) {
+    const libraryId = getCatalog().libraryId;
+    let original = existing;
+    actionModal(t('storyDate'), ({ form }) => {
+      form.append(node('p', title));
+      const scene = !!target.scene;
+      const fields = storyDateFields({ node, t, allowInheritedTime: scene,
+        moment: original?.moment || { time: original?.sceneTime } });
+      if (scene) form.append(node('p', t('inheritStoryDateDetail'), 'story-secondary'));
+      form.append(fields.element);
+      if (original?.moment || original?.sceneTime) {
+        form.append(button(t('clearStoryDate'), () => {
+          fields.date.value = fields.time.value = '';
+          fields.time.disabled = !scene;
+        }, 'section-action'));
+      }
+      return () => {
+        const moment = fields.value();
+        return moment ? { moment } : scene && fields.time.value ? { sceneTime: fields.time.value } : {};
+      };
+    }, fields => {
+      if (!original && !Object.keys(fields).length) return;
+      return writeReference(libraryId, original, { target: original?.target || target, ...fields });
+    }, { async error(error) {
+      if (error.message !== 'conflict') return error.message;
+      const latest = await reviewReferenceConflict(original);
+      if (latest) original = latest;
+      return latest ? 'retryStorySave' : 'conflict';
+    } });
+  }
+
+  function available(chapter, scene, source) {
+    const target = scene ? scene.target : chapter.target;
+    if (!target) return false;
+    const match = resolveReference(target, source);
+    return match.status === 'resolved' && (!scene || match.scene === scene);
+  }
+
+  function targetPicker({ form, submit }, { bookId, kind, relinking }) {
+    const catalog = getCatalog();
+    const books = catalog.books.map(item => [item.id, labelForBook(item.id)]);
+    let chosen;
+    const book = storySelect(node, t('manuscriptBook'), books, bookId, () => { void populate(); });
+    const targets = storySelect(node, t('manuscriptTarget'), [], '', id => {
+      chosen = choices.get(id);
+      submit.disabled = !chosen;
+    });
+    const status = node('p', '', 'story-secondary');
+    status.setAttribute('role', 'status');
+    let choices;
+    let loading;
+    if (!book.select.value && books.length) book.select.selectedIndex = 0;
+    form.append(book.field, targets.field, status);
+    async function populate() {
+      const request = loading = {};
+      chosen = undefined;
+      submit.disabled = targets.select.disabled = true;
+      targets.select.replaceChildren();
+      status.textContent = t('loading');
+      const source = await index(book.select.value);
+      if (loading !== request) return;
+      const { byTarget } = references();
+      choices = new Map();
+      const prompt = node('option', t('chooseManuscriptTarget'));
+      prompt.value = '';
+      targets.select.append(prompt);
+      function add(item, chapter, scene) {
+        const matching = byTarget.get(item) || [];
+        if (matching.length > 1 || (relinking && matching.some(record => record.id !== relinking.id)) ||
+          (!matching.length && !available(chapter, scene, source))) return;
+        const id = String(choices.size + 1);
+        choices.set(id, { target: item.target || matching[0].target, existing: matching[0] });
+        const preview = scene?.blocks[0]?.slice(0, 64);
+        const option = node('option', labelForEntry(chapter, scene) + (preview ? ' — ' + preview : ''));
+        option.value = id;
+        targets.select.append(option);
+      }
+      for (const chapter of source.chapters) {
+        if (kind !== 'scene') add(chapter, chapter);
+        if (kind !== 'chapter') for (const scene of chapter.scenes) add(scene, chapter, scene);
+      }
+      targets.select.disabled = !choices.size;
+      status.textContent = source.incomplete ? t('incompleteManuscript') : choices.size ? '' : t('noManuscriptTargets');
+    }
+    void populate();
+    return () => chosen;
+  }
+
+  async function anchor(libraryId, target, existing) {
+    if (getCatalog().libraryId !== libraryId) throw new Error('conflict');
+    if (existing) {
+      const current = getCatalog().manuscript.find(item => item.id === existing.id);
+      if (current?.revision !== existing.revision) throw new Error('conflict');
+      return existing.id;
+    }
+    return writeReference(libraryId, undefined, { target });
+  }
+
+  function relink(record) {
+    const libraryId = getCatalog().libraryId;
+    let original = record;
+    actionModal(t('relinkManuscript'), controls => targetPicker(controls, {
+      bookId: record.target.bookId, kind: record.target.scene ? 'scene' : 'chapter', relinking: record
+    }), async ({ target }) => {
+      await writeReference(libraryId, original, {
+        target, ...(original.moment ? { moment: original.moment } : {}),
+        ...(original.sceneTime ? { sceneTime: original.sceneTime } : {})
+      });
+      return () => {
+        const updated = getCatalog().manuscript.find(item => item.id === record.id);
+        showStructure(target.bookId, updated ? { record: updated } : undefined);
+      };
+    }, { label: t('relinkManuscript'), async error(error) {
+      if (error.message !== 'conflict') return error.message;
+      const latest = await reviewReferenceConflict(original);
+      if (latest) original = latest;
+      return latest ? 'retryStorySave' : 'conflict';
+    } });
+  }
+
+  function addToEvent(event, fromBook) {
+    const libraryId = getCatalog().libraryId;
+    actionModal(t('linkManuscript'), controls => targetPicker(controls, { bookId: fromBook }), async selection => {
+      const id = await anchor(libraryId, selection.target, selection.existing);
+      return () => attachEvent(event, id);
+    }, { label: t('add') });
+  }
+
+  function chooseEvent(target, existing) {
+    const catalog = getCatalog();
+    const libraryId = catalog.libraryId;
+    const events = catalog.entities.filter(entity => entity.type === 'event' &&
+      (!existing || !entity.manuscriptIds.includes(existing.id))).sort((a, b) => a.name.localeCompare(b.name, lang()));
+    if (!events.length) return;
+    actionModal(t('linkEvent'), ({ form, submit }) => {
+      let selected = '';
+      submit.disabled = true;
+      form.append(entityCombobox({
+        node, button, t, foldText, choices: events, selected: () => selected,
+        onSelect(id) { selected = id; submit.disabled = !id; }
+      }));
+      return () => events.find(entity => entity.id === selected);
+    }, async event => {
+      const id = await anchor(libraryId, target, existing);
+      return () => attachEvent(event, id);
+    }, { label: t('add') });
+  }
+
+  function entryEventControls(row, target, record) {
+    const catalog = getCatalog();
+    const events = catalog.entities.filter(entity => entity.type === 'event');
+    const associated = record ? events.filter(entity => entity.manuscriptIds.includes(record.id)) : [];
+    const links = node('div', '', 'story-row-actions');
+    for (const event of associated) links.append(button(event.name, () => { void pick(event); }, 'relation-target'));
+    if (target) {
+      const create = button('+ ' + t('newEvent'), async () => {
+        const libraryId = catalog.libraryId;
+        create.disabled = true;
+        try {
+          const id = await anchor(libraryId, target, record);
+          await startEvent(target.bookId, id);
+        } catch (error) {
+          row.append(node('p', t(error.message), 'story-form-error'));
+          create.disabled = false;
+        }
+      }, 'section-action');
+      links.append(create);
+      if (associated.length < events.length) {
+        links.append(button(t('linkEvent'), () => chooseEvent(target, record), 'section-action'));
+      }
+    }
+    row.append(links);
+  }
+
+  function structureRow(source, chapter, scene, state) {
+    const item = scene || chapter;
+    const matches = state.byTarget.get(item) || [];
+    const record = matches.length === 1 ? matches[0] : undefined;
+    const chapterMatches = state.byTarget.get(chapter) || [];
+    const chapterDate = chapterMatches.length === 1 ? chapterMatches[0].moment : undefined;
+    const { moment, inherited } = scene ? sceneMoment(record?.moment, chapterDate, record?.sceneTime) : { moment: record?.moment };
+    const title = labelForEntry(chapter, scene);
+    const target = record?.target || (matches.length < 2 && available(chapter, scene, source) ? item.target : undefined);
+    const row = node('div', '', 'story-structure-row');
+    const key = rowKey(source.bookId, chapter.chapter.id, scene?.position);
+    row.tabIndex = -1;
+    const header = node('div', '', 'section-head');
+    header.append(node('h4', scene ? sceneLabel(scene) : title));
+    row.append(header);
+    if (scene?.blocks[0]) row.append(node('span', scene.blocks[0].slice(0, 110), 'story-secondary'));
+    if (target) {
+      const label = moment ? displayMoment(moment, lang()) + (inherited ? ' · ' + t('inheritedDate') : '')
+        : record?.sceneTime ? t('sceneTimeWithoutDate', { time: record.sceneTime }) : t('setStoryDate');
+      const date = button(label, () => editDate(target, title, record), 'section-action story-date-action');
+      date.dataset.storyFocus = 'date:' + key;
+      date.setAttribute('aria-label', t('editDateFor', { title }));
+      header.append(date);
+    } else {
+      header.append(node('span', moment ? displayMoment(moment, lang()) + ' · ' + t('inheritedDate') : '', 'story-secondary'));
+      row.append(node('p', t(matches.length > 1 ? 'reference_ambiguous' : 'cannotLinkScene'), 'story-secondary'));
+    }
+    entryEventControls(row, target, record);
+    focusDestination(row, item => item.record ? item.record.id === record?.id :
+      item.chapter?.chapter.id === chapter.chapter.id && item.scene?.position === scene?.position);
+    return row;
+  }
+
+  function drawStructure() {
+    const catalog = getCatalog();
+    const panel = node('section', '', 'story-panel');
+    const head = node('header', '', 'section-head');
+    head.append(node('h2', t('manuscriptStructure')),
+      button(t('backToTimeline'), () => { view = destination = undefined; redraw(); }, 'section-action'));
+    panel.append(head);
+    const books = catalog.books.map(book => [book.id, labelForBook(book.id)]);
+    if (!books.some(([id]) => id === view)) books.push([view, labelForBook(view)]);
+    const book = storySelect(node, t('manuscriptBook'), books, view, id => showStructure(id));
+    book.select.dataset.storyFocus = 'manuscript-book';
+    panel.append(book.field);
+    const source = cache.get(view);
+    if (!source) {
+      requestIndexes([view]);
+      panel.append(node('p', t('loading'), 'story-secondary'));
+      return panel;
+    }
+    if (source.incomplete) panel.append(node('p', t(source.error || 'incompleteManuscript'), 'story-secondary'));
+    if (!source.chapters.length && !source.error) panel.append(node('p', t('emptyBook'), 'story-secondary'));
+    const state = references();
+    for (const chapter of source.chapters) {
+      const group = node('details', '', 'story-chapter');
+      const key = rowKey(view, chapter.chapter.id);
+      group.open = expanded.has(key);
+      group.addEventListener('toggle', () => {
+        if (!group.isConnected) return;
+        if (group.open) expanded.add(key);
+        else expanded.delete(key);
+      });
+      group.append(node('summary', chapterLabel(chapter.chapter)), structureRow(source, chapter, undefined, state));
+      if (chapter.error) group.append(node('p', t(chapter.error), 'story-secondary'));
+      else {
+        const open = button(t('readChapter'), () => openReader({
+          sourceBook: source.sourceBook, chapter: chapter.chapter, id: view, libraryId: catalog.libraryId
+        }), 'section-action');
+        group.append(open);
+      }
+      for (const scene of chapter.scenes) group.append(structureRow(source, chapter, scene, state));
+      panel.append(group);
+    }
+
+    const unresolved = catalog.manuscript.filter(record => record.target.bookId === view &&
+      state.byId.get(record.id).status !== 'resolved');
+    if (unresolved.length) panel.append(node('h3', t('unresolvedManuscript')));
+    for (const record of unresolved) {
+      const row = node('div', '', 'story-structure-row');
+      row.tabIndex = -1;
+      const status = state.byId.get(record.id).status;
+      const selector = record.target.scene?.sectionId || record.target.scene?.fingerprint?.slice(0, 12);
+      const title = labelForEntry(undefined, undefined, record);
+      row.append(node('h4', title + (selector ? ' · ' + selector : '')),
+        node('p', t('reference_' + status), 'story-secondary'),
+        button(t('relinkManuscript'), () => relink(record), 'section-action'));
+      const dateLabel = record.moment ? displayMoment(record.moment, lang())
+        : record.sceneTime ? t('sceneTimeWithoutDate', { time: record.sceneTime }) : t('setStoryDate');
+      row.append(button(dateLabel, () => editDate(record.target, title, record), 'section-action'));
+      entryEventControls(row, undefined, record);
+      focusDestination(row, item => item.record?.id === record.id);
+      panel.append(row);
+    }
+    return panel;
+  }
+
+  function eventSection(event) {
+    const catalog = getCatalog();
+    const section = node('section', '', 'entry-section');
+    const head = node('div', '', 'section-head');
+    head.append(node('h3', t('manuscriptReferences')));
+    if (catalog.books.length) {
+      head.append(button('+ ' + t('linkManuscript'), () => addToEvent(event, currentBookId()), 'section-action'));
+    }
+    section.append(head);
+    const ids = event.manuscriptIds;
+    const records = ids.map(id => catalog.manuscript.find(record => record.id === id));
+    requestIndexes(records.filter(Boolean).filter(record => catalog.books.some(book => book.id === record.target.bookId))
+      .map(record => record.target.bookId));
+    const { byId } = references();
+    if (!ids.length) section.append(node('p', t('noManuscriptReferences'), 'section-empty'));
+    for (const [position, id] of ids.entries()) {
+      const record = records[position];
+      const row = node('div', '', 'relation-row');
+      if (record) {
+        const { chapter, scene, status } = byId.get(id);
+        const label = labelForBook(record.target.bookId) + ' · ' + labelForEntry(chapter, scene, record);
+        row.append(button(label, () => { void showFromEntity(record.target.bookId, { record, chapter, scene }); }, 'relation-target'));
+        if (status !== 'resolved' && !requests.has(record.target.bookId)) {
+          row.append(node('span', t('reference_' + status), 'story-secondary'));
+        }
+      } else row.append(node('span', missing(id), 'story-secondary'));
+      row.append(button(t('unlinkManuscript'), async () => {
+        if (await confirmModal({ title: t('unlinkManuscript'), message: t('confirmUnlinkManuscript'),
+          confirmLabel: t('unlinkManuscript') })) await attachEvent(event, id, true);
+      }, 'row-action-btn'));
+      section.append(row);
+    }
+    return section;
+  }
+
+  return {
+    reset,
+    remember(container) {
+      const current = container.querySelector('.story-panel');
+      if (!current) return;
+      scroll.set(current.dataset.storyView, current.scrollTop);
+      const focus = container.contains(document.activeElement) && document.activeElement?.dataset.storyFocus;
+      return { view: current.dataset.storyView, focus };
+    },
+    restore(panel, previous) {
+      const next = view || 'timeline';
+      panel.dataset.storyView = next;
+      panel.scrollTop = scroll.get(next) || 0;
+      if (previous?.view === next) restoreControl(previous.focus)?.focus({ preventScroll: true });
+    },
+    eventSection,
+    showStructure,
+    enterTimeline() { view = destination = undefined; },
+    draw() {
+      if (view) return drawStructure();
+      const catalog = getCatalog();
+      const activeId = currentBookId();
+      filters ||= { bookIds: new Set(activeId ? [activeId] : []), entities: {}, kind: '', expanded: false, undated: false };
+      const bookIds = catalog.books.map(book => book.id).filter(id => !filters.bookIds.size || filters.bookIds.has(id));
+      requestIndexes(bookIds);
+      const indexes = new Map(bookIds.filter(id => cache.has(id)).map(id => [id, cache.get(id)]));
+      return renderTimeline({ node, button, t, lang, catalog, indexes, references: references(),
+        busy: bookIds.some(id => !cache.has(id)), filters, labelForBook, labelForEntry, showStructure,
+        pick, redraw, bookId: activeId || catalog.books[0]?.id });
+    }
+  };
+}

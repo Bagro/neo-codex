@@ -1,6 +1,6 @@
 # Architecture
 
-The [NEO integration study](neo-integration.md) records the source evidence and the limits of compatibility. The owner approved the Phase 1 architecture and the revised Phase 2 architecture for library-level records, and authorized Phase 2 implementation after the independent targeted re-review.
+The [NEO integration study](neo-integration.md) records the source evidence and the limits of compatibility. The owner approved the Phase 1 and Phase 2 architecture for library-level records, accepted Phase 2 and authorized the Phase 3 story chronology workflows.
 
 ## Stack and boundaries
 
@@ -20,7 +20,7 @@ The owner approved selective reuse from pinned NEO v2.0.2 for the companion inte
 
 ## Codex storage
 
-The Codex Library stores book bindings, entities, categories and relationships in separate, versioned JSON files. Collection directories are created on the first write to that collection.
+The Codex Library stores book bindings, entities, categories, relationships and manuscript references in separate, versioned JSON files. Collection directories are created on the first write to that collection.
 
 ```text
 NEO Codex Library/
@@ -53,7 +53,7 @@ Validate canonical roots before reads and writes. Reject equal or nested librari
 
 ## Records and manuscript references
 
-Characters, locations, objects and events are library-level entities. Each entity has a globally unique UUID and exists once at `entities/<uuid>.json`. A version 1 entity carries its type, name, aliases, free-form description and stable Codex book binding IDs. Objects can also carry a category ID. Store each relationship once under `relationships/`, with its own UUID, two sorted entity IDs of any type and optional descriptions keyed by the viewing endpoint ID. Derive both endpoint views from that record. Store each user-defined object category under `categories/`, with its own UUID and name. A book workspace filters by book association. NEO shelves supply bookshelf presentation only. The model has no series entity or shelf-derived memberships.
+Characters, locations, objects and events are library-level entities. Each entity has a globally unique UUID and exists once at `entities/<uuid>.json`. The common entity fields are type, name, aliases, free-form description and stable Codex book binding IDs. Objects can also carry a category ID. Store each relationship once under `relationships/`, with its own UUID, two sorted entity IDs of any type and optional descriptions keyed by the viewing endpoint ID. Derive both endpoint views from that record. Store each user-defined object category under `categories/`, with its own UUID and name. A book workspace filters by book association. NEO shelves supply bookshelf presentation only. The model has no series entity or shelf-derived memberships.
 
 Load the record catalog independently of the bookshelf. Validate each file and report malformed, unsupported and conflicting records by path. Keep other records usable. Each edit or deletion checks the original file revision. Creating an association does not create another entity. Removing a book association updates only that entity record and can leave it with zero books. Explicit record and category deletion keeps references in other records. Keep associations to unavailable books and books in other configured sources. Resolve labels from current or last-known book titles when available and show unresolved IDs as unavailable.
 
@@ -61,7 +61,7 @@ Phase 2 introduces entity, category and relationship files at version 1 without 
 
 ### Phase 2 book workspace
 
-Opening a book lands in its Codex workspace with Characters, Locations and Objects as the primary navigation views and a quiet return path to the bookshelf. Reference entries use the application's workspace theme (`Paper` and `Night` dark surround, `Light` warm surround) rather than manuscript-paper styling, reserving paper sheets for the supporting read-only manuscript reader reachable from mentions.
+Phase 2 opens a book in its Codex workspace with Characters, Locations and Objects as the primary navigation views and a return path to the bookshelf. Phase 3 adds Events and Timeline to these tabs. Reference entries use the application's workspace theme (`Paper` and `Night` dark surround, `Light` warm surround) rather than manuscript-paper styling, reserving paper sheets for the supporting read-only manuscript reader reachable from mentions.
 
 Entries render as readable reference pages with borderless inline editing and serialized, revision-checked autosave for existing records (with explicit validation, conflict recovery and discard protection so unsaved changes are never silently dropped). Creating a record associates it with the current book. Select Whole library to find an existing entity and associate it with the current book. Authors see the same description, books and relationships from each associated book. Objects use an editable, Unicode-normalized, case-insensitive category combobox that suggests existing categories and creates new ones inline without losing unsaved object fields; category filtering and rename/delete management stay accessible via unobtrusive menus in the Objects sidebar. Book associations render as compact chips with contextual removal and a discreet link-book menu, and relationships render as readable connections with direct entity navigation, discreet inline addition, and contextual editing and removal. Infrequent and destructive entity actions live in a contextual `⋯` menu with explicit confirmation. Manuscript mentions use four-level progressive disclosure with counts at every grouping level: collapsed summary by default, book and chapter groups on expansion, collapsed scene groups inside story chapters, and contextual excerpts only when a scene (or non-story chapter) is opened, while avoiding redundant chapter numbering when a chapter title already supplies the number. [Adapted stylesheet](../src/ui/neo-workspace.css) · [MIT notice](../src/ui/NEO-COVER-LICENSE.txt)
 
@@ -84,14 +84,22 @@ Match multiword terms across inline markup within prose, preserve meaningful dia
 
 The owner approved optional directional descriptions. Relationship version 2 stores a single record with sorted `entityIds` and a `descriptions` object keyed by the source endpoint ID. A version 1 label is read as the description for both directions. The original bytes and revision remain authoritative until the next successful edit atomically writes version 2 at the same path. Opening the library requires no bulk rewrite.
 
-A story moment has a Gregorian `date` (`YYYY-MM-DD`, years 0001–9999) and optionally a local `time` (`HH:mm`). Absence represents an unspecified date and time. The civil values carry no offset or timezone. A scene with no explicit date inherits its chapter's date alone. Effective dates are derived in memory.
+A story moment has a Gregorian `date` (`YYYY-MM-DD`, years 0001–9999) and optionally a local `time` (`HH:mm`). Absence represents an unspecified date and time. The civil values carry no offset or timezone. A scene with no explicit date inherits its chapter's date. It can store a scene-specific `sceneTime` when using that inherited date. The chapter's time is never used for scenes. If the chapter date becomes unavailable, a scene's authored time is retained and the scene appears undated. Effective dates are derived in memory.
 
 Each authored manuscript reference and its optional date share a version 1 file at `manuscript/<uuid>.json`. Its target uses the Codex book binding and NEO chapter ID, plus a scene selector for scene references. Events can refer to these UUIDs. Relinking updates the reference in one revision-checked write, retaining its date and any associations. Creating an association can first create an undated reference. Interruption between these writes can leave a reusable undated reference. This layout keeps dates, relinking and event edits in small independent diffs.
 
-Prefer a persistent NEO section ID that identifies one validated scene across all chapters of a book. For unoutlined scenes, compare an exact SHA-256 digest of normalized visible prose blocks. An exact match can survive reordering, moves and formatting-only changes. Match only with a unique result and a complete story scan. Duplicates, missing evidence and incomplete source reads keep authored links unresolved. Chapter and scene positions are display information. Relinking replaces the target while preserving the record ID. [NEO scene identification](neo-integration.md#phase-3-scene-identification)
+Prefer a persistent NEO section ID that identifies one validated scene across all chapters of a book. For unoutlined scenes, compare an exact SHA-256 digest of normalized visible prose blocks. An exact match can survive reordering, moves and formatting-only changes. Match only with a unique result and a complete story scan. Duplicates, missing evidence and incomplete source reads keep authored links unresolved. Chapter and scene positions are display information. Relinking replaces the target while preserving the record ID. Manuscript edits reuse the Phase 2 save queue and revision checks. On an external conflict, the date or relink dialog retains the draft and allows an explicit retry against the reviewed revision. Date edits retain the latest target, and relinking retains the latest authored date and time. [NEO scene identification](neo-integration.md#phase-3-scene-identification)
 
 ### Events and birth dates
 
 Events live in the entity collection at version 2. They use the common name, description, aliases and book associations, plus an optional story moment and a sorted list of manuscript reference UUIDs. An event can have zero books and zero references. Linking to a chapter or scene leaves the event's story moment and its explicit book associations intact. Relationships use the existing endpoint model for events and every other entity type.
 
 A character with an authored birth date uses entity version 2 and stores a Gregorian date alone. Clearing the birth date returns the record to the compatible version 1 shape. Unextended entities keep version 1 and existing files retain their IDs and bytes until edited. Ages are calculated in completed years using the entry's story date. February 29 birthdays advance on March 1 in common years. Entries before birth or without enough data have no calculated age.
+
+### Timeline workspace
+
+Timeline derives its entries from the entity catalog, manuscript references and current read-only NEO structure. It presents dated chapters, scenes, events and character births in story order. Each day lists known times in order and identifies date-only entries separately. Undated entries are accessible in a collapsed section. A birthday marker appears when a relevant dated entry falls on the birthday. No annual series or persisted birthday records are generated.
+
+Filters combine entry type, selected books and optional character, location and object selections. Event book matches use explicit book chips and explicit manuscript references. Event entity matches and ages use explicit relationship endpoints. Chapter and scene entity matches use name and alias occurrences in the entity's associated books, labelled as textual mentions. A character filter shows that character's age on relevant dated entries. A manuscript mention carries no confirmation of participation.
+
+Timeline entries open an event or character, or focus the chapter, scene or unresolved record in the manuscript structure. The structure provides collapsible chapter and scene rows, date editing, relinking and event association. Existing manuscript reading and the Antigravity entity workspace remain the basis of the interaction. The timeline and structure modules use the existing themes, dialog patterns and entity save/conflict mechanisms. [Owner evaluation](../README.md#phase-3-owner-evaluation)

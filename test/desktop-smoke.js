@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { app, Menu } from 'electron';
 import { tree } from './fixture.js';
+import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkFinalization } from './desktop-finalization.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
@@ -123,6 +124,18 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     assert.deepEqual(remoteRequests, []);
     return;
   }
+  if (scenario === 'phase3-moved') {
+    await until("document.querySelectorAll('.book-card').length === 3");
+    await checkPhase3Moved({ evaluate, run });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario === 'phase3') {
+    await until("document.querySelectorAll('.book-card').length === 3");
+    await checkPhase3({ evaluate, until, click, clickAria, menu, run });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario === 'phase2-finalization') {
     await until("document.querySelectorAll('.book-card').length === 3");
     await checkFinalization({ evaluate, until, click, clickAria, menu, run, setDispatch,
@@ -210,7 +223,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   await evaluate("document.querySelector('.tile').click()");
   await until("document.querySelector('.codex-book-title')?.textContent === 'Natt över sjön' && document.querySelector('.codex-sidebar')");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
-    ['Characters', 'Locations', 'Objects']);
+    ['Characters', 'Locations', 'Objects', 'Events', 'Timeline']);
   assert.equal(await evaluate("Boolean(document.getElementById('manuscript'))"), false);
   assert.equal(await evaluate('Boolean(globalThis.codexExecuted)'), false);
   assert.deepEqual(remoteRequests, []);
@@ -567,7 +580,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
 
   await click('The lake');
   await selectedName('The lake');
-  await until("document.querySelector('.relation-row')?.textContent.includes('Borders')");
+  await until("[...document.querySelectorAll('.relation-row')].some(row => row.textContent.includes('North Harbour') && row.textContent.includes('Borders'))");
 
   // Whole library browsing, associating with current book, mention in second book, contextual removal
   await shelf();

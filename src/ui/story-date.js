@@ -1,6 +1,8 @@
 const datePattern = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const timePattern = /^(?:[01]\d|2[0-3]):[0-5]\d$/u;
 
+export const isStoryTime = value => typeof value === 'string' && timePattern.test(value);
+
 export function isStoryDate(value) {
   const match = typeof value === 'string' && value.match(datePattern);
   if (!match) return false;
@@ -15,7 +17,7 @@ export function isStoryMoment(value) {
   return value && typeof value === 'object' && !Array.isArray(value) &&
     Object.keys(value).every(key => key === 'date' || key === 'time') &&
     isStoryDate(value.date) && (!Object.hasOwn(value, 'time') ||
-      (typeof value.time === 'string' && timePattern.test(value.time)));
+      isStoryTime(value.time));
 }
 
 export function ageAt(birthDate, date) {
@@ -31,9 +33,12 @@ export function birthdayInYear(birthDate, year) {
   return isStoryDate(anniversary) ? anniversary : year + '-03-01';
 }
 
-export function sceneMoment(explicit, chapter) {
+export function sceneMoment(explicit, chapter, sceneTime) {
   if (explicit) return { moment: explicit, inherited: false };
-  return chapter ? { moment: { date: chapter.date }, inherited: true } : {};
+  if (!chapter) return {};
+  const moment = { date: chapter.date };
+  if (sceneTime) moment.time = sceneTime;
+  return { moment, inherited: true };
 }
 
 export function displayDate(date, locale) {

@@ -1,4 +1,4 @@
-import { isStoryDate, isStoryMoment } from '../ui/story-date.js';
+import { isStoryDate, isStoryMoment, isStoryTime } from '../ui/story-date.js';
 import { component, fail } from './paths.js';
 
 export const collections = ['entities', 'categories', 'relationships', 'manuscript'];
@@ -30,7 +30,7 @@ export function parseVersioned(raw, latest = 1) {
   return value;
 }
 
-// A fixed field order doubles as the version 1 serialization format.
+// Each schema serializes its fields in a fixed order.
 export function recordData(collection, fields, id) {
   if (!collections.includes(collection) || !fields || typeof fields !== 'object' ||
     Array.isArray(fields) || !uuid(id)) throw fail('malformed');
@@ -60,7 +60,7 @@ export function recordData(collection, fields, id) {
     if (!line(fields.name)) throw fail('malformed');
     record = { ...base, name: fields.name.trim() };
   } else if (collection === 'manuscript') {
-    const { target, moment } = fields;
+    const { target, moment, sceneTime } = fields;
     if (!target || !bindingUuid(target.bookId) || !component(target.chapterId) || target.chapterId.length >= 236 ||
       Object.keys(target).some(key => !['bookId', 'chapterId', 'scene'].includes(key))) throw fail('malformed');
     record = { ...base, target: { bookId: target.bookId, chapterId: target.chapterId } };
@@ -73,8 +73,10 @@ export function recordData(collection, fields, id) {
         record.target.scene = { fingerprint };
       } else throw fail('malformed');
     }
-    if (Object.hasOwn(fields, 'moment')) {
-      record.moment = storyMoment(moment);
+    if (Object.hasOwn(fields, 'moment')) record.moment = storyMoment(moment);
+    if (Object.hasOwn(fields, 'sceneTime')) {
+      if (!record.target.scene || record.moment || !isStoryTime(sceneTime)) throw fail('malformed');
+      record.sceneTime = sceneTime;
     }
   } else {
     const { entityIds, descriptions } = fields;
@@ -130,9 +132,12 @@ export function validateReferences(collection, record, previous, catalog, bookId
       record.manuscriptIds?.some(id => !previous?.manuscriptIds?.includes(id) && !known('manuscript', id))) {
       throw fail('recordReference');
     }
-  } else if (collection === 'manuscript' &&
-    record.target.bookId !== previous?.target.bookId && !bookIds.has(record.target.bookId)) {
-    throw fail('recordReference');
+  } else if (collection === 'manuscript') {
+    const { target } = record;
+    if (target.bookId !== previous?.target.bookId && !bookIds.has(target.bookId)) throw fail('recordReference');
+    const key = ({ bookId, chapterId, scene }) => JSON.stringify([bookId, scene || chapterId]);
+    if ((!previous || key(previous.target) !== key(target)) && catalog.manuscript.some(item =>
+      item.record.id !== record.id && key(item.record.target) === key(target))) throw fail('conflict');
   } else if (collection === 'relationships' &&
     record.entityIds.some(id => !previous?.entityIds.includes(id) && !known('entities', id))) {
     throw fail('recordReference');

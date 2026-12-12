@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { ageAt, isStoryDate, isStoryMoment, sceneMoment } from '../src/ui/story-date.js';
-import { indexReferences, resolveReference } from '../src/ui/manuscript-references.js';
+import { indexReferences, indexScenes, resolveReference } from '../src/ui/manuscript-references.js';
 
 test('civil Gregorian dates validate leap years and optional minute-precision times', () => {
   for (const date of ['0001-01-01', '1600-02-29', '2000-02-29', '2024-02-29']) assert.ok(isStoryDate(date));
@@ -33,6 +33,9 @@ test('scene inheritance carries the chapter date alone and explicit values overr
   const chapter = { date: '2025-03-01', time: '16:00' };
   const scene = { date: '2024-03-01' };
   assert.deepEqual(sceneMoment(undefined, chapter), { moment: { date: chapter.date }, inherited: true });
+  assert.deepEqual(sceneMoment(undefined, chapter, '13:00'),
+    { moment: { date: chapter.date, time: '13:00' }, inherited: true });
+  assert.deepEqual(sceneMoment(undefined, undefined, '13:00'), {});
   assert.deepEqual(sceneMoment(scene, chapter), { moment: scene, inherited: false });
   assert.deepEqual(sceneMoment(undefined, undefined), {});
 });
@@ -45,14 +48,15 @@ test('scene references survive moves and reordering only with unique evidence', 
   const replacement = { sectionIds: [], fingerprint: 'different', position: 0 };
   const old = { chapter: { id: 'old' }, scenes: [replacement] };
   const moved = { chapter: { id: 'new' }, scenes: [unoutlined, scene] };
-  const index = { bookId: 'book', chapters: [moved, old] };
+  const index = indexScenes({ bookId: 'book', chapters: [moved, old] });
   assert.equal(resolveReference(target, index).scene, scene);
   assert.equal(resolveReference(fallback, index).scene, unoutlined);
   assert.equal(resolveReference({ ...target, scene: undefined }, index).chapter, old);
   assert.equal(resolveReference(target, { ...index, incomplete: true }).status, 'unavailable');
-  assert.equal(resolveReference(target, { ...index, chapters: [old] }).status, 'missing');
-  assert.equal(resolveReference(fallback, { ...index, chapters: [old] }).status, 'missing');
+  assert.equal(resolveReference(target, indexScenes({ ...index, chapters: [old] })).status, 'missing');
+  assert.equal(resolveReference(fallback, indexScenes({ ...index, chapters: [old] })).status, 'missing');
   old.scenes.push(scene, unoutlined);
+  indexScenes(index);
   assert.equal(resolveReference(target, index).status, 'ambiguous');
   assert.equal(resolveReference(fallback, index).status, 'ambiguous');
   const records = [{ id: 'first', target: { ...target, scene: undefined } },

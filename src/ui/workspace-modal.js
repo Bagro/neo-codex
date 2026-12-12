@@ -1,6 +1,6 @@
 let dialogId = 0;
 
-export function openWorkspaceModal(node, title, { onClose = () => {}, fallbackFocus } = {}) {
+export function openWorkspaceModal(node, title, { onClose = () => {}, fallbackFocus, canClose = () => true } = {}) {
   const returnTo = document.activeElement;
   const backdrop = node('div', '', 'modal-backdrop');
   const modal = node('div', '', 'codex-modal');
@@ -18,7 +18,7 @@ export function openWorkspaceModal(node, title, { onClose = () => {}, fallbackFo
   document.body.append(backdrop);
 
   function close(result = false) {
-    if (!backdrop.isConnected || backdrop.inert) return;
+    if (!backdrop.isConnected || backdrop.inert || !canClose()) return;
     backdrop.remove();
     for (const element of background) element.inert = false;
     const focusTarget = returnTo?.isConnected ? returnTo : fallbackFocus?.();

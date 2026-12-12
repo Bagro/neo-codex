@@ -75,6 +75,26 @@ try {
   await launch('phase2-returning');
   assert.deepEqual(await tree(portable), updated);
   await launch('phase2-finalization');
+
+  // Use one outlined scene and distinct unoutlined prose for the story workflow.
+  await writeFile(night, (await readFile(night, 'utf8')).replace('data-sec-id="sec-one">Nästa', '>Nästa'));
+  await writeFile(path.join(path.dirname(night), 'ch-b.html'),
+    '<p>Nils Eriksson returned to the harbour.</p>');
+  await launch('phase3');
+  const authored = await tree(portable);
+  const marker = '<p class="scene-break">***</p>';
+  const novelMetadata = path.join(path.dirname(path.dirname(night)), 'book.json');
+  const novel = JSON.parse(await readFile(novelMetadata, 'utf8'));
+  novel.chapterOrder = ['ch-z', 'ch-b', 'ch-a', 'ch-part', 'ch-p'];
+  novel.sectionNotes = { 'ch-b': [{ id: 'sec-one' }] };
+  await writeFile(novelMetadata, JSON.stringify(novel));
+  await writeFile(night, '<p>Repeated chorus.</p>' + marker + '<p>Nils Eriksson returned to the harbour.</p>');
+  await writeFile(path.join(path.dirname(night), 'ch-b.html'),
+    '<p>A new opening.</p>' + marker + '<p data-sec-id="sec-one">Moved outlined scene, edited.</p>');
+  await writeFile(path.join(path.dirname(night), 'ch-z.html'), '<p>Repeated chorus.</p>');
+  await launch('phase3-moved');
+  assert.deepEqual(await tree(portable), authored);
+
 } finally {
   await rm(root, { force: true, recursive: true });
 }

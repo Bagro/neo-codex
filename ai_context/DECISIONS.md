@@ -17,12 +17,14 @@
 - The owner approved the redesigned Phase 2 workspace after hands-on evaluation. Preserve the Antigravity design, including the three primary entity tabs, the supporting reader via mentions, inline reference editing, progressive mention disclosure and contextual controls. See the [workspace rationale](../docs/architecture.md#phase-2-book-workspace) and [pinned upstream reuse](../docs/neo-integration.md#phase-2-workspace-and-prose).
 - The owner formally accepted Phase 2 on December 12, 2026, following the **APPROVED** independent targeted re-review of commit `8c179e5` with no remaining blocking issues. [Phase 2 acceptance](../docs/phase-2-review.md#targeted-re-review-and-owner-acceptance)
 
+- The owner authorized Phase 3 with independent directional relationship descriptions, civil Gregorian time, chapter and scene dating, manuscript references, library events, character birth dates and a chronological Timeline. Preserve the Antigravity workspace and stop for owner evaluation before the separate visual refinement. [Phase 3 architecture](../docs/architecture.md#phase-3-story-dates-and-manuscript-references) · [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
+
 ## Deferred
 
-- Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. The matching method for scene links is a Phase 3 implementation choice. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
+- Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
 - Configure Electron fuses with release packaging. [Roadmap](../docs/roadmap.md#release-packaging)
 
 ## Pending owner decisions
 
-- Discuss product requirements for events and the timeline separately. Phase 3 implementation awaits explicit owner authorization. [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
+- Evaluate the Phase 3 functional workspace before authorizing visual refinement. [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

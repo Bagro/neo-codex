@@ -1243,3 +1243,104 @@ body.light .codex-modal {
 body.light .story-date-field input {
   color-scheme: light;
 }
+
+.story-panel {
+  width: min(100%, 54rem);
+  margin: 0 auto;
+  padding: 1.5rem clamp(1rem, 3vw, 2rem) 4rem;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.story-panel :is(h2, h3, h4) {
+  margin: 0;
+  color: var(--text-strong, var(--text));
+}
+
+.story-panel h2 { font-size: 1.25rem; }
+.story-panel h3 { font-size: 1rem; }
+.story-panel summary { cursor: pointer; color: var(--text-strong, var(--text)); }
+
+.story-day,
+.story-chapter,
+.story-filters,
+.story-undated {
+  margin-top: 1rem;
+}
+
+.story-filters,
+.story-chapter,
+.story-undated {
+  padding: .5rem 0;
+  border-top: 1px solid var(--edge-soft);
+}
+
+.story-timeline-list {
+  list-style: none;
+  padding: 0;
+  margin: .35rem 0;
+}
+
+.story-timeline-entry {
+  display: flex;
+  align-items: baseline;
+  padding: .4rem 0;
+  gap: .75rem;
+}
+
+.story-time {
+  font-variant-numeric: tabular-nums;
+  flex: 0 0 6rem;
+}
+
+.story-time,
+.story-secondary {
+  color: var(--text-dim);
+  font-size: .85rem;
+}
+
+.story-secondary { display: block; overflow-wrap: anywhere; }
+.story-form-error { color: var(--danger, #df867a); }
+
+.story-books-filter,
+.story-selects,
+.story-row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+}
+
+.story-selects, .story-books-filter { margin-top: .5rem; }
+.story-books-filter { padding: .25rem 0; border: 0; }
+
+.story-select {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem;
+  max-width: 100%;
+}
+
+.story-select select {
+  max-width: 100%;
+  color-scheme: dark;
+  color: inherit;
+  background: var(--menu-bg);
+  font: inherit;
+  border: 1px solid var(--menu-edge);
+  border-radius: .25rem;
+  padding: .25rem .4rem;
+}
+
+body.light .story-select select { color-scheme: light; }
+.story-form > .story-select { display: flex; margin: .75rem 0; }
+.story-structure-row { padding: .45rem .7rem; }
+.story-structure-row .section-head { margin-bottom: .15rem; }
+.story-date-action { text-align: right; }
+
+@media (max-width: 480px) {
+  .codex-topbar-left { flex-basis: 100%; }
+  .codex-tabs { max-width: 100%; overflow-x: auto; }
+  .codex-tab { padding-inline: .5rem; }
+}

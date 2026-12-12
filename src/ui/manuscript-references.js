@@ -48,6 +48,23 @@ export async function readStructure(invoke, libraryId, bookId) {
   } catch (error) {
     return { bookId, chapters: [], incomplete: true, error: error.message };
   }
+  return indexScenes(index);
+}
+
+export function indexScenes(index) {
+  index.sectionMatches = new Map();
+  index.fingerprintMatches = new Map();
+  const add = (map, key, value) => {
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(value);
+  };
+  for (const chapter of index.chapters) {
+    for (const scene of chapter.scenes) {
+      const match = { chapter, scene };
+      for (const id of scene.sectionIds) add(index.sectionMatches, id, match);
+      if (scene.fingerprint) add(index.fingerprintMatches, scene.fingerprint, match);
+    }
+  }
   return index;
 }
 
@@ -58,9 +75,8 @@ export function resolveReference(target, index) {
     : { status: index.incomplete ? 'unavailable' : 'missing' };
 
   const { sectionId, fingerprint: hash } = target.scene;
-  const candidates = index.chapters.flatMap(item => item.scenes
-    .filter(scene => sectionId ? scene.sectionIds.includes(sectionId) : scene.fingerprint === hash)
-    .map(scene => ({ chapter: item, scene })));
+  const matches = sectionId ? index.sectionMatches : index.fingerprintMatches;
+  const candidates = matches?.get(sectionId || hash) || [];
   if (candidates.length > 1 || candidates[0]?.scene.sectionIds.length > 1) return { status: 'ambiguous' };
   if (index.incomplete) return { status: 'unavailable' };
   if (!candidates.length) return { status: 'missing' };

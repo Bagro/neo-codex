@@ -92,3 +92,47 @@ test('event conflict merges preserve unrelated edits, removals and manuscript ad
   assert.equal(merged.moment, undefined);
   assert.deepEqual(merged.manuscriptIds, ['two']);
 });
+
+test('derived timeline orders historical mentions and events, keeping time and evidence explicit', async () => {
+  const { indexScenes, indexReferences } = await import('../src/ui/manuscript-references.js');
+  const { agesForEntry, filterTimeline, timelineEntries } = await import('../src/ui/timeline.js');
+  const first = 'night';
+  const second = 'day';
+  const person = { type: 'character', id: 'nils', name: 'Nils Eriksson', aliases: [], bookIds: [first, second],
+    birthDate: '1904-02-29' };
+  const place = { type: 'location', id: 'port', name: 'Harbour', aliases: [], bookIds: [first, second] };
+  const object = { type: 'object', id: 'map', name: 'Map', aliases: [], bookIds: [first] };
+  const makeChapter = (bookId, id, blocks, scenes = []) => ({ chapter: { id }, target: { bookId, chapterId: id }, blocks, scenes });
+  const scene = { sectionIds: ['flashback'], blocks: ['Nils read about the Harbour and the Map.'], position: 0 };
+  const chapter = makeChapter(first, 'late', scene.blocks, [scene]);
+  const laterBook = makeChapter(second, 'later-book', ['Nils returned.']);
+  const undatedChapter = makeChapter(first, 'undated', ['Nils remembered the Harbour.']);
+  const indexes = new Map([
+    [first, indexScenes({ bookId: first, chapters: [chapter, undatedChapter] })],
+    [second, indexScenes({ bookId: second, chapters: [laterBook] })]
+  ]);
+  const manuscript = [
+    { id: 'one', target: chapter.target, moment: { date: '1980-03-03', time: '21:00' } },
+    { id: 'two', target: { ...chapter.target, scene: { sectionId: 'flashback' } }, moment: { date: '1921-03-01' } },
+    { id: 'three', target: laterBook.target, moment: { date: '1997-09-11' } }
+  ];
+  const entities = [person, place, object, { type: 'event', id: 'crossing', name: 'Crossing', bookIds: [first],
+    manuscriptIds: ['three'], moment: { date: '1921-03-01', time: '02:30' } },
+  { type: 'event', id: 'other', name: 'Lost map', bookIds: [first], manuscriptIds: [] }];
+  const relationships = [{ entityIds: ['crossing', person.id] }, { entityIds: ['crossing', place.id] }];
+  const entries = timelineEntries({ manuscript, entities, relationships }, indexes, indexReferences(manuscript, indexes));
+  const result = filterTimeline(entries, { bookIds: new Set([first, second]), entities: [person] });
+  assert.deepEqual(result.dated.map(entry => entry.kind), ['birth', 'event', 'scene', 'chapter', 'chapter']);
+  assert.deepEqual(result.dated.map(entry => entry.moment.time), [undefined, '02:30', undefined, '21:00', undefined]);
+  assert.deepEqual(result.undated.map(entry => entry.kind), ['chapter']);
+  assert.deepEqual(result.dated.flatMap(entry => agesForEntry(entry, [person], person)).map(item => [item.age, item.birthday]),
+    [[17, true], [17, true], [76, false], [93, false]]);
+  assert.deepEqual(agesForEntry(result.dated[2], [person]), []);
+  assert.equal(agesForEntry(result.dated[1], [person])[0].age, 17);
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set([second]), kind: 'event', entities: [place] })
+    .dated.map(entry => entry.entity.id), ['crossing']);
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set([first]), kind: 'scene', entities: [place, object] })
+    .dated.map(entry => entry.record.id), ['two']);
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set(), kind: 'event' }).undated.map(entry => entry.entity.id),
+    ['other']);
+});

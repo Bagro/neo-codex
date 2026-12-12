@@ -1,9 +1,11 @@
+import { createRelationships } from './workspace-relationships.js';
+import { createStoryWorkspace } from './workspace-story.js';
 import { displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
 import { entityMentionMatcher, excerpt } from './occurrences.js';
 import { parseProse } from './prose.js';
 import { createWorkspaceMenu } from './workspace-menu.js';
-import { categoryCombobox, entityCombobox } from './workspace-combobox.js';
+import { categoryCombobox } from './workspace-combobox.js';
 import { applyEntityEdits, createSaveQueue, entityFields, sameEntityFields } from './entity-draft.js';
 import { openWorkspaceModal, confirmWorkspaceModal } from './workspace-modal.js';
 
@@ -37,9 +39,6 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   let savedFadeTimer;
   let saveState = '';
   const saveQueue = createSaveQueue();
-  let relationshipComposer = false;
-  let relationshipDraft = { other: '', label: '' };
-  let editingRelationship;
   let writing = false;
   let search;
   let mentionsExpanded = false;
@@ -69,6 +68,27 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     const title = titleOf({ title: current?.title || binding.lastKnownTitle });
     return current?.online === false || !binding.mapped ? title + ' · ' + t('offline') : title;
   };
+  const story = createStoryWorkspace({
+    node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: () => catalog,
+    bookId: () => book.bindingId, labelForBook: id => {
+      const binding = catalog.books.find(item => item.id === id);
+      return binding ? labelForBook(binding) : missing(id);
+    },
+    confirmModal, redraw, writeReference, reload: () => saveQueue.run(() => loadCatalog()),
+    openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }), attachEvent,
+    async showFromEntity(bookId, destination) {
+      if (await ensureCanLeave()) {
+        type = 'timeline';
+        selected = search = undefined;
+        relationships.reset();
+        story.showStructure(bookId, destination);
+      }
+    }
+  });
+  const relationships = createRelationships({
+    node, button, t, foldText, missing, sortBy, catalog: () => catalog, isWriting: () => writing,
+    redraw, confirmModal, openMenuAt, changeOther, pick
+  });
   const mentionKey = entity => [entity.id, entity.name, ...entity.aliases, '|', ...entity.bookIds].join('\u0000');
 
   function redraw() {
@@ -167,6 +187,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   async function refreshCatalog({ currentBook, currentShelf } = {}) {
+    if (currentBook || currentShelf) story.reset();
     if (currentBook) book = currentBook;
     if (currentShelf) shelf = currentShelf;
     const restoreEntryFocus = document.activeElement?.closest('.entry-feedback');
@@ -414,6 +435,30 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     }
   }
 
+  function writeReference(libraryId, existing, fields) {
+    return saveQueue.run(async () => {
+      if (loadError) throw new Error(refreshError());
+      if (libraryId !== catalog.libraryId) throw new Error('conflict');
+      const id = await invoke('changeRecord', libraryId, 'manuscript', existing?.id ?? null,
+        existing?.revision ?? null, fields);
+      await loadCatalog({ afterWrite: true });
+      redraw();
+      return id;
+    });
+  }
+
+  async function attachEvent(event, id, remove = false) {
+    if (type !== 'event' || selected !== event.id) await pick(event);
+    const target = draft;
+    if (target?.id !== event.id) return;
+    if (remove) target.manuscriptIds = target.manuscriptIds.filter(value => value !== id);
+    else if (!target.manuscriptIds.includes(id)) target.manuscriptIds = [...target.manuscriptIds, id].sort();
+    else return;
+    target.dirty = true;
+    await flushEntitySave();
+    redraw();
+  }
+
   function createCategoryRecord(rawName) {
     const libraryId = catalog.libraryId;
     return saveQueue.run(async () => {
@@ -434,11 +479,13 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   function changeView(nextType) {
-    if (writing || nextType === type) return;
+    if (writing) return;
+    if (nextType === type && type !== 'timeline') return;
     const proceed = () => {
       type = nextType;
-      selected = draft = search = editingRelationship = undefined;
-      relationshipComposer = false;
+      if (type === 'timeline') story.enterTimeline();
+      selected = draft = search = undefined;
+      relationships.reset();
       mentionsExpanded = false;
       expandedBooks = new Set();
       expandedChapters = new Set();
@@ -460,8 +507,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       if (!entity) return redraw();
       type = entity.type;
       selected = entity.id;
-      search = editingRelationship = undefined;
-      relationshipComposer = false;
+      search = undefined;
+      relationships.reset();
       mentionsExpanded = false;
       expandedBooks = new Set();
       expandedChapters = new Set();
@@ -481,16 +528,25 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     proceed();
   }
 
-  function startNew() {
+  function startNew(newEvent) {
     if (writing) return;
     const proceed = () => {
-      selected = search = editingRelationship = undefined;
-      relationshipComposer = false;
+      selected = search = undefined;
+      relationships.reset();
       mentionsExpanded = false;
       expandedBooks = new Set();
       expandedChapters = new Set();
       expandedScenes = new Set();
+      if (newEvent) {
+        type = 'event';
+        query = '';
+      }
       initDraft(null);
+      if (newEvent) {
+        draft.bookIds = [newEvent.bookId];
+        draft.manuscriptIds = [newEvent.manuscriptId];
+        if (newEvent.bookId !== book.bindingId) allBooks = true;
+      }
       setSaveState('');
       redraw();
       document.querySelector('.entry-name-input')?.focus();
@@ -908,154 +964,6 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     return group;
   }
 
-  function relationshipsSection(entity) {
-    const group = node('section', '', 'entry-section');
-    const head = node('div', '', 'section-head');
-    head.append(node('h3', t('relationships')));
-    const otherEntities = sortBy(catalog.entities.filter(item => item.id !== entity.id), item => item.name);
-    if (otherEntities.length && !relationshipComposer) {
-      head.append(button('+ ' + t('add'), () => {
-        relationshipComposer = true;
-        relationshipDraft = { other: '', label: '' };
-        redraw();
-      }, 'section-action'));
-    }
-    group.append(head);
-
-    const existing = catalog.relationships.filter(item => item.entityIds.includes(entity.id));
-    if (!existing.length && !relationshipComposer) {
-      group.append(node('p', t('noRelationships'), 'section-empty'));
-      return group;
-    }
-
-    const list = node('div', '', 'relation-list');
-    for (const relationship of existing) {
-      const description = relationship.descriptions[entity.id] || '';
-      const otherId = relationship.entityIds.find(id => id !== entity.id);
-      const related = catalog.entities.find(item => item.id === otherId);
-      const row = node('div', '', 'relation-row');
-
-      if (editingRelationship?.id === relationship.id) {
-        const editWrap = node('div', '', 'relation-inline-edit');
-        editWrap.append(node('span', related ? related.name : missing(otherId), 'relation-target'));
-        const labelInput = node('input', '', 'inline-text-input');
-        labelInput.value = editingRelationship.label;
-        labelInput.maxLength = 512;
-        labelInput.setAttribute('aria-label', t('relationshipLabel'));
-        labelInput.addEventListener('input', () => { editingRelationship.label = labelInput.value; });
-        const commitEdit = async () => {
-          await changeOther('relationships', relationship, {
-            entityIds: relationship.entityIds,
-            descriptions: { ...relationship.descriptions, [entity.id]: editingRelationship.label }
-          }, () => { editingRelationship = undefined; });
-        };
-        labelInput.addEventListener('keydown', event => {
-          if (event.key === 'Enter') { event.preventDefault(); void commitEdit(); }
-          if (event.key === 'Escape') { event.stopPropagation(); editingRelationship = undefined; redraw(); }
-        });
-        editWrap.append(
-          labelInput,
-          button(t('saveRecord'), () => { void commitEdit(); }, 'btn-gold compact'),
-          button(t('cancel'), () => { editingRelationship = undefined; redraw(); }, 'btn-quiet')
-        );
-        row.append(editWrap);
-        setTimeout(() => { labelInput.focus(); labelInput.select(); }, 0);
-      } else {
-        const main = node('div', '', 'relation-main');
-        if (related) {
-          main.append(button(related.name, () => { void pick(related); }, 'relation-target'));
-        } else {
-          main.append(node('span', missing(otherId), 'relation-missing'));
-        }
-        if (description) main.append(node('span', '—', 'relation-sep'), node('span', description, 'relation-label'));
-
-        const actions = node('div', '', 'row-actions');
-        const removeRel = async () => {
-          const confirmed = await confirmModal({
-            title: t('removeRelationship'),
-            message: t('confirmRelationshipDelete'),
-            confirmLabel: t('delete'),
-            danger: true
-          });
-          if (!confirmed) return;
-          await changeOther('relationships', relationship, null, () => {
-            if (editingRelationship?.id === relationship.id) editingRelationship = undefined;
-          });
-        };
-        actions.append(
-          button(t('editRecord'), () => {
-            editingRelationship = { id: relationship.id, label: description };
-            redraw();
-          }, 'row-action-btn'),
-          button(t('delete'), () => { void removeRel(); }, 'row-action-btn danger')
-        );
-        row.addEventListener('contextmenu', async event => {
-          const chosen = await openMenuAt(event, [
-            { label: t('editRecord'), value: 'edit' },
-            { label: t('removeRelationship'), value: 'remove', danger: true }
-          ], related?.name || '');
-          if (chosen === 'edit') {
-            editingRelationship = { id: relationship.id, label: description };
-            redraw();
-          } else if (chosen === 'remove') {
-            await removeRel();
-          }
-        });
-        row.append(main, actions);
-      }
-      list.append(row);
-    }
-    group.append(list);
-
-    if (relationshipComposer) {
-      const composer = node('form', '', 'relation-composer');
-      const picker = entityCombobox({
-        node, button, t, foldText, choices: otherEntities, selected: () => relationshipDraft.other,
-        onSelect(id) {
-          relationshipDraft.other = id;
-          addBtn.disabled = writing || !relationshipDraft.other;
-        }
-      });
-      const labelInput = node('input', '', 'inline-text-input');
-      labelInput.value = relationshipDraft.label;
-      labelInput.placeholder = t('relationshipLabel');
-      labelInput.maxLength = 512;
-      labelInput.setAttribute('aria-label', t('relationshipLabel'));
-      const addBtn = button(t('add'), () => {}, 'btn-gold compact');
-      addBtn.type = 'submit';
-      addBtn.disabled = writing || !relationshipDraft.other;
-      labelInput.addEventListener('input', () => {
-        relationshipDraft.label = labelInput.value;
-        addBtn.disabled = writing || !relationshipDraft.other;
-      });
-      composer.addEventListener('submit', event => {
-        event.preventDefault();
-        if (!relationshipDraft.other || writing) return;
-        void changeOther('relationships', null, {
-          entityIds: [entity.id, relationshipDraft.other],
-          descriptions: { [entity.id]: relationshipDraft.label }
-        }, () => {
-          relationshipComposer = false;
-          relationshipDraft = { other: '', label: '' };
-        });
-      });
-      composer.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-          event.stopPropagation();
-          relationshipComposer = false;
-          redraw();
-        }
-      });
-      composer.append(picker, labelInput, addBtn, button(t('cancel'), () => {
-        relationshipComposer = false;
-        redraw();
-      }, 'btn-quiet'));
-      group.append(composer);
-    }
-
-    return group;
-  }
-
   function groupMentions(results) {
     const books = new Map();
     for (const hit of results) {
@@ -1366,8 +1274,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
           });
           if (!confirmed) return;
           await changeOther('entities', original, null, () => {
-            selected = draft = search = editingRelationship = undefined;
-            relationshipComposer = false;
+            selected = draft = search = undefined;
+            relationships.reset();
             setSaveState('');
           });
         }
@@ -1449,7 +1357,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     requestAnimationFrame(() => { if (descInput.isConnected) autoResize(descInput); });
 
     if (entity && draft.id) {
-      panel.append(relationshipsSection(entity), associatedBooksSection(entity));
+      panel.append(relationships.render(entity), associatedBooksSection(entity));
+      if (type === 'event') panel.append(story.eventSection(draft));
       if (entity.type !== 'event') {
         occurrencesEl = node('section', '', 'entry-section mentions-section');
         panel.append(occurrencesEl);
@@ -1462,6 +1371,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   function draw(container) {
+    const previousStory = story.remember(container);
     const focusedTab = container.contains(document.activeElement) &&
       document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.id : null;
     feedbackEl = sidebarListEl = categoryRowEl = occurrencesEl = undefined;
@@ -1478,9 +1388,9 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     const tabs = node('div', '', 'codex-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', t('bookWorkspace'));
-    const kinds = Object.keys(newRecordLabels);
+    const kinds = [...Object.keys(newRecordLabels), 'timeline'];
     for (const kind of kinds) {
-      const tab = button(t(kind + 's'), async () => {
+      const tab = button(t(kind === 'timeline' ? 'timeline' : kind + 's'), async () => {
         await changeView(kind);
         if (type === kind) document.getElementById(tab.id)?.focus();
       }, 'codex-tab');
@@ -1555,6 +1465,12 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       }
       warning.append(list);
       tabPanel.append(warning);
+    }
+    if (type === 'timeline') {
+      const panel = story.draw();
+      tabPanel.append(panel);
+      story.restore(panel, previousStory);
+      return;
     }
     if (!draft && !catalog.books.some(binding => binding.id === book.bindingId)) {
       tabPanel.append(node('p', t('unboundWorkspace'), 'codex-empty-page'));

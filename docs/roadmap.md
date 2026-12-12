@@ -24,9 +24,9 @@ Open the book workspace from the bookshelf with Characters, Locations and Object
 
 ## Phase 3 · Events and timeline
 
-**Awaiting requirements discussion.** The outline below is preliminary. Implementation requires a separate product requirements discussion and owner authorization.
+**Implemented and awaiting owner evaluation.** The owner authorized directional relationship descriptions, Gregorian dates and times, chapter and scene dating with conservative scene references, library-level events, character birth dates and a derived Timeline. The existing Antigravity design remains the visual baseline. Dedicated visual refinement follows owner evaluation. [Architecture and schema](architecture.md#phase-3-story-dates-and-manuscript-references) · [Evaluation steps](../README.md#phase-3-owner-evaluation)
 
-Add event dates, times and relationships, optional scene links, and scene dating. Show events and scenes in story order with an undated section. Verify independent events, date-only entries and equal timestamps. Test links after minor edits, reordering and cross-chapter moves, including chapter merges. Cover persistent section IDs, scenes without IDs, duplicate candidates and missing scenes. Verify that ambiguous links stay unresolved with their timeline data intact and can be relinked manually. Confirm that the complete workflow runs offline in both languages on all three platforms.
+The [current verification record](../ai_context/CURRENT_STATE.md#verification-and-open-checks) lists the automated runs on macOS and the native Linux and Windows, live upstream and packaging checks still due. Fictional calendars, series management and automatic event extraction remain outside Phase 3.
 
 ## Release packaging
 

@@ -10,8 +10,8 @@ import { issue } from './neo.js';
 const homePage = 'codex://app/index.html';
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
 const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles.css', 'neo-shelf.css',
-  'workspace.js', 'story-date.js', 'story-date-fields.js', 'manuscript-references.js', 'occurrences.js', 'neo-workspace.css', 'entity-draft.js',
-  'workspace-combobox.js', 'workspace-menu.js', 'workspace-modal.js',
+  'workspace.js', 'workspace-story.js', 'workspace-timeline.js', 'timeline.js', 'story-date.js', 'story-date-fields.js', 'manuscript-references.js', 'occurrences.js', 'neo-workspace.css', 'entity-draft.js',
+  'workspace-combobox.js', 'workspace-relationships.js', 'workspace-menu.js', 'workspace-modal.js',
   'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };

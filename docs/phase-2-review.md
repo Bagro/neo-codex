@@ -4,7 +4,7 @@ The initial independent technical review returned **APPROVED WITH MINOR CHANGES*
 
 ## Targeted re-review and owner acceptance
 
-The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The owner formally accepted Phase 2 on December 12, 2026. Phase 2 is complete. Deferred findings and outstanding platform and release checks remain open. Phase 3 awaits a separate product requirements discussion for events and the timeline.
+The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The owner formally accepted Phase 2 on December 12, 2026. Phase 2 is complete. Deferred findings and outstanding platform and release checks remain open. The owner subsequently authorized the Phase 3 requirements. [Phase 3 roadmap](roadmap.md#phase-3--events-and-timeline)
 
 ## Corrections
 

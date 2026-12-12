@@ -1,6 +1,6 @@
 # Development context
 
-NEO Codex is an independent, offline story bible for authors using NEO. It reads existing books and keeps authored records, manuscript references and timeline data separate from the source library. Swedish and English have equal scope on Linux, macOS and Windows. See the [product vision](../docs/product-vision.md).
+NEO Codex is an independent, offline story bible for authors using NEO. It reads existing books and keeps authored records and manuscript references separate from the source library. It derives the Timeline from authored dates and read-only manuscript data. Swedish and English have equal scope on Linux, macOS and Windows. See the [product vision](../docs/product-vision.md).
 
 Protect the source library throughout development. Use synthetic fixtures for tests and disposable libraries for upstream experiments. Follow the [repository rules](../AGENTS.md), the [architecture](../docs/architecture.md) and the [pinned upstream evidence](../docs/neo-integration.md#evidence-and-scope).
 

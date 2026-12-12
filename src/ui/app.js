@@ -458,7 +458,7 @@ async function openReader(hit, previousChapter) {
     renderReader();
     status.textContent = '';
     const choice = sourceBook.chapters.find(item => item.id && item.id === (hit?.chapter.id || previousChapter));
-    if (choice) await openChapter(choice, hit);
+    if (choice) await openChapter(choice, Number.isInteger(hit?.block) ? hit : undefined);
   } catch (error) {
     if (token === request) status.textContent = t(error.message);
   }
