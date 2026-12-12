@@ -6,12 +6,14 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { fixture, tree } from './fixture.js';
+import { openStore } from '../src/main/store.js';
 
 const require = createRequire(import.meta.url);
 const root = await realpath(await mkdtemp(path.join(tmpdir(), 'neo-codex-desktop-')));
 const documents = path.join(root, 'Documents');
 const profile = path.join(root, 'profile');
 const custom = path.join(root, 'Existing Codex Library');
+const migrationLibrary = path.join(root, 'Legacy Codex Library');
 
 async function launch(scenario, localProfile = profile) {
   const child = spawn(process.env.NEO_CODEX_TEST_ELECTRON || require('electron'),
@@ -22,7 +24,8 @@ async function launch(scenario, localProfile = profile) {
         NEO_CODEX_TEST_SCENARIO: scenario,
         NEO_CODEX_TEST_PROFILE: localProfile,
         NEO_CODEX_TEST_DOCUMENTS: documents,
-        NEO_CODEX_TEST_CUSTOM: custom
+        NEO_CODEX_TEST_CUSTOM: custom,
+        NEO_CODEX_TEST_LEGACY: migrationLibrary
       },
       stdio: 'inherit'
     });
@@ -40,6 +43,8 @@ async function launch(scenario, localProfile = profile) {
 
 try {
   await mkdir(documents);
+  await launch('standalone', path.join(root, 'standalone-profile'));
+  await rm(path.join(documents, 'NEO Codex Library'), { recursive: true });
   await fixture(path.join(documents, 'NEO Library'));
   await launch('first');
   await launch('returning');
@@ -80,6 +85,7 @@ try {
   await writeFile(night, (await readFile(night, 'utf8')).replace('data-sec-id="sec-one">Nästa', '>Nästa'));
   await writeFile(path.join(path.dirname(night), 'ch-b.html'),
     '<p>Nils Eriksson returned to the harbour.</p>');
+  await writeFile(path.join(forest, 'chapters', 'ch-f.html'), '<p>' + 'Long manuscript excerpt. '.repeat(60) + '</p>');
   await launch('phase3');
   const authored = await tree(portable);
   const marker = '<p class="scene-break">***</p>';
@@ -94,6 +100,22 @@ try {
   await writeFile(path.join(path.dirname(night), 'ch-z.html'), '<p>Repeated chorus.</p>');
   await launch('phase3-moved');
   assert.deepEqual(await tree(portable), authored);
+  await launch('isolation');
+
+  const legacy = await openStore(migrationLibrary, () => []);
+  const { libraryId } = await legacy.records();
+  const id = await legacy.changeRecord(libraryId, 'entities', null, null, {
+    type: 'character', name: 'Preserved character', aliases: ['Original'], description: '', bookIds: []
+  });
+  const migrating = path.join(root, 'migration-profile');
+  await mkdir(migrating);
+  await writeFile(path.join(migrating, 'settings.json'), JSON.stringify({
+    version: 1, codex: migrationLibrary, paths: {}, language: 'en'
+  }));
+  const record = path.join(migrationLibrary, 'entities', id + '.json');
+  const bytes = await readFile(record);
+  await launch('migration', migrating);
+  assert.deepEqual(await readFile(record), bytes);
 
 } finally {
   await rm(root, { force: true, recursive: true });

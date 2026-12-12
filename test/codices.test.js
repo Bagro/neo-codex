@@ -86,14 +86,23 @@ test('standalone setup and scoped books survive source changes, removals and rea
 
   await fs.writeFile(path.join(source, 'library.json'),
     JSON.stringify({ shelves: [{ name: 'Moved shelf', bookIds: ['book-night'] }] }));
+  const metadataFile = path.join(source, 'book-night', 'book.json');
+  const metadataBefore = JSON.parse(await fs.readFile(metadataFile, 'utf8'));
+  await fs.writeFile(metadataFile, JSON.stringify({ ...metadataBefore, title: 'Renamed in NEO' }));
   assert.deepEqual((await run('storyBooks')).shelves.map(shelf => shelf.name), ['Moved shelf']);
-  assert.ok((await run('records')).books.some(item => item.id === first));
+  assert.equal((await run('records')).books.find(item => item.id === first).lastKnownTitle, 'Renamed in NEO');
   const relocated = source + ' relocated';
   await fs.rename(source, relocated);
   const before = await tree(relocated);
   assert.ok((await run('storyBooks')).books.every(book => !book.online));
   assert.equal((await run('records')).entities.length, 2);
   const sourceId = (await run('shelf')).active;
+  const different = path.join(documents, 'Another NEO Library');
+  await fixture(different);
+  await run('selectSource', different);
+  assert.notEqual((await run('shelf')).active, sourceId);
+  assert.ok((await run('storyBooks')).books.every(book => !book.online));
+  assert.equal((await run('records')).manuscript[0].id, manuscript);
   await run('selectSource', relocated, sourceId);
   assert.ok((await run('storyBooks')).books.every(book => book.online));
   assert.deepEqual(await tree(relocated), before);

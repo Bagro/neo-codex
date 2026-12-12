@@ -173,11 +173,11 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   await key('#codex-tab-character', 'ArrowRight');
   assert.equal(await evaluate('document.activeElement.id'), 'codex-tab-location');
   await key('#codex-tab-location', 'End');
-  assert.equal(await evaluate('document.activeElement.id'), 'codex-tab-timeline');
-  await key('#codex-tab-timeline', 'Home');
+  assert.equal(await evaluate('document.activeElement.id'), 'codex-tab-books');
+  await key('#codex-tab-books', 'Home');
   assert.equal(await evaluate('document.activeElement.id'), 'codex-tab-character');
   await key('#codex-tab-character', 'ArrowLeft');
-  assert.equal(await evaluate('document.activeElement.id'), 'codex-tab-timeline');
+  assert.equal(await evaluate('document.activeElement.id'), 'codex-tab-books');
   await click('Objects');
   assert.deepEqual(await evaluate(`[
     document.activeElement.id,

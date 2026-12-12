@@ -17,12 +17,11 @@ export function storySelect(node, label, options, value, change) {
 
 export function renderTimeline({
   node, button, t, lang, catalog, indexes, references, busy, filters, labelForBook, labelForEntry,
-  showStructure, pick, redraw, bookId
+  showStructure, pick, redraw
 }) {
   const panel = node('section', '', 'story-panel');
   const head = node('header', '', 'section-head');
   head.append(node('h2', t('timeline')));
-  if (bookId) head.append(button(t('manuscriptStructure'), () => showStructure(bookId), 'section-action'));
   panel.append(head);
   const controls = node('details', '', 'story-filters');
   controls.open = filters.expanded;
@@ -38,9 +37,7 @@ export function renderTimeline({
   all.setAttribute('aria-pressed', String(!filters.bookIds.size));
   books.append(all);
   const known = new Set(catalog.books.map(book => book.id));
-  const bookIds = [...new Set([...known, ...catalog.manuscript.map(record => record.target.bookId),
-    ...catalog.entities.flatMap(entity => entity.bookIds)])];
-  for (const id of bookIds) {
+  for (const id of known) {
     const label = node('label');
     const check = node('input');
     check.type = 'checkbox';
@@ -76,7 +73,9 @@ export function renderTimeline({
     panel.append(node('p', t('incompleteTimeline'), 'story-secondary'));
   }
 
-  const entries = timelineEntries(catalog, indexes, references);
+  const entries = timelineEntries({ ...catalog,
+    manuscript: catalog.manuscript.filter(record => known.has(record.target.bookId))
+  }, indexes, references).map(entry => ({ ...entry, bookIds: entry.bookIds.filter(id => known.has(id)) }));
   const { dated, undated } = filterTimeline(entries, { ...filters, entities: selected });
   const character = selected.find(entity => entity.type === 'character');
   const characters = catalog.entities.filter(entity => entity.type === 'character' && entity.birthDate);

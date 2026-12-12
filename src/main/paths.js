@@ -1,4 +1,4 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, readlink, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 export function fail(code) {
@@ -32,14 +32,22 @@ export function component(name) {
     !/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:[.]|$)/iu.test(name);
 }
 
-export async function canonical(location) {
+export async function canonical(location, links = 0) {
   if (typeof location !== 'string' || !path.isAbsolute(location)) throw fail('unsafe');
   const absolute = path.resolve(location);
   const info = await lstat(absolute).catch(error => {
     if (error.code !== 'ENOENT') throw error;
   });
-  if (info) return realpath(absolute);
-  return path.join(await canonical(path.dirname(absolute)), path.basename(absolute));
+  if (info) {
+    try {
+      return await realpath(absolute);
+    } catch (error) {
+      if (error.code !== 'ENOENT' || !info.isSymbolicLink() || links >= 40) throw error;
+      const target = await readlink(absolute);
+      return canonical(path.resolve(path.dirname(absolute), target), links + 1);
+    }
+  }
+  return path.join(await canonical(path.dirname(absolute), links), path.basename(absolute));
 }
 
 // Validate each directory entry individually, including the root after a move.

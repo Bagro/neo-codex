@@ -1344,3 +1344,19 @@ body.light .story-select select { color-scheme: light; }
   .codex-tabs { max-width: 100%; overflow-x: auto; }
   .codex-tab { padding-inline: .5rem; }
 }
+
+.codex-modal {
+  box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr);
+}
+.codex-modal-actions { flex-wrap: wrap; }
+.story-form { min-width: 0; }
+.story-form > .story-select { display: grid; grid-template-columns: minmax(0, 1fr); }
+.story-form > .story-select select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.story-target-preview { overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
+.codex-books { overflow: auto; padding: 1.25rem clamp(1rem, 5vw, 3rem); }
+.codex-books .shelf { margin-top: 1rem; }
+.codex-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.codex-migration label { display: grid; gap: .3rem; margin-block: .5rem; overflow-wrap: anywhere; }
+.codex-migration select { max-width: 100%; min-width: 0; }
+.codex-cover .b-title { overflow-wrap: anywhere; }

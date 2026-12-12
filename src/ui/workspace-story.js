@@ -6,7 +6,7 @@ import { openWorkspaceModal } from './workspace-modal.js';
 import { renderTimeline, storySelect } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
-  node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, bookId: currentBookId,
+  node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
   labelForBook, confirmModal, redraw, writeReference, reload, openReader, pick, startEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
@@ -184,6 +184,7 @@ export function createStoryWorkspace({
     const book = storySelect(node, t('manuscriptBook'), books, bookId, () => { void populate(); });
     const targets = storySelect(node, t('manuscriptTarget'), [], '', id => {
       chosen = choices.get(id);
+      preview.textContent = chosen?.label || '';
       submit.disabled = !chosen;
     });
     const status = node('p', '', 'story-secondary');
@@ -191,10 +192,13 @@ export function createStoryWorkspace({
     let choices;
     let loading;
     if (!book.select.value && books.length) book.select.selectedIndex = 0;
-    form.append(book.field, targets.field, status);
+    const preview = node('p', '', 'story-target-preview');
+    preview.setAttribute('aria-live', 'polite');
+    form.append(book.field, targets.field, preview, status);
     async function populate() {
       const request = loading = {};
       chosen = undefined;
+      preview.textContent = '';
       submit.disabled = targets.select.disabled = true;
       targets.select.replaceChildren();
       status.textContent = t('loading');
@@ -210,9 +214,11 @@ export function createStoryWorkspace({
         if (matching.length > 1 || (relinking && matching.some(record => record.id !== relinking.id)) ||
           (!matching.length && !available(chapter, scene, source))) return;
         const id = String(choices.size + 1);
-        choices.set(id, { target: item.target || matching[0].target, existing: matching[0] });
-        const preview = scene?.blocks[0]?.slice(0, 64);
-        const option = node('option', labelForEntry(chapter, scene) + (preview ? ' — ' + preview : ''));
+        const excerpt = scene?.blocks[0]?.slice(0, 160);
+        const title = labelForEntry(chapter, scene);
+        const label = title + (excerpt ? ' — ' + excerpt : '');
+        choices.set(id, { target: item.target || matching[0].target, existing: matching[0], label });
+        const option = node('option', label.length > 100 ? label.slice(0, 99) + '…' : label);
         option.value = id;
         targets.select.append(option);
       }
@@ -351,10 +357,9 @@ export function createStoryWorkspace({
     const panel = node('section', '', 'story-panel');
     const head = node('header', '', 'section-head');
     head.append(node('h2', t('manuscriptStructure')),
-      button(t('backToTimeline'), () => { view = destination = undefined; redraw(); }, 'section-action'));
+      button(t(inBooks() ? 'backToBooks' : 'backToTimeline'), () => { view = destination = undefined; redraw(); }, 'section-action'));
     panel.append(head);
     const books = catalog.books.map(book => [book.id, labelForBook(book.id)]);
-    if (!books.some(([id]) => id === view)) books.push([view, labelForBook(view)]);
     const book = storySelect(node, t('manuscriptBook'), books, view, id => showStructure(id));
     book.select.dataset.storyFocus = 'manuscript-book';
     panel.append(book.field);
@@ -416,7 +421,7 @@ export function createStoryWorkspace({
     const head = node('div', '', 'section-head');
     head.append(node('h3', t('manuscriptReferences')));
     if (catalog.books.length) {
-      head.append(button('+ ' + t('linkManuscript'), () => addToEvent(event, currentBookId()), 'section-action'));
+      head.append(button('+ ' + t('linkManuscript'), () => addToEvent(event), 'section-action'));
     }
     section.append(head);
     const ids = event.manuscriptIds;
@@ -428,14 +433,14 @@ export function createStoryWorkspace({
     for (const [position, id] of ids.entries()) {
       const record = records[position];
       const row = node('div', '', 'relation-row');
-      if (record) {
+      if (record && catalog.books.some(book => book.id === record.target.bookId)) {
         const { chapter, scene, status } = byId.get(id);
         const label = labelForBook(record.target.bookId) + ' · ' + labelForEntry(chapter, scene, record);
         row.append(button(label, () => { void showFromEntity(record.target.bookId, { record, chapter, scene }); }, 'relation-target'));
         if (status !== 'resolved' && !requests.has(record.target.bookId)) {
           row.append(node('span', t('reference_' + status), 'story-secondary'));
         }
-      } else row.append(node('span', missing(id), 'story-secondary'));
+      } else row.append(node('span', record ? t('inactiveManuscript', { id }) : missing(id), 'story-secondary'));
       row.append(button(t('unlinkManuscript'), async () => {
         if (await confirmModal({ title: t('unlinkManuscript'), message: t('confirmUnlinkManuscript'),
           confirmLabel: t('unlinkManuscript') })) await attachEvent(event, id, true);
@@ -462,18 +467,19 @@ export function createStoryWorkspace({
     },
     eventSection,
     showStructure,
+    structureOpen: () => Boolean(view),
     enterTimeline() { view = destination = undefined; },
     draw() {
       if (view) return drawStructure();
       const catalog = getCatalog();
-      const activeId = currentBookId();
-      filters ||= { bookIds: new Set(activeId ? [activeId] : []), entities: {}, kind: '', expanded: false, undated: false };
+      filters ||= { bookIds: new Set(), entities: {}, kind: '', expanded: false, undated: false };
+      for (const id of filters.bookIds) if (!catalog.books.some(book => book.id === id)) filters.bookIds.delete(id);
       const bookIds = catalog.books.map(book => book.id).filter(id => !filters.bookIds.size || filters.bookIds.has(id));
       requestIndexes(bookIds);
       const indexes = new Map(bookIds.filter(id => cache.has(id)).map(id => [id, cache.get(id)]));
       return renderTimeline({ node, button, t, lang, catalog, indexes, references: references(),
         busy: bookIds.some(id => !cache.has(id)), filters, labelForBook, labelForEntry, showStructure,
-        pick, redraw, bookId: activeId || catalog.books[0]?.id });
+        pick, redraw });
     }
   };
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function checkPhase3({ evaluate, until, click, clickAria, menu, run }) {
+export async function checkPhase3({ evaluate, until, click, clickAria, menu, run, resize }) {
   const selector = value => 'document.querySelector(' + JSON.stringify(value) + ')';
   const typeValue = (where, value, event = 'change') => evaluate(`(() => {
     const control = ${selector(where)};
@@ -57,7 +57,15 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   assert.deepEqual((await run('records')).relationships.find(item => item.id === edge).descriptions, {});
 
   await click('Timeline');
-  await click('Manuscript structure');
+  await until(`document.querySelector('.story-panel')?.textContent.includes('Nils Eriksson is born') &&
+    document.querySelector('.story-panel')?.textContent.includes('Crossing, remembered')`);
+  await click('Characters');
+  await click(name);
+  await click('+ Link book');
+  await click('Natt över sjön');
+  await until("document.querySelector('.book-chip')?.textContent.includes('Natt över sjön')");
+  await click('Books');
+  await clickAria('Natt över sjön');
   await until(chapter);
   assert.equal(await evaluate("document.querySelector('.story-panel h2').textContent"), 'Manuscript structure');
   await press(`(${chapter}).querySelector('summary')`);
@@ -113,13 +121,25 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   await until(`[...(${selector(targetPicker)})?.options || []].some(option => option.textContent.includes('Scene 1'))`);
   const choice = await evaluate(`[...${selector(targetPicker)}.options].find(option => option.textContent.includes('Scene 1')).value`);
   await typeValue(targetPicker, choice);
+  resize(420, 520);
+  await until("window.innerWidth <= 420");
+  assert.ok(await evaluate(`(() => {
+    const modal = document.querySelector('.codex-modal');
+    const select = ${selector(targetPicker)};
+    const { left, right } = select.getBoundingClientRect();
+    const bounds = modal.getBoundingClientRect();
+    return left >= bounds.left && right <= bounds.right &&
+      modal.scrollWidth <= modal.clientWidth && document.querySelector('.story-target-preview')
+        .textContent.includes('Long manuscript excerpt') && !modal.querySelector('button[type=submit]').disabled;
+  })()`));
+  resize(1060, 760);
   await button(modal + ' button[type=submit]');
   await closeModal();
   await until("[...document.querySelectorAll('.relation-target')].some(item => item.textContent.includes('The Forest'))");
   const linked = await eventRecord();
   assert.equal(linked.manuscriptIds.length, 2);
   assert.deepEqual(linked.moment, { date: '1931-03-01', time: '02:30' });
-  assert.deepEqual(linked.bookIds, [first]);
+  assert.deepEqual(linked.bookIds, []);
 
   // A historic unresolved reference can be relinked without moving the date or event.
   const unresolved = await run('changeRecord', catalog.libraryId, 'manuscript', null, null, {
@@ -174,6 +194,9 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   await typeValue(characterFilter, '');
   await press("[...document.querySelectorAll('.story-books-filter label')].find(item => item.textContent.includes('The Forest')).querySelector('input')");
   await typeValue('.story-selects .story-select:nth-child(1) select', 'event');
+  assert.match(await evaluate("document.querySelector('.story-timeline-list').textContent"), /Crossing, remembered/u);
+  assert.doesNotMatch(await evaluate("document.querySelector('.story-panel').textContent"), /On the pier/u);
+  await press("[...document.querySelectorAll('.story-books-filter label')].find(item => item.textContent.includes('Natt över sjön')).querySelector('input')");
   await press("document.querySelector('.story-undated summary')");
   assert.match(await evaluate("document.querySelector('.story-undated').textContent"), /On the pier/u);
   await click(event);
@@ -191,7 +214,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   menu('View', 'Interface language', 'Svenska');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.story-panel h2')?.textContent === 'Tidslinje'");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
-    ['Karaktärer', 'Platser', 'Objekt', 'Händelser', 'Tidslinje']);
+    ['Karaktärer', 'Platser', 'Objekt', 'Händelser', 'Tidslinje', 'Böcker']);
   assert.match(await evaluate("document.querySelector('.story-panel').textContent"), /Odaterade/u);
 }
 

@@ -4,7 +4,7 @@ import { fail } from './paths.js';
 
 const map = (value, key, item) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.entries(value).every(([id, entry]) => key(id) && item(entry));
-export const storyName = value => typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 512;
+export const storyName = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 512 && !/[\r\n\x00]/u.test(value);
 const sorted = value => Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : Number(a > b)));
 export const emptyOwnership = () => ({ codices: {}, books: {}, legacy: {} });
 
@@ -29,7 +29,13 @@ export function libraryData(raw) {
 
 export function libraryBytes({ id, sources, codices, books, legacy }) {
   const data = { version: codices ? 2 : 1, id, sources: [...sources].sort() };
-  if (codices) Object.assign(data, { codices: sorted(codices), books: sorted(books), legacy: sorted(legacy) });
+  if (codices) {
+    data.codices = sorted(Object.fromEntries(Object.entries(codices).map(([id, { name, deleted }]) =>
+      [id, deleted ? { name, deleted } : { name }])));
+    data.books = sorted(Object.fromEntries(Object.entries(books).map(([id, { owner, active }]) =>
+      [id, { owner, active }])));
+    data.legacy = sorted(legacy);
+  }
   return Buffer.from(JSON.stringify(data, null, 2) + '\n');
 }
 

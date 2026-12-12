@@ -15,7 +15,7 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
-const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
+const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
   'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
@@ -178,7 +178,7 @@ async function start() {
     return result.canceled ? undefined : result.filePaths[0];
   };
   for (const name of ['shelf', 'relink', 'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter',
-    'setupDefault', 'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'storyCover', 'addBook',
+    'setupDefault', 'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'addBook',
     'removeBook', 'changeCodex', 'migration', 'migrate']) {
     handle(name, (...args) => run(name, ...args));
   }

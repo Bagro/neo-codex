@@ -23,7 +23,7 @@ const emptyTypeLabels = {
   event: 'emptyEvents'
 };
 
-export function createWorkspace({ book, shelf, node, button, t, invoke, chapterLabel,
+export function createWorkspace({ codex, node, button, selectBox, t, invoke, chapterLabel, drawBooks,
   titleOf, isVisible, refresh, openReader, goHome, setStatus }) {
   let catalog;
   let loadError;
@@ -31,7 +31,10 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   let reviewingConflict = false;
   let type = 'character';
   let selected;
-  let allBooks = false;
+  let bookFilter = '';
+  let bookShelf;
+  let bookError;
+  let picker = false;
   let query = '';
   let categoryFilter = 'all';
   let draft;
@@ -64,13 +67,13 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     return folded ? catalog?.categories.find(item => foldText(item.name) === folded) : undefined;
   };
   const labelForBook = binding => {
-    const current = shelf.books.find(item => item.bindingId === binding.id);
+    const current = bookShelf?.books.find(item => item.bindingId === binding.id);
     const title = titleOf({ title: current?.title || binding.lastKnownTitle });
     return current?.online === false || !binding.mapped ? title + ' · ' + t('offline') : title;
   };
   const story = createStoryWorkspace({
     node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: () => catalog,
-    bookId: () => book.bindingId, labelForBook: id => {
+    inBooks: () => type === 'books', labelForBook: id => {
       const binding = catalog.books.find(item => item.id === id);
       return binding ? labelForBook(binding) : missing(id);
     },
@@ -163,6 +166,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     try {
       catalog = await invoke('records');
       loadError = undefined;
+      if (!catalog.books.some(book => book.id === bookFilter)) bookFilter = '';
       reloadAfterWrite = false;
       if (categoryFilter !== 'all' && !catalog.categories.some(item => item.id === categoryFilter)) {
         categoryFilter = 'all';
@@ -186,10 +190,12 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     }
   }
 
-  async function refreshCatalog({ currentBook, currentShelf } = {}) {
-    if (currentBook || currentShelf) story.reset();
-    if (currentBook) book = currentBook;
-    if (currentShelf) shelf = currentShelf;
+  async function refreshCatalog({ refreshSource = false } = {}) {
+    if (refreshSource) {
+      story.reset();
+      search = bookShelf = undefined;
+      if (type === 'books') void loadBooks();
+    }
     const restoreEntryFocus = document.activeElement?.closest('.entry-feedback');
     const loaded = await saveQueue.run(() => loadCatalog());
     redraw();
@@ -202,7 +208,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   function initDraft(entity) {
     clearTimeout(saveTimer);
     const fields = entity ? entityFields(entity) : {
-      type, name: '', aliases: [], description: '', bookIds: [book.bindingId]
+      type, name: '', aliases: [], description: '', bookIds: []
     };
     draft = {
       ...fields, categoryId: fields.categoryId || '', birthDate: fields.birthDate || '',
@@ -480,10 +486,15 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
 
   function changeView(nextType) {
     if (writing) return;
-    if (nextType === type && type !== 'timeline') return;
+    if (nextType === type && type !== 'timeline' && type !== 'books') return;
     const proceed = () => {
+      if (type === 'books' && nextType !== 'books' && picker) {
+        ++bookRequest;
+        void invoke('closeBookPicker');
+      }
       type = nextType;
-      if (type === 'timeline') story.enterTimeline();
+      if (type === 'timeline' || type === 'books') story.enterTimeline();
+      if (type === 'books') void loadBooks();
       selected = draft = search = undefined;
       relationships.reset();
       mentionsExpanded = false;
@@ -513,7 +524,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       expandedBooks = new Set();
       expandedChapters = new Set();
       expandedScenes = new Set();
-      if (!entity.bookIds.includes(book.bindingId)) allBooks = true;
+      if (bookFilter && !entity.bookIds.includes(bookFilter)) bookFilter = '';
       if (!keepFilter) {
         query = '';
         categoryFilter = 'all';
@@ -545,7 +556,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       if (newEvent) {
         draft.bookIds = [newEvent.bookId];
         draft.manuscriptIds = [newEvent.manuscriptId];
-        if (newEvent.bookId !== book.bindingId) allBooks = true;
+        if (newEvent.bookId !== bookFilter) bookFilter = '';
       }
       setSaveState('');
       redraw();
@@ -619,7 +630,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     sidebarListEl.replaceChildren();
     const needle = foldText(query);
     const matches = catalog.entities.filter(entity => entity.type === type &&
-      (allBooks || entity.bookIds.includes(book.bindingId)) &&
+      (!bookFilter || entity.bookIds.includes(bookFilter)) &&
       matchesCategory(entity) &&
       (!needle || [entity.name, ...entity.aliases].some(name => foldText(name).includes(needle))));
 
@@ -632,8 +643,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       if (type === 'object') {
         const catId = (draft && draft.id === entity.id) ? draft.categoryId : entity.categoryId;
         if (catId) metaText = catalog.categories.find(cat => cat.id === catId)?.name || '';
-      } else if (allBooks && !entity.bookIds.includes(book.bindingId)) {
-        metaText = '·';
+
       }
       if (metaText) item.append(node('span', metaText, 'entity-list-meta'));
       sidebarListEl.append(item);
@@ -641,7 +651,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     if (!matches.length) {
       const empty = node('div', '', 'entity-list-empty');
       const hasAnyOfType = catalog.entities.some(entity => entity.type === type &&
-        (allBooks || entity.bookIds.includes(book.bindingId)));
+        (!bookFilter || entity.bookIds.includes(bookFilter)));
       empty.append(node('p', t(hasAnyOfType || query || categoryFilter !== 'all' ? 'noEntities' : emptyTypeLabels[type])));
       if (!query && categoryFilter === 'all') {
         empty.append(button('+ ' + t(newRecordLabels[type]), () => { void startNew(); }, 'quiet-action'));
@@ -671,27 +681,16 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     searchRow.append(searchBox, addBtn);
     controls.append(searchRow);
 
-    const scope = node('div', '', 'sidebar-scope');
-    scope.setAttribute('role', 'group');
-    scope.setAttribute('aria-label', t('entityScope'));
-    const bookScope = button(t('thisBook'), () => {
-      if (!allBooks) return;
-      allBooks = false;
-      bookScope.setAttribute('aria-pressed', 'true');
-      allScope.setAttribute('aria-pressed', 'false');
-      renderSidebarList();
-    }, 'scope-btn');
-    bookScope.setAttribute('aria-pressed', String(!allBooks));
-    const allScope = button(t('wholeLibrary'), () => {
-      if (allBooks) return;
-      allBooks = true;
-      bookScope.setAttribute('aria-pressed', 'false');
-      allScope.setAttribute('aria-pressed', 'true');
-      renderSidebarList();
-    }, 'scope-btn');
-    allScope.setAttribute('aria-pressed', String(allBooks));
-    scope.append(bookScope, allScope);
-    controls.append(scope);
+    if (catalog.books.length) {
+      const filter = selectBox([['', t('allCodexBooks')], ...sortBy(catalog.books, labelForBook)
+        .map(binding => [binding.id, labelForBook(binding)])], t('filterByBook'));
+      filter.value = bookFilter;
+      filter.addEventListener('change', () => {
+        bookFilter = filter.value;
+        renderSidebarList();
+      });
+      controls.append(filter);
+    }
 
     categoryRowEl = node('div', '', 'sidebar-category-row');
     controls.append(categoryRowEl);
@@ -901,35 +900,22 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     head.append(node('h3', t('associatedBooks')));
 
     const known = new Map(catalog.books.map(binding => [binding.id, binding]));
-    const otherBooks = sortBy(catalog.books.filter(binding => binding.id !== book.bindingId &&
-      !draft.bookIds.includes(binding.id)), labelForBook);
-    const canAddCurrent = !draft.bookIds.includes(book.bindingId) && known.has(book.bindingId);
-
+    const otherBooks = sortBy(catalog.books.filter(binding => !draft.bookIds.includes(binding.id)), labelForBook);
     const saveBooks = async nextIds => {
       if (!draft) return;
       draft.bookIds = [...new Set(nextIds)].sort();
       draft.dirty = true;
-      if (!draft.bookIds.includes(book.bindingId)) allBooks = true;
+      if (bookFilter && !draft.bookIds.includes(bookFilter)) bookFilter = '';
       await flushEntitySave();
       redraw();
     };
-
-    if (canAddCurrent || otherBooks.length) {
-      const actions = node('div', '', 'workspace-actions');
-      if (canAddCurrent) {
-        actions.append(button('+ ' + t('associateCurrent'), () => {
-          void saveBooks([...draft.bookIds, book.bindingId]);
-        }, 'section-action'));
-      }
-      if (otherBooks.length) {
-        actions.append(button('+ ' + t('linkBook'), async event => {
-          const chosen = await openMenuAt(event, otherBooks.map(binding => ({
-            label: labelForBook(binding), value: binding.id
-          })), t('associatedBooks'));
-          if (chosen) await saveBooks([...draft.bookIds, chosen]);
-        }, 'section-action'));
-      }
-      head.append(actions);
+    if (otherBooks.length) {
+      head.append(button('+ ' + t('linkBook'), async event => {
+        const chosen = await openMenuAt(event, otherBooks.map(binding => ({
+          label: labelForBook(binding), value: binding.id
+        })), t('associatedBooks'));
+        if (chosen) await saveBooks([...draft.bookIds, chosen]);
+      }, 'section-action'));
     }
     group.append(head);
 
@@ -942,7 +928,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     for (const id of draft.bookIds) {
       const binding = known.get(id);
       const label = binding ? labelForBook(binding) : missing(id);
-      const current = binding ? shelf.books.find(item => item.bindingId === binding.id) : null;
+      const current = binding ? bookShelf?.books.find(item => item.bindingId === binding.id) : null;
       const unavailable = !binding || current?.online === false || !binding.mapped;
       const chip = node('span', '', 'book-chip' + (unavailable ? ' is-unavailable' : ''));
       chip.append(node('span', label));
@@ -1129,7 +1115,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   async function findOccurrences(entity, job) {
     const matches = entityMentionMatcher(entity);
     const current = () => search === job && isVisible();
-    for (const id of entity.bookIds) {
+    for (const id of entity.bookIds.filter(id => catalog.books.some(book => book.id === id))) {
       if (!current()) return;
       const binding = catalog.books.find(item => item.id === id);
       const fallback = binding ? titleOf({ title: binding.lastKnownTitle }) : missing(id);
@@ -1232,37 +1218,9 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       }, 'btn-quiet');
       headerActions.append(cancelBtn, createBtn);
     } else if (entity) {
-      if (!draft.bookIds.includes(book.bindingId) && catalog.books.some(b => b.id === book.bindingId)) {
-        headerActions.append(button('+ ' + t('associateCurrent'), () => {
-          draft.bookIds = [...new Set([...draft.bookIds, book.bindingId])].sort();
-          draft.dirty = true;
-          void flushEntitySave().then(redraw);
-        }, 'entry-associate-btn'));
-      }
       const moreBtn = button('⋯', async event => {
-        const inBook = draft.bookIds.includes(book.bindingId);
-        const canBindBook = catalog.books.some(b => b.id === book.bindingId);
-        const items = [];
-        if (canBindBook) {
-          items.push(inBook
-            ? { label: t('removeFromThisBook'), value: 'unbind' }
-            : { label: t('associateCurrent'), value: 'bind' });
-          items.push('-');
-        }
-        items.push({ label: t('deleteEntity'), value: 'delete', danger: true });
-        const chosen = await openMenuAt(event, items, entity.name);
-        if (chosen === 'bind') {
-          draft.bookIds = [...new Set([...draft.bookIds, book.bindingId])].sort();
-          draft.dirty = true;
-          await flushEntitySave();
-          redraw();
-        } else if (chosen === 'unbind') {
-          draft.bookIds = draft.bookIds.filter(id => id !== book.bindingId);
-          draft.dirty = true;
-          allBooks = true;
-          await flushEntitySave();
-          redraw();
-        } else if (chosen === 'delete') {
+        const chosen = await openMenuAt(event, [{ label: t('deleteEntity'), value: 'delete', danger: true }], entity.name);
+        if (chosen === 'delete') {
           await saveQueue.idle();
           if (draft?.id !== entity.id || loadError) return;
           const original = draft.base;
@@ -1376,21 +1334,21 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.id : null;
     feedbackEl = sidebarListEl = categoryRowEl = occurrencesEl = undefined;
     const bar = node('header', '', 'codex-topbar');
-    bar.setAttribute('aria-label', t('bookWorkspace'));
+    bar.setAttribute('aria-label', t('codexWorkspace'));
 
     const left = node('div', '', 'codex-topbar-left');
     left.append(
       button('⇤ ' + t('shelf'), () => { void goHome(); }, 'codex-shelf-back'),
       node('span', '·', 'codex-topbar-sep'),
-      node('span', titleOf(book), 'codex-book-title')
+      node('span', titleOf(codex), 'codex-book-title')
     );
 
     const tabs = node('div', '', 'codex-tabs');
     tabs.setAttribute('role', 'tablist');
-    tabs.setAttribute('aria-label', t('bookWorkspace'));
-    const kinds = [...Object.keys(newRecordLabels), 'timeline'];
+    tabs.setAttribute('aria-label', t('codexWorkspace'));
+    const kinds = [...Object.keys(newRecordLabels), 'timeline', 'books'];
     for (const kind of kinds) {
-      const tab = button(t(kind === 'timeline' ? 'timeline' : kind + 's'), async () => {
+      const tab = button(t(['timeline', 'books'].includes(kind) ? kind : kind + 's'), async () => {
         await changeView(kind);
         if (type === kind) document.getElementById(tab.id)?.focus();
       }, 'codex-tab');
@@ -1472,8 +1430,20 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       story.restore(panel, previousStory);
       return;
     }
-    if (!draft && !catalog.books.some(binding => binding.id === book.bindingId)) {
-      tabPanel.append(node('p', t('unboundWorkspace'), 'codex-empty-page'));
+    if (type === 'books') {
+      if (story.structureOpen()) {
+        const panel = story.draw();
+        tabPanel.append(panel);
+        story.restore(panel, previousStory);
+      } else {
+        const panel = node('div', '', 'codex-books');
+        if (bookError) panel.append(node('p', t(bookError)), button(t('retry'), () => loadBooks()));
+        else if (!bookShelf) panel.append(node('p', t('loading')));
+        else drawBooks(panel, bookShelf, {
+          picker, select: id => story.showStructure(id), loadBooks, changeBook
+        });
+        tabPanel.append(panel);
+      }
       return;
     }
 
@@ -1491,6 +1461,30 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       }
       drawOccurrences();
     }
+  }
+
+  let bookRequest = 0;
+  async function loadBooks(selecting = false) {
+    const token = ++bookRequest;
+    picker = selecting;
+    bookError = undefined;
+    bookShelf = undefined;
+    redraw();
+    try {
+      const result = await invoke(selecting ? 'availableBooks' : 'storyBooks');
+      if (token === bookRequest) bookShelf = result;
+    } catch (error) {
+      if (token === bookRequest) bookError = error.message;
+    }
+    redraw();
+  }
+
+  async function changeBook(action, ...args) {
+    await invoke(action, ...args);
+    story.reset();
+    search = undefined;
+    await loadCatalog();
+    await loadBooks(picker && ['addBook', 'relink'].includes(action));
   }
 
   return {

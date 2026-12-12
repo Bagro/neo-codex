@@ -263,10 +263,14 @@ export async function openStore(location, exclusions, { create = true, link = fs
   } else {
     libraryData(raw);
   }
-  async function load({ tolerateDirectoryError = false } = {}) {
+  async function loadMetadata() {
     const metadata = await read(['library.json']);
     if (!metadata) throw fail('conflict');
-    const data = libraryData(metadata);
+    return { metadata, data: libraryData(metadata) };
+  }
+
+  async function load({ tolerateDirectoryError = false } = {}) {
+    const { metadata, data } = await loadMetadata();
     const groups = new Map();
     const problems = [];
     const names = await directoryNames('books', tolerateDirectoryError ? problems : undefined);
@@ -338,17 +342,13 @@ export async function openStore(location, exclusions, { create = true, link = fs
         }
         const raw = await read([collection, name]);
         if (!raw) throw fail('changed');
-        let bytes = raw;
         let owner;
-        if (state.data.version === 2) {
-          const value = parseVersioned(raw, 2);
-          const { codexId, ...fields } = value;
-          if (codexId !== undefined) bytes = json(fields);
-          owner = codexId ?? state.data.legacy[id];
+        const resolveOwner = codexId => {
+          owner = codexId === undefined ? state.data.legacy[id] : codexId;
           if (!uuid(owner) || !Object.hasOwn(state.data.codices, owner) ||
             (state.data.legacy[id] && state.data.legacy[id] !== owner)) throw fail('recordReference');
-        }
-        const record = readRecord(collection, bytes, id);
+        };
+        const record = readRecord(collection, raw, id, state.data.version === 2 ? resolveOwner : undefined);
         catalog[collection].push({ record, revision: revision(raw), raw, owner });
       } catch (error) {
         problems.push({ file, kind: diagnostic(error) });
@@ -392,7 +392,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
   }
 
   return {
-    root, load,
+    root, load, loadMetadata,
     async migration() {
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.version !== 1) throw fail('conflict');
@@ -416,6 +416,10 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const previous = await read(backup);
       if (previous && !previous.equals(state.metadata)) throw fail('conflict');
       if (!previous) await replace(root, backup, null, state.metadata, { guard, link });
+      const current = await load({ tolerateDirectoryError: true });
+      const { catalog: currentRecords } = await loadRecords(current);
+      if (current.problems.length || currentRecords.problems.length ||
+        migrationRevision(current, currentRecords) !== plan.revision) throw fail('conflict');
       await updateMetadata(state, ownership);
     },
     async changeCodex(id, name) {
@@ -443,12 +447,16 @@ export async function openStore(location, exclusions, { create = true, link = fs
       }
       await updateMetadata(state, { books: { ...state.data.books, [bindingId]: { owner: codexId, active } } });
     },
-    async boundSource(libraryId, id) {
+    async boundSource(libraryId, id, codexId) {
       if (!bindingUuid(id)) throw fail('malformed');
-      const metadata = await read(['library.json']);
-      if (!metadata) throw fail('conflict');
-      const data = libraryData(metadata);
+      const state = await loadMetadata();
+      const { data } = state;
       if (data.id !== libraryId) throw fail('conflict');
+      if (data.version === 2) {
+        requireCodex(state, codexId);
+        const membership = data.books[id];
+        if (!membership?.active || membership.owner !== codexId) throw fail('missing');
+      }
       const raw = await read(['books', id + '.json']);
       if (!raw) throw fail('ENOENT');
       return bindingData(raw, id, data.sources);

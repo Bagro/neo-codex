@@ -41,7 +41,11 @@ function limitSourceWait(promise) {
 }
 
 export async function workspace(profile, documents, { standalone = false } = {}) {
-  const defaultSource = await canonical(path.join(documents, 'NEO Library'));
+  const standardSource = path.join(documents, 'NEO Library');
+  const defaultSource = await canonical(standardSource).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+    return standardSource;
+  });
   const defaultCodex = path.join(documents, 'NEO Codex Library');
   let saved;
   let settings = emptySettings();
@@ -60,9 +64,9 @@ export async function workspace(profile, documents, { standalone = false } = {})
   let setupSource;
   let setupCodex;
   let currentCodex;
-  let pickingBooks = false;
+  let pickerBooks;
 
-  const exclusions = () => [profile, defaultSource, ...Object.values(settings.paths)];
+  const exclusions = () => [profile, standardSource, defaultSource, ...Object.values(settings.paths)];
   const codexLocation = () => settings.codex || defaultCodex;
   const hasSavedLibrary = () => settings.codex || (!standalone && (settings.active && source(settings.active)));
   const store = () => openStore(codexLocation(), exclusions, { create: false });
@@ -110,10 +114,10 @@ export async function workspace(profile, documents, { standalone = false } = {})
     return defaultCodex;
   }
 
-  async function scope() {
+  async function scope({ bindings = false } = {}) {
     if (!currentCodex) throw fail('conflict');
     const library = await store();
-    const state = await library.load({ tolerateDirectoryError: true });
+    const state = bindings ? await library.load({ tolerateDirectoryError: true }) : await library.loadMetadata();
     if (state.data.id !== currentCodex.libraryId || !state.data.codices?.[currentCodex.id] ||
       state.data.codices[currentCodex.id].deleted) throw fail('conflict');
     return { library, state, id: currentCodex.id };
@@ -132,7 +136,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function storyBooks(picker = false) {
-    const { library, state, id } = await scope();
+    const { library, state, id } = await scope({ bindings: true });
     const scan = await activeScan(library, state);
     const byFolder = new Map(state.bindings.filter(({ binding }) => binding.sourceId === settings.active)
       .map(({ binding }) => [binding.folderId, binding]));
@@ -152,7 +156,24 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const visible = new Set(books.filter(book => book.online).map(book => book.id));
     const shelves = scan.shelves.map(shelf => ({ ...shelf, bookIds: shelf.bookIds.filter(id => visible.has(id)) }))
       .filter(shelf => shelf.bookIds.length);
-    return { ...scan, shelves, books, active: settings.active, bindingProblems: state.problems,
+    const warnings = picker ? scan.warnings : scan.warnings.filter(item => !item.id ||
+      state.bindings.some(({ binding }) => owned(binding) && binding.sourceId === settings.active &&
+        binding.folderId === item.id));
+    if (!picker && !state.problems.length) {
+      const renamed = scan.books.filter(book => {
+        const binding = byFolder.get(book.id);
+        return owned(binding) && book.title && book.title !== binding.lastKnownTitle;
+      });
+      if (renamed.length) {
+        try {
+          await library.syncBindings(state, settings.active, renamed, { discover: false });
+        } catch (error) {
+          if (!['conflict', 'bindingBlocked', 'hardLinksUnsupported'].includes(error.code)) throw error;
+          warnings.push({ kind: error.code });
+        }
+      }
+    }
+    return { ...scan, shelves, books, warnings, active: settings.active, bindingProblems: state.problems,
       relinkable: picker ? state.bindings.filter(({ binding }) => owned(binding) &&
         binding.sourceId === settings.active && !online.has(binding.folderId)).map(({ binding }) =>
         ({ bindingId: binding.id, title: binding.lastKnownTitle })) : [],
@@ -161,12 +182,11 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function scopedBound(method, codexId, bindingId, ...args) {
-    const { library, state, id } = await scope();
+    const { library, state, id } = await scope({ bindings: true });
     if (codexId !== id) throw fail('conflict');
-    const membership = state.data.books[bindingId];
-    if (!membership?.active || membership.owner !== id) throw fail('missing');
-    const binding = state.bindings.find(item => item.binding.id === bindingId)?.binding;
-    if (!binding || binding.sourceId !== settings.active) throw fail('missing');
+    if (!state.bindings.some(({ binding }) => binding.id === bindingId)) throw fail('missing');
+    const binding = await library.boundSource(state.data.id, bindingId, id);
+    if (binding.sourceId !== settings.active) throw fail('missing');
     return readSource(method, binding.folderId, ...args);
   }
 
@@ -340,26 +360,27 @@ export async function workspace(profile, documents, { standalone = false } = {})
       const state = await (await store()).load({ tolerateDirectoryError: true });
       if (typeof storyId !== 'string' || !Object.hasOwn(state.data.codices || {}, storyId) ||
         state.data.codices[storyId].deleted) throw fail('conflict');
-      pickingBooks = false;
+      pickerBooks = undefined;
       currentCodex = { id: storyId, libraryId: state.data.id };
     },
-    closeStory: () => { currentCodex = undefined; pickingBooks = false; },
-    storyBooks: () => { pickingBooks = false; return storyBooks(); },
+    closeStory: () => { currentCodex = undefined; pickerBooks = undefined; },
+    closeBookPicker: () => { pickerBooks = undefined; },
+    storyBooks: () => { pickerBooks = undefined; return storyBooks(); },
     availableBooks: async () => {
       const result = await storyBooks(true);
-      pickingBooks = true;
+      pickerBooks = new Set(result.books.map(book => book.id));
       return result;
     },
     storyCover: async (folderId, bindingId) => {
-      if (pickingBooks && bindingId === undefined) {
+      if (bindingId === undefined && pickerBooks?.has(folderId)) {
         await scope();
         return readSource(neo.readCover, folderId);
       }
       return scopedBound(neo.readCover, currentCodex?.id, bindingId);
     },
     addBook: async folderId => {
-      const { library, state, id } = await scope();
-      if (!pickingBooks) throw fail('conflict');
+      const { library, state, id } = await scope({ bindings: true });
+      if (!pickerBooks?.has(folderId)) throw fail('conflict');
       const book = await readSource(neo.readBook, folderId);
       const bound = state.bindings.find(({ binding }) =>
         binding.sourceId === settings.active && binding.folderId === folderId);
@@ -396,12 +417,16 @@ export async function workspace(profile, documents, { standalone = false } = {})
     chooseCodex: async location => {
       const library = await openStore(location, exclusions, { standalone });
       const state = await library.load();
-      const active = state.data.sources.includes(settings.active) ? settings.active : undefined;
+      const active = state.data.sources.includes(settings.active) ? settings.active
+        : standalone ? state.data.sources.find(id => source(id)) : undefined;
       await save({ ...settings, codex: library.root, active });
       operations.closeStory();
       return operations.shelf();
     },
-    selectSource,
+    selectSource: async (...args) => {
+      pickerBooks = undefined;
+      return selectSource(...args);
+    },
     activate: async id => {
       if (!(await (await store()).load()).data.sources.includes(id)) throw fail('missing');
       await save({ ...settings, active: id });
@@ -455,7 +480,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
       const binding = state.bindings.find(item => item.binding.id === bindingId)?.binding;
       if (binding?.sourceId !== settings.active) throw fail('conflict');
       if (standalone) {
-        if (!pickingBooks) throw fail('conflict');
+        if (!pickerBooks?.has(folderId)) throw fail('conflict');
         const { id } = await scope();
         const membership = state.data.books[bindingId];
         if (!membership?.active || membership.owner !== id) throw fail('recordReference');
@@ -475,7 +500,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
       if (recovery && !['preferences', 'shelf', 'resetSettings'].includes(operation)) throw fail('settingsRecovery');
       return operations[operation](...args);
     };
-    if (['book', 'chapter', 'cover', 'boundBook', 'boundChapter'].includes(operation)) {
+    if (['book', 'chapter', 'cover', 'boundBook', 'boundChapter', 'storyCover'].includes(operation)) {
       return tail.then(execute);
     }
     const job = tail.then(execute);

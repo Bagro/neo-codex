@@ -96,7 +96,7 @@ export function recordData(collection, fields, id) {
   return record;
 }
 
-export function readRecord(collection, raw, id) {
+export function readRecord(collection, raw, id, resolveOwner) {
   let value;
   try {
     value = parseVersioned(raw, ['entities', 'relationships'].includes(collection) ? 2 : 1);
@@ -110,6 +110,10 @@ export function readRecord(collection, raw, id) {
     throw error;
   }
   const { version, id: storedId, ...fields } = value;
+  if (resolveOwner) {
+    resolveOwner(fields.codexId);
+    delete fields.codexId;
+  }
   if (id !== storedId) throw fail('malformed');
   if (collection === 'relationships' && version === 1) {
     const { entityIds, label } = fields;

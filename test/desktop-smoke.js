@@ -9,7 +9,7 @@ import { checkFinalization } from './desktop-finalization.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
-  const before = await tree(source);
+  const before = await tree(source).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const contents = window.webContents;
   const messages = [];
   contents.on('console-message', ({ level, message, sourceId, lineNumber }) => {
@@ -35,7 +35,7 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
     debuggerApi.attach('1.3');
     await Promise.all([loading, debuggerApi.sendCommand('Network.enable')]);
     await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch);
-    assert.deepEqual(await tree(source), before);
+    assert.deepEqual(await tree(source).catch(error => { if (error.code !== 'ENOENT') throw error; }), before);
     // The hostile chapter fixture deliberately includes an inline onerror handler.
     const unexpectedErrors = messages.filter(({ level, sourceId, message }) =>
       level === 'error' && !(sourceId === 'codex://app/prose.js' &&
@@ -124,20 +124,143 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     assert.deepEqual(remoteRequests, []);
     return;
   }
+  const story = 'Natt över sjön';
+  const openStory = async () => {
+    await clickAria(story);
+    await until("document.querySelector('.codex-sidebar')");
+  };
+  if (scenario === 'standalone') {
+    await until("document.querySelector('.setup .location')");
+    if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
+    await click('Use this location');
+    await click('+ New Codex');
+    await evaluate(`const name = document.querySelector('.codex-modal input');
+      name.value = 'Before a manuscript'; name.dispatchEvent(new Event('input'))`);
+    await click('Save');
+    await clickAria('New character');
+    await evaluate(`const input = document.querySelector('.entry-name-input');
+      input.value = 'Standalone character'; input.dispatchEvent(new Event('input'))`);
+    await click('Save');
+    await until("document.querySelector('.entity-list-name')?.textContent === 'Standalone character'");
+    assert.deepEqual((await run('records')).entities[0].bookIds, []);
+    await click('Books');
+    await until("document.querySelector('.codex-books')?.textContent.includes('Connect a NEO Library')");
+    assert.deepEqual((await run('records')).books, []);
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario === 'isolation') {
+    await until("document.querySelector('.codex-cover .tile')");
+    if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
+    await openStory();
+    const first = await run('records');
+    const foreign = first.entities.find(entity => entity.type === 'character');
+    const foreignBook = first.books.find(book => book.folderId === 'book-night');
+    await click('Nils Eriksson');
+    await until("document.querySelector('.mentions-toggle')?.textContent.includes('1')");
+    await click('Books');
+    await until("document.querySelectorAll('.codex-books .book-card').length === 3");
+    await evaluate(`[...document.querySelectorAll('.codex-books .book-card')]
+      .find(card => card.querySelector('.tile').getAttribute('aria-label') === 'Natt över sjön')
+      .querySelector('.btn-quiet').click()`);
+    await until("document.querySelector('.codex-modal .btn-danger')");
+    await evaluate("document.querySelector('.codex-modal .btn-danger').click()");
+    await until("document.querySelectorAll('.codex-books .book-card').length === 2");
+    await click('Characters');
+    await click('Nils Eriksson');
+    await until("document.querySelector('.mentions-summary')?.textContent === 'No mentions found.'");
+    await click('Timeline');
+    await until("document.querySelector('.story-filters')");
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.story-books-filter label')]
+      .some(label => label.textContent.includes('Natt över sjön'))`), false);
+    await click('Books');
+    await click('+ Associate books');
+    await until("document.querySelectorAll('.codex-books .book-card').length === 3");
+    await evaluate(`[...document.querySelectorAll('.codex-books .book-card')]
+      .find(card => card.querySelector('.tile').getAttribute('aria-label') === 'Natt över sjön')
+      .querySelector('button').click()`);
+    await until("document.querySelectorAll('.codex-books .book-card').length === 3 && !document.querySelector('.codex-books .book-card button')");
+    await click('Back to Books');
+    assert.ok((await run('records')).books.some(book => book.id === foreignBook.id));
+    await click('⇤ Bookshelf');
+    await click('+ New Codex');
+    await evaluate(`const name = document.querySelector('.codex-modal input');
+      name.value = 'Separate story'; name.dispatchEvent(new Event('input'))`);
+    await click('Save');
+    await until("document.querySelector('.codex-book-title')?.textContent === 'Separate story' && document.querySelector('.codex-sidebar')");
+    const second = await run('records');
+    assert.deepEqual([second.entities, second.categories, second.relationships, second.books], [[], [], [], []]);
+    const reject = async (method, args, code) => {
+      const result = await evaluate(`window.codex[${JSON.stringify(method)}](...${JSON.stringify(args)})`);
+      assert.equal(result.error, code);
+    };
+    const fields = { type: 'character', name: 'Unrelated', aliases: [], description: '', bookIds: [] };
+    await reject('saveEntity', [first.libraryId, null, null, fields], 'conflict');
+    await reject('saveEntity', [second.libraryId, foreign.id, foreign.revision, fields], 'conflict');
+    await reject('saveEntity', [second.libraryId, null, null, { ...fields, bookIds: [foreignBook.id] }], 'recordReference');
+    await reject('boundBook', [second.libraryId, foreignBook.id], 'missing');
+    await click('Timeline');
+    await until("document.querySelector('.story-filters')");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.story-books-filter label')].map(el => el.textContent)"), []);
+    await click('Books');
+    await click('+ Associate books');
+    await until("document.querySelector('.codex-books')?.textContent.includes('Associated with Natt över sjön')");
+    await reject('addBook', ['book-night'], 'bookMembership');
+    await click('Back to Books');
+    await until("document.querySelector('.codex-books')?.textContent.includes('has no associated books')");
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario === 'migration') {
+    const portable = process.env.NEO_CODEX_TEST_LEGACY;
+    const metadata = path.join(portable, 'library.json');
+    const before = await readFile(metadata);
+    await click('New Codex');
+    await until("document.querySelectorAll('.codex-migration input').length === 2");
+    await click('Use one Codex');
+    await evaluate("document.querySelector('.codex-migration input').value = 'Recovered story'");
+    await click('Migrate library');
+    await until("document.querySelector('.codex-modal')");
+    await click('Cancel');
+    assert.deepEqual(await readFile(metadata), before);
+    await click('Migrate library');
+    await until("document.querySelector('.codex-modal .btn-gold')");
+    await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
+    await until("document.querySelector('.codex-cover .tile')");
+    assert.deepEqual(await readFile(path.join(portable, 'library.before-codices.json')), before);
+    await clickAria('Recovered story');
+    await click('Preserved character');
+    assert.deepEqual((await run('records')).entities[0].aliases, ['Original']);
+    await click('⇤ Bookshelf');
+    await click('Rename');
+    await evaluate(`const name = document.querySelector('.codex-modal input');
+      name.value = 'Renamed story'; name.dispatchEvent(new Event('input'))`);
+    await click('Save');
+    await until("document.querySelector('.codex-cover .tile')?.getAttribute('aria-label') === 'Renamed story'");
+    await click('Delete');
+    await click('Cancel');
+    assert.equal((await run('shelf')).stories[0].title, 'Renamed story');
+    await click('Delete');
+    await until("document.querySelector('.codex-modal .btn-danger')");
+    await evaluate("document.querySelector('.codex-modal .btn-danger').click()");
+    await until("!document.querySelector('.codex-cover')");
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario === 'phase3-moved') {
-    await until("document.querySelectorAll('.book-card').length === 3");
+    await openStory();
     await checkPhase3Moved({ evaluate, run });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario === 'phase3') {
-    await until("document.querySelectorAll('.book-card').length === 3");
-    await checkPhase3({ evaluate, until, click, clickAria, menu, run });
+    await until("document.querySelector('.codex-cover .tile')");
+    await checkPhase3({ evaluate, until, click, clickAria, menu, run, resize: (width, height) => window.setSize(width, height) });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario === 'phase2-finalization') {
-    await until("document.querySelectorAll('.book-card').length === 3");
+    await until("document.querySelector('.codex-cover .tile')");
     await checkFinalization({ evaluate, until, click, clickAria, menu, run, setDispatch,
       command: (method, params) => window.webContents.debugger.sendCommand(method, params),
       portable: path.join(path.dirname(source), 'NEO Codex Library') });
@@ -145,7 +268,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario === 'phase2' || scenario === 'phase2-returning') {
-    await until("document.querySelectorAll('.book-card').length === 3");
+    await until("document.querySelector('.codex-cover .tile')");
     await checkWorkspace({ evaluate, until, click, clickAria, menu, run, returning: scenario === 'phase2-returning' });
     assert.deepEqual(remoteRequests, []);
     return;
@@ -153,58 +276,76 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   const custom = process.env.NEO_CODEX_TEST_CUSTOM;
   const portable = scenario === 'custom' ? custom : path.join(path.dirname(source), 'NEO Codex Library');
   if (scenario !== 'returning') {
-    await until("document.querySelector('.setup h1') && !document.querySelector('.setup button').disabled");
-    const swedish = await evaluate("document.documentElement.lang === 'sv'");
-    menu(swedish ? 'Visa' : 'View', swedish ? 'Gränssnittsspråk' : 'Interface language', 'English');
-    const standard = 'Open NEO Library in Documents';
-    await until(`document.documentElement.lang === 'en' && (${control(standard)})?.disabled === false`);
+    await until("document.querySelector('.setup h1')");
+    if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
+    await until("document.documentElement.lang === 'en'");
+    assert.equal(await evaluate("document.querySelector('.setup .location').textContent"),
+      path.join(path.dirname(source), 'NEO Codex Library'));
     if (scenario === 'first') {
-      await click(standard);
-      assert.equal(await evaluate(`(${control(standard)})?.disabled ?? true`), true);
-      await until("document.querySelector('.setup h1')?.textContent === 'Select your NEO Codex Library'");
-      assert.equal(await evaluate("document.querySelector('.setup .location').textContent"), portable);
       await click('Use this location');
+      await click('+ New Codex');
+      await evaluate(`const name = document.querySelector('.codex-modal input');
+        name.value = ${JSON.stringify(story)}; name.dispatchEvent(new Event('input'))`);
+      await click('Save');
+      await until("document.querySelector('.codex-sidebar')");
     } else {
-      const picks = [undefined, source, custom];
       const shown = [];
+      const picks = [undefined, source, custom];
       setPicker(async options => {
         shown.push(options);
         const location = picks.shift();
         return { canceled: !location, filePaths: location ? [location] : [] };
       });
-      await click('Choose another NEO Library…');
-      await until(`(${control(standard)})?.disabled === false`);
-      await click('Choose another NEO Library…');
       await click('Choose another folder…');
-      await until("document.querySelector('.setup select')?.options.length === 3");
+      await click('Choose another folder…');
+      await until("document.getElementById('status').textContent && !document.querySelector('.setup button').disabled");
       const spoof = path.join(path.dirname(custom), 'Unpicked Codex Library');
-      assert.equal((await evaluate(`window.codex.inspectCodex(${JSON.stringify(spoof)})`)).value.location,
-        path.join(path.dirname(source), 'NEO Codex Library'));
-      assert.equal((await evaluate(`window.codex.configure(${JSON.stringify(spoof)})`)).error, 'conflict');
+      assert.equal((await evaluate(`window.codex.chooseCodex(${JSON.stringify(spoof)})`)).value.hasCodex, true);
       await assert.rejects(readdir(spoof), { code: 'ENOENT' });
-      picks.push(custom);
-      await click('Choose another folder…');
-      await until("document.querySelector('.setup select')?.options.length === 3 && !document.querySelector('.setup select').disabled");
-      assert.deepEqual(shown.map(options => options.defaultPath), [source, source, path.dirname(source), path.dirname(source)]);
-      assert.equal(await evaluate(`(${control('Open Codex Library')}).disabled`), true);
-      await evaluate(`const option = document.querySelector('.setup select');
-        option.selectedIndex = 1; option.dispatchEvent(new Event('change'))`);
-      await click('Open Codex Library');
+      assert.deepEqual(shown.map(options => options.defaultPath), Array(3)
+        .fill(path.join(path.dirname(source), 'NEO Codex Library')));
+      menu('View', 'Refresh');
+      await openStory();
     }
   } else {
-    await until("document.querySelectorAll('.book-card').length === 3");
+    await until("document.querySelector('.codex-cover .tile')");
     assert.equal(await evaluate("Boolean(document.querySelector('.setup'))"), false);
     assert.equal(await evaluate("document.documentElement.lang"), 'sv');
     assert.equal(await evaluate("getComputedStyle(document.body).backgroundColor"), 'rgb(239, 237, 232)');
     menu('Visa', 'Gränssnittsspråk', 'English');
     await until("document.documentElement.lang === 'en'");
+    await openStory();
   }
 
+  await click('Books');
+  setPicker(async () => ({ canceled: false, filePaths: [source] }));
+  if (scenario === 'custom') {
+    menu('File', 'Libraries');
+    await click('Locate this NEO Library…');
+    await until("document.querySelector('.codex-modal .btn-gold')");
+    await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
+    await until("document.querySelector('.codex-books canvas')");
+    await click('Done');
+  } else if (scenario !== 'returning') {
+    await click('Open NEO Library…');
+    await until("document.querySelector('.codex-books')?.textContent.includes('Associate books')");
+  }
+  if (scenario === 'first') {
+    await click('+ Associate books');
+    await until("document.querySelectorAll('.book-card').length === 3");
+    for (const title of [story, 'The Forest', 'Unshelved']) {
+      const associate = `[...document.querySelectorAll('.book-card')].find(card => card.querySelector('.tile').getAttribute('aria-label') === ${JSON.stringify(title)})?.querySelector('button')`;
+      await until(`(${associate})?.disabled === false`);
+      await evaluate(`(${associate}).click()`);
+      await until(`[...document.querySelectorAll('.book-card')].some(card => card.querySelector('.tile').getAttribute('aria-label') === ${JSON.stringify(title)} && card.textContent.includes('Associated with this Codex'))`);
+    }
+    await click('Back to Books');
+  }
   await until("document.querySelectorAll('.book-card').length === 3 && Array.from(document.images).filter(img => img.naturalWidth).length === 1 && document.querySelectorAll('canvas').length === 2");
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.shelf')].map(section => [
     section.querySelector('.shelf-label').textContent,
     [...section.querySelectorAll('.tile')].map(tile => tile.getAttribute('aria-label'))
-  ])`), [['Sjöar', ['Natt över sjön']], ['Forest', ['The Forest']], ['Empty shelf', []], ['Unshelved', ['Unshelved']]]);
+  ])`), [['Sjöar', ['Natt över sjön']], ['Forest', ['The Forest']], ['Unshelved', ['Unshelved']]]);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.tile')].map(tile => {
     const rect = tile.getBoundingClientRect();
     return [rect.width, rect.height, tile.querySelector('.b-text').hidden];
@@ -220,10 +361,10 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
       canvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] > 0;
   })`), 'Painted and seeded covers use the upstream layout, local fonts and visible canvas art');
 
-  await evaluate("document.querySelector('.tile').click()");
-  await until("document.querySelector('.codex-book-title')?.textContent === 'Natt över sjön' && document.querySelector('.codex-sidebar')");
+  await click('Characters');
+  await until("document.querySelector('.codex-sidebar')");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
-    ['Characters', 'Locations', 'Objects', 'Events', 'Timeline']);
+    ['Characters', 'Locations', 'Objects', 'Events', 'Timeline', 'Books']);
   assert.equal(await evaluate("Boolean(document.getElementById('manuscript'))"), false);
   assert.equal(await evaluate('Boolean(globalThis.codexExecuted)'), false);
   assert.deepEqual(remoteRequests, []);
@@ -279,7 +420,12 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   const blur = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.blur()`);
   const selectedName = name => until(`document.querySelector('.entity-list-item[aria-current="true"] .entity-list-name')?.textContent === ${JSON.stringify(name)}`);
   const saved = () => until("document.querySelector('.codex-save-state')?.textContent === 'Saved'");
-  const shelf = () => click('⇤ Bookshelf');
+  const link = async title => {
+    await click('+ Link book');
+    await until("document.querySelector('.pop-menu')");
+    await click(title);
+    await until(`[...document.querySelectorAll('.book-chip')].some(chip => chip.textContent.includes(${JSON.stringify(title)}))`);
+  };
   const expandMentions = async bookTitle => {
     await until("document.querySelector('.mentions-toggle') && !document.querySelector('.mentions-toggle').textContent.includes('Looking for mentions') && !document.querySelector('.mentions-toggle').disabled");
     assert.equal(await evaluate("document.querySelector('.occurrence-list')"), null);
@@ -346,6 +492,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await setInput('.entry-description', 'Bär en blå anteckningsbok.');
   await click('Save');
   await selectedName('Åsa Öberg');
+  await link('Natt över sjön');
   assert.deepEqual(await expandMentions(), ['Åsa', 'Åsa Öberg', 'Åsas']);
   const mentionRef = await evaluate("document.querySelector('.mention-chapter-toggle').textContent");
   assert.match(mentionRef, /Chapter 1 · Ängen/u);
@@ -391,6 +538,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await blur('.entry-description');
   await saved();
   await selectedName('North Harbour');
+  await link('Natt över sjön');
   assert.deepEqual(await expandMentions(), ['North Harbour', 'North Harbour’s']);
   await evaluate("document.querySelectorAll('.occurrence')[1].click()");
   await until("document.querySelector('.passage-match')?.textContent === 'North Harbour’s'");
@@ -582,15 +730,12 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await selectedName('The lake');
   await until("[...document.querySelectorAll('.relation-row')].some(row => row.textContent.includes('North Harbour') && row.textContent.includes('Borders'))");
 
-  // Whole library browsing, associating with current book, mention in second book, contextual removal
-  await shelf();
-  await open('The Forest');
-  await click('Whole library');
+  // Search the Codex and associate the same record with a second member book.
+  await click('Characters');
   await setInput('.sidebar-search', 'MS. LAKE');
   await click('Åsa Öberg');
   await selectedName('Åsa Öberg');
-  await click('+ Associate with this book');
-  await until("document.querySelectorAll('.book-chip').length >= 2 && ![...document.querySelectorAll('button')].some(b => b.textContent.includes('Associate with this book'))");
+  await link('The Forest');
   assert.deepEqual(await expandMentions('The Forest'), ['MS. LAKE']);
   const english = await evaluate("[...document.querySelectorAll('.occurrence')].find(o => o.textContent.includes('MS. LAKE')).textContent");
   assert.match(english, /MS\. LAKE/u);
@@ -601,7 +746,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
 
   // Remove book association via contextual chip button
   await evaluate("[...document.querySelectorAll('.book-chip')].find(c => c.textContent.includes('The Forest')).querySelector('.chip-remove').click()");
-  await until("[...document.querySelectorAll('button')].some(b => b.textContent.includes('Associate with this book'))");
+  await until("document.querySelectorAll('.book-chip').length === 1");
   const recordsAfter = await run('records');
   const asa = recordsAfter.entities.find(item => item.type === 'character');
   assert.equal(asa.bookIds.length, 1);
