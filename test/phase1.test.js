@@ -513,7 +513,7 @@ test('new libraries ignore only reserved publication files and keep existing Git
   git('init', '-q');
   const pending = '.codex-publish-' + 'a'.repeat(64) + '-' + randomUUID() + '.tmp';
   const ignored = [pending];
-  for (const dir of ['books', 'entities', 'categories', 'relationships', 'notes']) {
+  for (const dir of ['books', 'entities', 'categories', 'relationships', 'manuscript', 'notes']) {
     await fs.mkdir(path.join(library, dir));
     await fs.writeFile(path.join(library, dir, pending), 'unlinked temporary bytes');
     if (dir !== 'notes') ignored.push(dir + '/' + pending);

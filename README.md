@@ -61,6 +61,7 @@ New Codex libraries get the following root `.gitignore` rules when no file exist
 /entities/.codex-publish-*.tmp
 /categories/.codex-publish-*.tmp
 /relationships/.codex-publish-*.tmp
+/manuscript/.codex-publish-*.tmp
 ```
 
 If a publication file is already tracked, remove its exact verified path from the Git index with `git rm --cached -- <path>`. This leaves the file on disk for any active or recoverable publication. The ignore rules apply once the path leaves the index.

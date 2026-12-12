@@ -1,6 +1,7 @@
-import { fail } from './paths.js';
+import { isStoryMoment } from '../ui/story-date.js';
+import { component, fail } from './paths.js';
 
-export const collections = ['entities', 'categories', 'relationships'];
+export const collections = ['entities', 'categories', 'relationships', 'manuscript'];
 export const uuid = value => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value);
 export const bindingUuid = value => uuid(value) ||
@@ -42,6 +43,25 @@ export function recordData(collection, fields, id) {
   } else if (collection === 'categories') {
     if (!line(fields.name)) throw fail('malformed');
     record = { ...base, name: fields.name.trim() };
+  } else if (collection === 'manuscript') {
+    const { target, moment } = fields;
+    if (!target || !bindingUuid(target.bookId) || !component(target.chapterId) || target.chapterId.length >= 236 ||
+      Object.keys(target).some(key => !['bookId', 'chapterId', 'scene'].includes(key))) throw fail('malformed');
+    record = { ...base, target: { bookId: target.bookId, chapterId: target.chapterId } };
+    if (Object.hasOwn(target, 'scene')) {
+      const scene = target.scene;
+      if (!scene || Object.keys(scene).length !== 1) throw fail('malformed');
+      const { sectionId, fingerprint } = scene;
+      if (line(sectionId)) record.target.scene = { sectionId };
+      else if (typeof fingerprint === 'string' && /^[a-f0-9]{64}$/u.test(fingerprint)) {
+        record.target.scene = { fingerprint };
+      } else throw fail('malformed');
+    }
+    if (Object.hasOwn(fields, 'moment')) {
+      if (!isStoryMoment(moment)) throw fail('malformed');
+      record.moment = { date: moment.date };
+      if (moment.time) record.moment.time = moment.time;
+    }
   } else {
     const { entityIds, descriptions } = fields;
     if (!arrayOf(entityIds, uuid, 2) || entityIds.length !== 2 ||
@@ -93,6 +113,9 @@ export function validateReferences(collection, record, previous, catalog, bookId
       (record.categoryId && record.categoryId !== previous?.categoryId && !known('categories', record.categoryId))) {
       throw fail('recordReference');
     }
+  } else if (collection === 'manuscript' &&
+    record.target.bookId !== previous?.target.bookId && !bookIds.has(record.target.bookId)) {
+    throw fail('recordReference');
   } else if (collection === 'relationships' &&
     record.entityIds.some(id => !previous?.entityIds.includes(id) && !known('entities', id))) {
     throw fail('recordReference');

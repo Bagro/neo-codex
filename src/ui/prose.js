@@ -27,7 +27,7 @@ export function parseProse(html, sectionIds, story = true) {
   const known = new Set(sectionIds);
   const claimed = new Set();
   const scenes = [];
-  let scene = { sectionId: null, blocks: [] };
+  let scene = { sectionId: null, sectionIds: [], blocks: [] };
   let pending = '';
   function flush() {
     for (const line of pending.split('\n')) {
@@ -41,14 +41,17 @@ export function parseProse(html, sectionIds, story = true) {
     if (story && node.nodeType === 1 && node.matches('p.scene-break') && text.trim() === '***') {
       flush();
       scenes.push(scene);
-      scene = { sectionId: null, blocks: [] };
+      scene = { sectionId: null, sectionIds: [], blocks: [] };
       continue;
     }
     if (!text.trim() && node.nodeType === 1 && node.tagName !== 'BR' && !breaks.has(node.tagName)) continue;
     const id = node.nodeType === 1 ? node.getAttribute('data-sec-id') : null;
-    if (story && !scene.sectionId && known.has(id) && !claimed.has(id)) {
-      scene.sectionId = id;
-      claimed.add(id);
+    if (story && known.has(id)) {
+      if (!scene.sectionIds.includes(id)) scene.sectionIds.push(id);
+      if (!scene.sectionId && !claimed.has(id)) {
+        scene.sectionId = id;
+        claimed.add(id);
+      }
     }
     if (node.nodeType === 1 && breaks.has(node.tagName)) {
       flush();

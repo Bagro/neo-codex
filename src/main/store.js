@@ -310,7 +310,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
 
   async function loadRecords(state) {
     const problems = [];
-    const catalog = { entities: [], categories: [], relationships: [], problems };
+    const catalog = { problems, ...Object.fromEntries(collections.map(collection => [collection, []])) };
     const entries = [];
     const usedIds = new Set([state.data.id, ...state.data.sources,
       ...state.names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))]);
