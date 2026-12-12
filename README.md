@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-Phase 2 is complete and formally accepted by the owner. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The owner approved the Codex-centered architecture after successfully migrating an existing library. Phase 3 remains open for final visual evaluation and independent technical review. [Review, acceptance and open verification](docs/phase-2-review.md)
+Phase 2 is complete and formally accepted by the owner. The owner approved the Phase 3 Codex-centered architecture, visual design and functional direction. The independent review of `b40ac5d` found no blockers and confirmed Codex isolation. Phase 3 remains open for targeted independent re-review and final owner approval. [Phase 2 acceptance](docs/phase-2-review.md) · [Phase 3 review and verification](docs/phase-3-review.md)
 
 ## Run and test
 
@@ -41,7 +41,7 @@ Use fully local folders on a filesystem that supports hard links for the Codex L
 
 ### Migrate a Phase 1–3 library
 
-Copy the portable library or commit it to Git, then open it in Codex. The migration screen can assign the collection to one named Codex. To split it, add the intended Codices, assign each book and explicitly resolve records with missing or ambiguous ownership. Keep linked categories, relationship endpoints and event manuscript references together. Review and confirm before publication. Migration keeps the original files and IDs and writes a recoverable copy of the old library metadata. Reopening after an interruption either offers migration again or shows the completed overview. [Storage, migration and recovery](docs/architecture.md#migration-and-recovery)
+Copy the portable library or commit it to Git, then open it in Codex. The migration screen can assign the collection to one named Codex. To split it, add the intended Codices and assign each book. Keep each book with its associated entities and manuscript references, and keep linked categories, relationship endpoints and event references together. If the proposed split crosses a boundary, adjust the assignments in the migration plan or use one Codex. Migration keeps the original files and IDs and writes a recovery copy of the version 1 metadata. After an interruption, refresh and review the plan if migration is still offered. [Storage, migration and recovery](docs/architecture.md#migration-and-recovery)
 
 ### Phase 3 owner evaluation
 
@@ -51,7 +51,7 @@ Use disposable local libraries and launch with `npm start`. In an existing insta
 2. Connect NEO from **Books**. Associate two books with the first Codex and one with the second. Check covers and shelf order. Attempt to add a book already assigned to the other Codex. Move one book between shelves in the disposable NEO Library and refresh.
 3. Open a book from **Books** and set a chapter date. Add a scene time and override another scene date. Link an event to more than one book, including a scene with a long excerpt, and verify that the dialog fits at a smaller window size.
 4. In the Timeline, select several books, entry types or entities. Check that Scenes and Events can appear together, and that standalone records remain eligible with Books set to **All**. Check chapter and mixed timed/untimed scene order, ages, mentions and **Undated**. Switch views and Codices, then restart and reopen the same Codex to check restoration. Use **Reset filters** to clear Timeline selections while retaining the entity views. Remove and then reassociate a book. Check that book filtering and mentions respect active membership and that the dates and references return. Temporarily move the disposable NEO Library and confirm the independent views still work.
-5. In a separate copy of a pre-revision library, exercise migration into one Codex or a split. For manual relinking, edit an unoutlined scene in a disposable manuscript and use **View → Refresh** before relinking the unresolved reference. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
+5. In a separate copy of a pre-revision library, exercise migration into one Codex or a split. If NEO adds a persistent ID to a uniquely matching fingerprint reference in its original chapter, refresh and choose **Use persistent scene ID** in Manuscript structure. For manual relinking, edit the prose of an unoutlined scene in a disposable manuscript and use **View → Refresh** before relinking the unresolved reference. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
 
 ### Run checks
 
@@ -61,7 +61,7 @@ npm run test:desktop
 npm run package
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, timeline filters and workspace restoration across view changes and restarts. The restoration scenarios compare the authored tree before and after the checks. `npm run package` builds an unpacked development package for the host system under `dist/`.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The restoration scenarios compare the authored tree before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. `npm run package` builds an unpacked development package for the host system under `dist/`.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
@@ -87,6 +87,7 @@ If a publication file is already tracked, remove its exact verified path from th
 - [Architecture and storage](docs/architecture.md)
 - [Roadmap and approval gate](docs/roadmap.md)
 - [Phase 2 review and corrections](docs/phase-2-review.md)
+- [Phase 3 review and corrections](docs/phase-3-review.md)
 
 ## License
 

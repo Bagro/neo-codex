@@ -101,3 +101,12 @@ export function indexReferences(records, indexes) {
   }
   return { byId, byTarget };
 }
+
+export function persistentSceneTarget(record, resolved, index) {
+  if (!record?.target.scene?.fingerprint || resolved?.status !== 'resolved') return;
+  const { chapter, scene } = resolved;
+  if (chapter.chapter.id !== record.target.chapterId || scene?.sectionIds.length !== 1) return;
+  const target = { ...record.target, scene: { sectionId: scene.sectionIds[0] } };
+  const persistent = resolveReference(target, index);
+  if (persistent.status === 'resolved' && persistent.chapter === chapter && persistent.scene === scene) return target;
+}

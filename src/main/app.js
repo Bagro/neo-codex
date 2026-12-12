@@ -16,7 +16,9 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
-  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary']);
+  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership',
+  'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
+  'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
 app.commandLine.appendSwitch('disable-background-networking');
@@ -167,7 +169,8 @@ async function start() {
         return { value: await (testDispatch ? testDispatch(name, dispatch) : dispatch()) };
       } catch (error) {
         if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
-        return { error: publicErrors.has(error.code) ? error.code : issue(error) };
+        const code = publicErrors.has(error.code) ? error.code : issue(error);
+        return { error: code, ...(name === 'migrate' && error.details ? { details: error.details } : {}) };
       }
     });
   }
@@ -231,7 +234,7 @@ async function start() {
     await smoke(window, () => window.loadURL(homePage), run,
       picker => { pickDirectory = picker; }, confirm => { confirmReset = confirm; },
       dispatch => { testDispatch = dispatch; });
-    console.log(`Desktop checks passed (Electron ${process.versions.electron})`);
+    console.log(`Electron ${process.versions.electron}`);
     app.exit(0);
   }
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) show(); });

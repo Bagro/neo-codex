@@ -23,6 +23,9 @@
 
 - The owner confirmed successful hands-on migration and approved the Codex-centered direction. Final owner revisions request workspace preferences in the local profile, chronology where author-assigned dates and times take precedence, and persistent multi-selection Timeline filters. [Migration](../docs/architecture.md#migration-and-recovery) · [Workspace preferences](../docs/architecture.md#workspace-preferences) · [Timeline](../docs/architecture.md#timeline-workspace)
 
+- The owner approved the Phase 3 visual design and functional direction. In mixed-time groups, leading untimed scenes display at the start of the date group. Explicit chronology takes precedence and presentation order carries no inferred timestamp. The owner authorized migration recovery and ownership corrections and safe promotion of scene references before targeted re-review. [Phase 3 review](../docs/phase-3-review.md)
+- Keep NEO Codex focused on the owner's actual writing workflow. Prioritize visual relationship maps and parallel timelines on shared chronology in future development. Optional local reference images, Markdown export and author-driven per-Codex calendars are future features. Internal text links have no planned implementation. [Product vision](../docs/product-vision.md#product-boundaries) · [Future priorities](../docs/roadmap.md#future-priorities)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
@@ -30,5 +33,5 @@
 
 ## Pending owner decisions
 
-- Complete final owner visual evaluation of the Phase 3 UI/UX refinement pass (Codex Library overview book cards with deterministic ID-derived colors and contextual `⋯` menus, Books contextual menu and alignment, Events date/reference refinements, Timeline visual hierarchy and filter summaries, and Manuscript structure hierarchy). Independent technical review and Phase 3 approval remain pending. [Architecture](../docs/architecture.md#phase-2-book-workspace) · [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
+- Phase 3 final approval follows targeted independent re-review of the corrections. [Phase 3 review](../docs/phase-3-review.md)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

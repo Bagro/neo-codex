@@ -40,7 +40,7 @@ export function libraryBytes({ id, sources, codices, books, legacy }) {
 }
 
 export function migrationOwnership(state, catalog, plan) {
-  if (!Array.isArray(plan?.names) || !plan.names.length || !plan.names.every(storyName)) throw fail('malformed');
+  if (!Array.isArray(plan?.names) || !plan.names.length || !Array.from(plan.names).every(storyName)) throw fail('malformed');
   const ids = plan.names.map(() => randomUUID());
   const result = emptyOwnership();
   ids.forEach((id, index) => { result.codices[id] = { name: plan.names[index].trim() }; });
@@ -56,24 +56,29 @@ export function migrationOwnership(state, catalog, plan) {
     if (!owner) throw fail('migrationAssignment');
     result.books[binding.id] = { owner, active: true };
   }
-  const assign = (record, hints = []) => {
-    const suggested = [...new Set(hints)];
-    const owner = choice(plan.records, record.id) || (suggested.length === 1 ? suggested[0] : undefined);
+  const assign = (record, links, ownerOf, errorCode) => {
+    const known = links.map(id => [id, ownerOf(id)]).filter(([, owner]) => owner);
+    const owner = choice(plan.records, record.id) || known[0]?.[1];
     if (!owner) throw fail('migrationAssignment');
+    const conflict = known.find(([, linkedOwner]) => linkedOwner !== owner);
+    if (conflict) throw Object.assign(fail(errorCode), { details: { record: record.id, linked: conflict[0] } });
     result.legacy[record.id] = owner;
   };
-  const bookOwners = ids => ids.map(id => result.books[id]?.owner);
-  for (const { record } of catalog.manuscript) assign(record, bookOwners([record.target.bookId]));
-  for (const { record } of catalog.entities) assign(record, bookOwners(record.bookIds));
-  for (const { record } of catalog.categories) assign(record, catalog.entities
-    .filter(item => item.record.categoryId === record.id).map(item => result.legacy[item.record.id]));
-  for (const { record } of catalog.relationships) assign(record, record.entityIds.map(id => result.legacy[id]));
-  const sharesOwner = (record, ids) => ids.every(id => !result.legacy[id] || result.legacy[id] === result.legacy[record.id]);
-  for (const { record } of catalog.entities) {
-    if (!sharesOwner(record, [record.categoryId, ...(record.manuscriptIds || [])])) throw fail('migrationBoundary');
+  const bookOwner = id => result.books[id]?.owner;
+  const recordOwner = id => result.legacy[id];
+  for (const { record } of catalog.manuscript) {
+    assign(record, [record.target.bookId], bookOwner, 'migrationManuscriptBook');
   }
+  for (const { record } of catalog.entities) assign(record, record.bookIds, bookOwner, 'migrationEntityBooks');
+  for (const { record } of catalog.categories) assign(record, catalog.entities
+    .filter(item => item.record.categoryId === record.id).map(item => item.record.id), recordOwner, 'migrationBoundary');
   for (const { record } of catalog.relationships) {
-    if (!sharesOwner(record, record.entityIds)) throw fail('migrationBoundary');
+    assign(record, record.entityIds, recordOwner, 'migrationRelationship');
+  }
+  for (const { record } of catalog.entities) {
+    const linked = [record.categoryId, ...(record.manuscriptIds || [])].find(id =>
+      recordOwner(id) && recordOwner(id) !== recordOwner(record.id));
+    if (linked) throw Object.assign(fail('migrationBoundary'), { details: { record: record.id, linked } });
   }
   return result;
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -135,25 +136,118 @@ test('legacy migration rejects ambiguous ownership and requires co-location of r
   const event = await store.changeRecord(id, 'entities', null, null, { ...character('Standalone'), type: 'event', manuscriptIds: [] });
   const edge = await store.changeRecord(id, 'relationships', null, null,
     { entityIds: [person, location], descriptions: { [person]: 'From A', [location]: 'From B' } });
+  const manuscript = await store.changeRecord(id, 'manuscript', null, null,
+    { target: { bookId: a, chapterId: 'chapter' } });
+  const both = await store.changeRecord(id, 'entities', null, null, character('Both', [a, b]));
   const before = await tree(portable);
   const { revision } = await store.migration();
-  const plan = { revision, names: ['One', 'Two'], books: { [a]: 0, [b]: 1 }, records: {} };
+  const plan = { revision, names: ['One', 'Two'], books: { [a]: 0, [b]: 1 }, records: { [event]: 1 } };
+  await assert.rejects(store.migrate(plan), { code: 'migrationEntityBooks', details: { record: both, linked: b } });
+  assert.deepEqual(await tree(portable), before);
+  const bothRecord = (await store.records()).entities.find(item => item.id === both);
+  await store.changeRecord(id, 'entities', both, bothRecord.revision, character('Both', [a]));
+  plan.revision = (await store.migration()).revision;
+  const regrouping = await tree(portable);
+  delete plan.records[event];
   await assert.rejects(store.migrate(plan), { code: 'migrationAssignment' });
   plan.records = { [event]: 1, [edge]: 0 };
-  await assert.rejects(store.migrate(plan), { code: 'migrationBoundary' });
-  assert.deepEqual(await tree(portable), before);
+  await assert.rejects(store.migrate(plan), { code: 'migrationRelationship', details: { record: edge, linked: location } });
   plan.records[location] = 0;
+  await assert.rejects(store.migrate(plan), { code: 'migrationEntityBooks', details: { record: location, linked: b } });
+  delete plan.records[location];
+  plan.records[manuscript] = 1;
+  await assert.rejects(store.migrate(plan), { code: 'migrationManuscriptBook', details: { record: manuscript, linked: a } });
+  assert.deepEqual(await tree(portable), regrouping);
+  delete plan.records[manuscript];
+  plan.books[b] = 0;
+  plan.records[edge] = 1;
+  await assert.rejects(store.migrate(plan), {
+    code: 'migrationRelationship', details: { record: edge, linked: [person, location].sort()[0] }
+  });
+  plan.records[edge] = 0;
   await store.migrate(plan);
   const migrated = await store.load();
   const one = Object.keys(migrated.data.codices).find(id => migrated.data.codices[id].name === 'One');
   assert.deepEqual((await store.records(one)).relationships[0].descriptions, { [person]: 'From A', [location]: 'From B' });
-  assert.deepEqual((await store.records(one)).books.map(item => item.id), [a]);
+  assert.deepEqual((await store.records(one)).books.map(item => item.id), [a, b]);
   assert.deepEqual((await store.records(one)).entities.find(item => item.id === location).bookIds, [b]);
   const after = await tree(portable);
-  assert.deepEqual(after.filter(([name]) => !name.startsWith('library')), before.filter(([name]) => name !== 'library.json'));
+  assert.deepEqual(after.filter(([name]) => !name.startsWith('library')), regrouping.filter(([name]) => name !== 'library.json'));
   assert.deepEqual(after.find(([name]) => name === 'library.before-codices.json')[1],
     before.find(([name]) => name === 'library.json')[1]);
-  await assert.rejects(store.migrate(plan), { code: 'conflict' });
+  await assert.rejects(store.migrate(plan), { code: 'migrationChanged' });
+});
+
+test('stale migration recovery copies survive source changes, interrupted retries and external metadata edits', async t => {
+  const { portable } = await paths(t);
+  const metadata = path.join(portable, 'library.json');
+  const backup = path.join(portable, 'library.before-codices.json');
+  const archive = bytes => path.join(portable, 'library.before-codices.' +
+    createHash('sha256').update(bytes).digest('hex') + '.json');
+  const store = await openStore(portable, () => []);
+  const initial = await store.load();
+  const entity = await store.changeRecord(initial.data.id, 'entities', null, null, character('Preserved'));
+  const entityPath = path.join(portable, 'entities', entity + '.json');
+  const authored = await fs.readFile(entityPath);
+  await fs.writeFile(backup, initial.metadata);
+  const plan = { revision: (await store.migration()).revision, names: ['All'] };
+
+  await store.addSource(initial);
+  const changed = await fs.readFile(metadata);
+  await assert.rejects(store.migrate(plan), { code: 'migrationChanged' });
+  assert.deepEqual(await fs.readFile(backup), initial.metadata);
+
+  const external = Buffer.from(JSON.stringify({ ...JSON.parse(changed), sources: [...JSON.parse(changed).sources, randomUUID()] }));
+  const interrupted = await openStore(portable, () => [], {
+    link: async (temp, target) => {
+      await fs.link(temp, target);
+      if (target === archive(initial.metadata)) await fs.writeFile(metadata, external);
+    }
+  });
+  plan.revision = (await interrupted.migration()).revision;
+  await assert.rejects(interrupted.migrate(plan), { code: 'migrationChanged' });
+  assert.equal((await store.load()).data.version, 1);
+  assert.deepEqual(await fs.readFile(backup), initial.metadata);
+  assert.deepEqual(await fs.readFile(archive(initial.metadata)), initial.metadata);
+
+  // An unrelated occupant must survive, even when it uses the intended archive name.
+  const occupied = Buffer.from('keep this file');
+  await fs.writeFile(archive(initial.metadata), occupied);
+  plan.revision = (await store.migration()).revision;
+  await assert.rejects(store.migrate(plan), { code: 'migrationRecovery' });
+  assert.deepEqual(await fs.readFile(archive(initial.metadata)), occupied);
+  assert.deepEqual(await fs.readFile(backup), initial.metadata);
+  assert.deepEqual(await fs.readFile(metadata), external);
+  await fs.writeFile(archive(initial.metadata), initial.metadata);
+
+  await store.migrate(plan);
+  const migrated = await store.load();
+  assert.equal(migrated.data.version, 2);
+  assert.deepEqual(migrated.data.sources, JSON.parse(external).sources.sort());
+  assert.deepEqual(await fs.readFile(archive(initial.metadata)), initial.metadata);
+  assert.deepEqual(await fs.readFile(backup), external);
+  assert.deepEqual(await fs.readFile(entityPath), authored);
+  assert.equal((await store.records(Object.keys(migrated.data.codices)[0])).entities[0].id, entity);
+  await assert.rejects(store.migrate(plan), { code: 'migrationChanged' });
+  assert.deepEqual(await fs.readFile(backup), external);
+});
+
+test('migration recovery refuses an unrelated or non-legacy recovery copy', async t => {
+  const { portable } = await paths(t);
+  const store = await openStore(portable, () => []);
+  const state = await store.load();
+  const plan = { revision: (await store.migration()).revision, names: ['All'] };
+  const backup = path.join(portable, 'library.before-codices.json');
+  for (const data of [
+    { ...state.data, id: randomUUID() },
+    { ...state.data, version: 2, codices: {}, books: {}, legacy: {} }
+  ]) {
+    const bytes = Buffer.from(JSON.stringify(data));
+    await fs.writeFile(backup, bytes);
+    await assert.rejects(store.migrate(plan), { code: 'migrationRecovery' });
+    assert.deepEqual(await fs.readFile(backup), bytes);
+    assert.deepEqual((await store.load()).metadata, state.metadata);
+  }
 });
 
 test('migration resumes with an already published recovery copy and preserves stable dated reference IDs', async t => {
@@ -171,16 +265,29 @@ test('migration resumes with an already published recovery copy and preserves st
     { ...character('Event'), type: 'event', manuscriptIds: [manuscriptId] });
 
   const backup = path.join(portable, 'library.before-codices.json');
-  await fs.writeFile(backup, state.metadata);
   const preview = await store.migration();
   const stale = await store.changeRecord(id, 'entities', null, null, character('New record'));
-  await assert.rejects(store.migrate({ revision: preview.revision, names: ['All'] }), { code: 'conflict' });
+  await assert.rejects(store.migrate({ revision: preview.revision, names: ['All'] }), { code: 'migrationChanged' });
+  const interrupted = await openStore(portable, () => [], {
+    link: async (temp, target) => {
+      await fs.link(temp, target);
+      if (target === backup) {
+        const eventPath = path.join(portable, 'entities', eventId + '.json');
+        const record = JSON.parse(await fs.readFile(eventPath));
+        await fs.writeFile(eventPath, JSON.stringify({ ...record, description: 'External edit' }));
+      }
+    }
+  });
+  const current = await interrupted.migration();
+  await assert.rejects(interrupted.migrate({ revision: current.revision, names: ['All'] }), { code: 'migrationChanged' });
   assert.equal((await store.load()).data.version, 1);
+  assert.deepEqual(await fs.readFile(backup), state.metadata);
   await store.migrate({ revision: (await store.migration()).revision, names: ['All'] });
   const [owner] = Object.keys((await store.load()).data.codices);
   const catalog = await store.records(owner);
   assert.deepEqual(catalog.books.map(book => book.id), [bookId]);
   assert.ok(catalog.entities.some(item => item.id === stale));
+  assert.equal(catalog.entities.find(item => item.id === eventId).description, 'External edit');
   assert.deepEqual(catalog.entities.find(item => item.id === eventId).manuscriptIds, [manuscriptId]);
   assert.deepEqual(catalog.manuscript.find(item => item.id === manuscriptId).moment, { date: '1920-01-03' });
   assert.deepEqual(await fs.readFile(backup), state.metadata);

@@ -13,8 +13,10 @@ NEO Codex is a standalone story bible. Each Codex holds the people, places, obje
 
 ## Product boundaries
 
+NEO Codex is an opinionated story bible shaped by the owner's actual writing workflow. That workflow defines the scope of the open-source project and guides which worldbuilding features belong in it.
+
 The NEO Library is strictly read-only. A separate NEO Codex Library holds portable authored data and library metadata. Authors can inspect and version their records with ordinary tools. Machine-specific preferences and runtime data live in the OS per-user application data directory. Codex runs offline on Linux, macOS and Windows and offers Swedish and English from the beginning.
 
 Reuse selected NEO styling and interactions within Codex's own identity and navigation. Keep creation flows short and let a description carry detail before adding structured fields. Dashboards, mandatory templates, writing tools, accounts, cloud services, subscriptions and AI are outside the product.
 
-The owner formally accepted Phase 2 after the redesigned workspace passed hands-on evaluation and the final corrections passed independent targeted re-review. The owner authorized Phase 3 dates, manuscript references, events and Timeline. The owner approved the standalone Codex architecture in Phase 3. The revised workspace is at the owner evaluation gate, ahead of dedicated visual refinement and independent technical review. [Phase 2 acceptance](phase-2-review.md#targeted-re-review-and-owner-acceptance)
+The owner formally accepted Phase 2 after the redesigned workspace passed hands-on evaluation and the final corrections passed independent targeted re-review. For Phase 3, the owner approved the standalone Codex architecture, visual design and functional direction. The Phase 3 corrections await targeted independent re-review and final owner approval. [Phase 2 acceptance](phase-2-review.md#targeted-re-review-and-owner-acceptance) · [Phase 3 review](phase-3-review.md)

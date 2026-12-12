@@ -60,7 +60,7 @@ function setLabels() {
 
 async function invoke(name, ...args) {
   const response = await window.codex[name](...args);
-  if (response.error) throw new Error(response.error);
+  if (response.error) throw Object.assign(new Error(response.error), { details: response.details });
   return response.value;
 }
 
@@ -375,7 +375,12 @@ async function renderMigration(panel) {
   const records = {};
   const books = {};
   const entityNames = new Map(data.entities.map(item => [item.id, item.name]));
-  const bookNames = new Map(data.books.map(item => [item.id, item.lastKnownTitle]));
+  const labels = new Map(data.books.map(item => [item.id, titleOf({ title: item.lastKnownTitle })]));
+  for (const item of [...data.entities, ...data.categories, ...data.relationships, ...data.manuscript]) {
+    labels.set(item.id, item.name || item.entityIds?.map(id => entityNames.get(id) || id).join(' ↔ ') ||
+      [labels.get(item.target.bookId) || item.target.bookId, item.target.chapterId].join(' · '));
+  }
+  const labelFor = id => labels.has(id) ? labels.get(id) + ' · ' + id : id;
   function assignments() {
     assignmentRows.replaceChildren();
     if (names.length === 1) return;
@@ -391,17 +396,13 @@ async function renderMigration(panel) {
       field.append(select);
       assignmentRows.append(field);
     }
-    for (const item of data.books) row(titleOf({ title: item.lastKnownTitle }) + ' · ' + item.id, item, books, false);
+    for (const item of data.books) row(labelFor(item.id), item, books, false);
     for (const collection of ['entities', 'categories', 'relationships', 'manuscript']) {
       if (!data[collection].length) continue;
       const title = { entities: 'migrationEntities', categories: 'category', relationships: 'relationships',
         manuscript: 'manuscriptReferences' }[collection];
       assignmentRows.append(node('h2', t(title)));
-      for (const item of data[collection]) {
-        const label = item.name || item.entityIds?.map(id => entityNames.get(id) || id).join(' ↔ ') ||
-          [bookNames.get(item.target.bookId) || item.target.bookId, item.target.chapterId].join(' · ');
-        row(label + ' · ' + item.id, item, records, true);
-      }
+      for (const item of data[collection]) row(labelFor(item.id), item, records, true);
     }
   }
   function addName() {
@@ -416,29 +417,35 @@ async function renderMigration(panel) {
   }
   addName();
   const actions = node('div', '', 'codex-actions');
+  const feedback = node('p', '', 'story-form-error');
+  feedback.setAttribute('role', 'alert');
+  const submit = button(t('migrateAction'), async () => {
+    const plan = { revision: data.revision, names: names.map(input => input.value), books: { ...books }, records: { ...records } };
+    if (plan.names.some(name => !name.trim())) {
+      feedback.textContent = t('nameRequired');
+      return;
+    }
+    if (!await confirm({ title: t('migrateAction'), message: t('confirmMigration'), confirmLabel: t('migrateAction') })) return;
+    submit.disabled = true;
+    try {
+      shelf = await invoke('migrate', plan);
+      status.textContent = '';
+      render();
+    } catch (error) {
+      const { record, linked } = error.details || {};
+      feedback.textContent = t(error.message, { record: labelFor(record), linked: labelFor(linked) });
+    } finally {
+      submit.disabled = false;
+    }
+  }, 'btn-gold');
   actions.append(button(t('newStoryCodex'), addName, 'btn-quiet'),
     button(t('migrationUseOne'), () => {
       names.splice(1);
       while (nameRows.children.length > 1) nameRows.lastElementChild.remove();
       for (const map of [books, records]) for (const id of Object.keys(map)) delete map[id];
       assignments();
-    }, 'btn-quiet'),
-    button(t('migrateAction'), async () => {
-      const plan = { revision: data.revision, names: names.map(input => input.value), books, records };
-      if (plan.names.some(name => !name.trim())) {
-        status.textContent = t('nameRequired');
-        return;
-      }
-      if (!await confirm({ title: t('migrateAction'), message: t('confirmMigration'), confirmLabel: t('migrateAction') })) return;
-      try {
-        shelf = await invoke('migrate', plan);
-        status.textContent = '';
-        render();
-      } catch (error) {
-        status.textContent = t(error.message);
-      }
-    }, 'btn-gold'));
-  panel.append(nameRows, actions, assignmentRows);
+    }, 'btn-quiet'), submit);
+  panel.append(nameRows, actions, feedback, assignmentRows);
 }
 
 function renderShelf() {

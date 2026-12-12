@@ -14,8 +14,10 @@ const documents = path.join(root, 'Documents');
 const profile = path.join(root, 'profile');
 const custom = path.join(root, 'Existing Codex Library');
 const migrationLibrary = path.join(root, 'Legacy Codex Library');
+const results = [];
 
-async function launch(scenario, localProfile = profile) {
+async function launch(scenario, localProfile = profile, verify = async () => {}) {
+  console.log(`RUN  ${scenario}`);
   const child = spawn(process.env.NEO_CODEX_TEST_ELECTRON || require('electron'),
     [fileURLToPath(new URL('../', import.meta.url)), '--disable-background-networking'], {
       env: {
@@ -36,6 +38,13 @@ async function launch(scenario, localProfile = profile) {
       child.once('exit', (code, signal) => resolve({ code, signal }));
     });
     if (code !== 0) throw new Error(`Electron smoke scenario ${scenario} exited with ${signal || code}`);
+    await verify();
+    results.push(true);
+    console.log(`PASS ${scenario}`);
+  } catch (error) {
+    results.push(false);
+    console.error(`FAIL ${scenario}`);
+    throw error;
   } finally {
     clearTimeout(timer);
   }
@@ -50,8 +59,9 @@ try {
   await launch('returning');
   await cp(path.join(documents, 'NEO Codex Library'), custom, { recursive: true });
   const before = await tree(custom);
-  await launch('custom', path.join(root, 'second-profile'));
-  assert.deepEqual(await tree(custom), before);
+  await launch('custom', path.join(root, 'second-profile'), async () => {
+    assert.deepEqual(await tree(custom), before);
+  });
   const brokenProfile = path.join(root, 'broken-profile');
   await mkdir(brokenProfile);
   await writeFile(path.join(brokenProfile, 'settings.json'), '{');
@@ -74,11 +84,14 @@ try {
     '<p>M\u200bS. <em>LAKE</em> turned. Ms. Lakewood stayed.</p>');
   const portable = path.join(documents, 'NEO Codex Library');
   const original = await tree(portable);
-  await launch('phase2');
-  const updated = await tree(portable);
-  assert.deepEqual(updated.filter(([name]) => ['.gitattributes', '.gitignore', 'books', 'library.json'].includes(name)), original);
-  await launch('phase2-returning');
-  assert.deepEqual(await tree(portable), updated);
+  let updated;
+  await launch('phase2', profile, async () => {
+    updated = await tree(portable);
+    assert.deepEqual(updated.filter(([name]) => ['.gitattributes', '.gitignore', 'books', 'library.json'].includes(name)), original);
+  });
+  await launch('phase2-returning', profile, async () => {
+    assert.deepEqual(await tree(portable), updated);
+  });
   await launch('phase2-finalization');
 
   // Use one outlined scene and distinct unoutlined prose for the story workflow.
@@ -98,15 +111,37 @@ try {
   await writeFile(path.join(path.dirname(night), 'ch-b.html'),
     '<p>A new opening.</p>' + marker + '<p data-sec-id="sec-one">Moved outlined scene, edited.</p>');
   await writeFile(path.join(path.dirname(night), 'ch-z.html'), '<p>Repeated chorus.</p>');
-  await launch('phase3-moved');
-  assert.deepEqual(await tree(portable), authored);
+  await launch('phase3-moved', profile, async () => {
+    assert.deepEqual(await tree(portable), authored);
+  });
   await launch('isolation');
 
+  novel.sectionNotes['ch-b'].push({ id: 'sec-new' });
+  await writeFile(novelMetadata, JSON.stringify(novel));
+  await writeFile(night, '<p>Repeated chorus.</p>');
+  await writeFile(path.join(path.dirname(night), 'ch-b.html'),
+    '<p data-sec-id="sec-new">Nils Eriksson returned to the harbour.</p>' + marker +
+    '<p data-sec-id="sec-one">Moved outlined scene, edited.</p>');
+  await launch('phase3-promotion');
+
   const legacy = await openStore(migrationLibrary, () => []);
-  const { libraryId } = await legacy.records();
+  const legacyState = await legacy.load();
+  await writeFile(path.join(migrationLibrary, 'library.before-codices.json'), legacyState.metadata);
+  const sourceId = await legacy.addSource(legacyState);
+  await legacy.syncBindings(await legacy.load(), sourceId, [
+    { id: 'book-a', title: 'Book A' }, { id: 'book-b', title: 'Book B' }
+  ]);
+  const { books, libraryId } = await legacy.records();
   const id = await legacy.changeRecord(libraryId, 'entities', null, null, {
     type: 'character', name: 'Preserved character', aliases: ['Original'], description: '', bookIds: []
   });
+  const endpoints = [];
+  for (const book of books) {
+    endpoints.push(await legacy.changeRecord(libraryId, 'entities', null, null, {
+      type: 'character', name: book.lastKnownTitle + ' character', aliases: [], description: '', bookIds: [book.id]
+    }));
+  }
+  await legacy.changeRecord(libraryId, 'relationships', null, null, { entityIds: endpoints, descriptions: {} });
   const migrating = path.join(root, 'migration-profile');
   await mkdir(migrating);
   await writeFile(path.join(migrating, 'settings.json'), JSON.stringify({
@@ -114,8 +149,9 @@ try {
   }));
   const record = path.join(migrationLibrary, 'entities', id + '.json');
   const bytes = await readFile(record);
-  await launch('migration', migrating);
-  assert.deepEqual(await readFile(record), bytes);
+  await launch('migration', migrating, async () => {
+    assert.deepEqual(await readFile(record), bytes);
+  });
 
   const workspaceLibrary = path.join(root, 'Workspace Codex Library');
   const workspaceProfile = path.join(root, 'workspace-profile');
@@ -139,17 +175,21 @@ try {
     version: 1, codex: workspaceLibrary, paths: {}, language: 'en'
   }));
   const workspaceBefore = await tree(workspaceLibrary);
-  await launch('preferences-switching', workspaceProfile);
-  assert.deepEqual(await tree(workspaceLibrary), workspaceBefore);
-  await launch('preferences-returning', workspaceProfile);
-  assert.deepEqual(await tree(workspaceLibrary), workspaceBefore);
+  await launch('preferences-switching', workspaceProfile, async () => {
+    assert.deepEqual(await tree(workspaceLibrary), workspaceBefore);
+  });
+  await launch('preferences-returning', workspaceProfile, async () => {
+    assert.deepEqual(await tree(workspaceLibrary), workspaceBefore);
+  });
   const selected = (await workspaces.records(firstWorkspace)).entities.find(entity => entity.name === 'Keeper 01');
   await workspaces.changeRecord(workspaceLibraryId, 'entities', selected.id, selected.revision, null,
     { codexId: firstWorkspace });
   const afterDeletion = await tree(workspaceLibrary);
-  await launch('preferences-invalid', workspaceProfile);
-  assert.deepEqual(await tree(workspaceLibrary), afterDeletion);
-
+  await launch('preferences-invalid', workspaceProfile, async () => {
+    assert.deepEqual(await tree(workspaceLibrary), afterDeletion);
+  });
 } finally {
+  const passed = results.filter(Boolean).length;
+  console.log(`Desktop smoke scenarios executed: ${results.length} | Passed: ${passed} | Failed: ${results.length - passed}`);
   await rm(root, { force: true, recursive: true });
 }

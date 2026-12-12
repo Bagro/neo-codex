@@ -69,22 +69,19 @@ function orderDated(entries) {
   const anchors = new Map();
   for (const days of chapters.values()) {
     for (const day of days.values()) {
-      const times = day.filter(entry => entry.kind === 'scene' && entry.moment.time)
-        .map(entry => entry.moment.time);
-      if (!times.length) continue;
-      const earliest = times.reduce((a, b) => a < b ? a : b);
-      let preceding = times[0];
+      if (!day.some(entry => entry.kind === 'scene' && entry.moment.time)) continue;
+      let preceding = '';
       for (const entry of day) {
         if (entry.moment.time) {
           if (entry.kind === 'scene') preceding = entry.moment.time;
         } else {
-          anchors.set(entry, entry.kind === 'chapter' ? earliest : preceding);
+          anchors.set(entry, entry.kind === 'chapter' ? '' : preceding);
         }
       }
     }
   }
 
-  const timeForSort = entry => entry.moment.time || anchors.get(entry) || '\uffff';
+  const timeForSort = entry => entry.moment.time ?? anchors.get(entry) ?? '\uffff';
   return entries.sort((a, b) => compare(a.moment.date, b.moment.date) ||
     compare(timeForSort(a), timeForSort(b)));
 }

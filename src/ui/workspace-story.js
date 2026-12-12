@@ -1,4 +1,4 @@
-import { indexReferences, readStructure, resolveReference } from './manuscript-references.js';
+import { indexReferences, persistentSceneTarget, readStructure, resolveReference } from './manuscript-references.js';
 import { displayMoment, sceneMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
 import { entityCombobox } from './workspace-combobox.js';
@@ -275,6 +275,26 @@ export function createStoryWorkspace({
     } });
   }
 
+  function promoteReference(record, offered, title, scene) {
+    const { libraryId } = getCatalog();
+    const { bookId } = record.target;
+    actionModal(t('usePersistentSceneId'), ({ form }) => {
+      form.append(node('p', title), node('p', scene.blocks[0]?.slice(0, 160), 'story-secondary'),
+        node('p', t('usePersistentSceneIdDetail')));
+      return () => undefined;
+    }, () => writeReference(libraryId, record, async () => {
+      const source = await readStructure(invoke, libraryId, bookId);
+      const current = await invoke('records');
+      const latest = current.manuscript.find(item => item.id === record.id);
+      if (current.libraryId !== libraryId || latest?.revision !== record.revision) throw new Error('conflict');
+      const state = indexReferences(current.manuscript, new Map([[bookId, source]]));
+      const target = persistentSceneTarget(latest, state.byId.get(record.id), source);
+      if (target?.scene.sectionId !== offered.scene.sectionId) throw new Error('scenePromotionChanged');
+      const { moment, sceneTime } = latest;
+      return { target, ...(moment ? { moment } : {}), ...(sceneTime ? { sceneTime } : {}) };
+    }));
+  }
+
   function addToEvent(event, fromBook) {
     const libraryId = getCatalog().libraryId;
     actionModal(t('linkManuscript'), controls => targetPicker(controls, { bookId: fromBook }), async selection => {
@@ -365,6 +385,12 @@ export function createStoryWorkspace({
       row.append(node('p', t(matches.length > 1 ? 'reference_ambiguous' : 'cannotLinkScene'), 'story-status-tag is-warning'));
     }
     entryEventControls(row, target, record);
+    const persistent = persistentSceneTarget(record, state.byId.get(record?.id), source);
+    if (persistent) {
+      const promote = button(t('usePersistentSceneId'), () => promoteReference(record, persistent, title, scene), 'section-action');
+      promote.dataset.storyFocus = 'persistent:' + key;
+      row.querySelector('.story-row-actions').append(promote);
+    }
     focusDestination(row, item => item.record ? item.record.id === record?.id :
       item.chapter?.chapter.id === chapter.chapter.id && item.scene?.position === scene?.position);
     return row;

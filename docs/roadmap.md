@@ -24,9 +24,18 @@ Phase 2 introduced Characters, Locations and Objects, versioned entity files, st
 
 ## Phase 3 · Events and timeline
 
-**Final owner visual evaluation and independent technical review pending.** The owner successfully migrated an existing library and approved a standalone Codex as the primary story-bible container, optional integration through one active NEO Library, and Codex-scoped records, books and chronology. NEO shelves supply presentation. The Phase 3 UI/UX refinement pass updated the Codex Library overview, Books view, Events, Timeline, Timeline filters and Manuscript structure while preserving the approved Phase 2 workspace, directional relationships, Gregorian dates and times, conservative references, and workspace-state restoration. [Architecture and schema](architecture.md#phase-3-story-dates-and-manuscript-references) · [Evaluation steps](../README.md#phase-3-owner-evaluation)
+**Targeted independent re-review and final owner approval pending.** The owner successfully migrated an existing library and approved a standalone Codex as the primary story-bible container, optional NEO integration, Codex-scoped records and chronology, and the refined visual design and functional direction. The independent review of `b40ac5d` found no blockers and confirmed Codex isolation. The finalization changes address the stale migration recovery copy, enforce consistent migration ownership, refine leading untimed scene ordering and allow explicit scene-ID promotion with unique evidence. [Phase 3 review](phase-3-review.md) · [Architecture and schema](architecture.md#phase-3-story-dates-and-manuscript-references)
 
-The [current verification record](../ai_context/CURRENT_STATE.md#verification-and-open-checks) lists the automated runs on macOS and the native Linux and Windows, live upstream and packaging checks still due. Fictional calendars, series management and automatic event extraction remain outside Phase 3.
+The [current verification record](../ai_context/CURRENT_STATE.md#verification-and-open-checks) lists the automated runs on macOS and the native Linux and Windows, live upstream and packaging checks still due. Series management and automatic event extraction remain outside Phase 3.
+
+## Future priorities
+
+- **High priority** — Visual relationship maps.
+- **High priority** — Parallel timelines using shared story chronology.
+- **Future feature** — Optional local reference images.
+- **Future feature** — Markdown export.
+- **Future feature** — Fictional calendars and alternative time reckoning configured per Codex, driven by concrete author requirements.
+- **No planned implementation** — Internal text links.
 
 ## Release packaging
 

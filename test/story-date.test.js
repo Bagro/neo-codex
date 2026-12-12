@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { ageAt, isStoryDate, isStoryMoment, sceneMoment } from '../src/ui/story-date.js';
-import { indexReferences, indexScenes, resolveReference } from '../src/ui/manuscript-references.js';
+import { indexReferences, indexScenes, persistentSceneTarget, resolveReference } from '../src/ui/manuscript-references.js';
 
 test('civil Gregorian dates validate leap years and optional minute-precision times', () => {
   for (const date of ['0001-01-01', '1600-02-29', '2000-02-29', '2024-02-29']) assert.ok(isStoryDate(date));
@@ -74,4 +74,36 @@ test('completed years handle birthdays, common years and dates before birth', ()
   assert.equal(ageAt('1900-07-04', '1934-07-03'), 33);
   assert.equal(ageAt('1900-07-04', '1934-07-04'), 34);
   assert.equal(ageAt(undefined, '1934-07-04'), null);
+});
+
+test('fingerprint promotion requires a unique match and a unique persistent ID in the recorded chapter', () => {
+  const record = { id: 'existing', target: { bookId: 'book', chapterId: 'chapter', scene: { fingerprint: 'hash' } } };
+  const scene = { sectionIds: ['outline'], fingerprint: 'hash' };
+  const current = { chapter: { id: 'chapter' }, scenes: [scene] };
+  const other = { chapter: { id: 'other' }, scenes: [] };
+  const index = { bookId: 'book', chapters: [current, other] };
+  const promote = (records = [record]) => {
+    indexScenes(index);
+    const state = indexReferences(records, new Map([['book', index]]));
+    return persistentSceneTarget(record, state.byId.get(record.id), index);
+  };
+  const target = promote();
+  assert.deepEqual(target, { ...record.target, scene: { sectionId: 'outline' } });
+  assert.equal(promote([record, { id: 'already linked', target }]), undefined);
+  other.scenes = [{ sectionIds: ['outline'], fingerprint: 'different' }];
+  assert.equal(promote(), undefined);
+  other.scenes = [{ sectionIds: [], fingerprint: 'hash' }];
+  assert.equal(promote(), undefined);
+  other.scenes = [];
+  index.incomplete = true;
+  assert.equal(promote(), undefined);
+  index.incomplete = false;
+  current.scenes = [];
+  assert.equal(promote(), undefined);
+  other.scenes = [scene];
+  assert.equal(promote(), undefined);
+  scene.fingerprint = 'edited';
+  indexScenes(index);
+  assert.equal(resolveReference(record.target, index).status, 'missing');
+  assert.equal(resolveReference(target, index).scene, scene);
 });

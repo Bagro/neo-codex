@@ -108,7 +108,7 @@ const diagnostic = error => ['recordReference', 'malformed', 'newer', 'unsafe', 
 
 export async function replace(root, parts, expected, bytes, {
   platform = process.platform, rename = fs.rename, link = fs.link, unlink = fs.unlink,
-  wait = delay, guard = async () => {}
+  wait = delay, guard = async () => {}, validate
 } = {}) {
   const parentParts = parts.slice(0, -1);
   const target = path.join(root, ...parts);
@@ -142,6 +142,7 @@ export async function replace(root, parts, expected, bytes, {
     }
     for (const delayMs of [50, 100, 200, null]) {
       await checkWrite();
+      if (validate) await validate();
       if (!sameBytes(expected, await snapshot(root, parts, { guard }))) throw fail('conflict');
       await checkWrite();
       const staging = await entry(root, tempParts);
@@ -395,7 +396,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
     root, load, loadMetadata,
     async migration() {
       const state = await load({ tolerateDirectoryError: true });
-      if (state.data.version !== 1) throw fail('conflict');
+      if (state.data.version !== 1) throw fail('migrationChanged');
       const { catalog } = await loadRecords(state);
       return {
         revision: migrationRevision(state, catalog),
@@ -407,20 +408,51 @@ export async function openStore(location, exclusions, { create = true, link = fs
     },
     async migrate(plan) {
       const state = await load({ tolerateDirectoryError: true });
-      if (state.data.version !== 1) throw fail('conflict');
+      if (state.data.version !== 1) throw fail('migrationChanged');
       const { catalog } = await loadRecords(state);
       if (state.problems.length || catalog.problems.length) throw fail('migrationBlocked');
-      if (plan?.revision !== migrationRevision(state, catalog)) throw fail('conflict');
+      if (plan?.revision !== migrationRevision(state, catalog)) throw fail('migrationChanged');
       const ownership = migrationOwnership(state, catalog, plan);
       const backup = ['library.before-codices.json'];
-      const previous = await read(backup);
-      if (previous && !previous.equals(state.metadata)) throw fail('conflict');
-      if (!previous) await replace(root, backup, null, state.metadata, { guard, link });
-      const current = await load({ tolerateDirectoryError: true });
-      const { catalog: currentRecords } = await loadRecords(current);
-      if (current.problems.length || currentRecords.problems.length ||
-        migrationRevision(current, currentRecords) !== plan.revision) throw fail('conflict');
-      await updateMetadata(state, ownership);
+      const checkMetadata = async () => {
+        const current = await loadMetadata();
+        if (current.data.version !== 1 || !current.metadata.equals(state.metadata)) throw fail('migrationChanged');
+      };
+      try {
+        await checkMetadata();
+        const previous = await read(backup);
+        if (!sameBytes(previous, state.metadata)) {
+          let archive;
+          if (previous) {
+            const prior = libraryData(previous);
+            if (prior.version !== 1 || prior.id !== state.data.id) throw fail('migrationRecovery');
+            archive = ['library.before-codices.' + revision(previous) + '.json'];
+            const saved = await read(archive);
+            if (saved && !saved.equals(previous)) throw fail('migrationRecovery');
+            if (!saved) await replace(root, archive, null, previous, { guard, link, validate: checkMetadata });
+          }
+          await replace(root, backup, previous, state.metadata, { guard, link, validate: async () => {
+            await checkMetadata();
+            if (archive && !(await read(archive))?.equals(previous)) throw fail('migrationRecovery');
+          } });
+        }
+      } catch (error) {
+        if (error.code === 'migrationChanged' || error.code === 'hardLinksUnsupported') throw error;
+        if (error.code === 'conflict') throw fail('migrationChanged');
+        throw fail('migrationRecovery');
+      }
+      const checkPlan = async () => {
+        const current = await load({ tolerateDirectoryError: true });
+        const { catalog: currentRecords } = await loadRecords(current);
+        if (current.data.version !== 1 || current.problems.length || currentRecords.problems.length ||
+          migrationRevision(current, currentRecords) !== plan.revision) throw fail('migrationChanged');
+        if (!(await read(backup))?.equals(state.metadata)) throw fail('migrationRecovery');
+      };
+      await replace(root, ['library.json'], state.metadata, libraryBytes({ ...state.data, ...ownership }),
+        { guard, validate: checkPlan }).catch(error => {
+        if (error.code === 'conflict') throw fail('migrationChanged');
+        throw error;
+      });
     },
     async changeCodex(id, name) {
       const state = await load({ tolerateDirectoryError: true });

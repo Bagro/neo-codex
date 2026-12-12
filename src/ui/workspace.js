@@ -543,8 +543,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     return saveQueue.run(async () => {
       if (loadError) throw new Error(refreshError());
       if (libraryId !== catalog.libraryId) throw new Error('conflict');
+      const next = typeof fields === 'function' ? await fields() : fields;
       const id = await invoke('changeRecord', libraryId, 'manuscript', existing?.id ?? null,
-        existing?.revision ?? null, fields);
+        existing?.revision ?? null, next);
       await loadCatalog({ afterWrite: true });
       redraw();
       return id;

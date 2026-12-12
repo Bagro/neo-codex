@@ -226,6 +226,24 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     const before = await readFile(metadata);
     await click('New Codex');
     await until("document.querySelectorAll('.codex-migration input').length === 2");
+    await evaluate(`const names = document.querySelectorAll('.codex-migration input');
+      names[0].value = 'First story';
+      names[1].value = 'Second story';
+      names[1].dispatchEvent(new Event('change'));
+      for (const select of document.querySelectorAll('.codex-migration select')) {
+        const label = select.getAttribute('aria-label');
+        if (label.startsWith('Preserved character') || /^Book A · /.test(label)) select.value = '0';
+        else if (/^Book B · /.test(label)) select.value = '1';
+        else continue;
+        select.dispatchEvent(new Event('change'));
+      }`);
+    await click('Migrate library');
+    await until("document.querySelector('.codex-modal .btn-gold')");
+    await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
+    await until("document.querySelector('.codex-migration [role=alert]').textContent.includes('both endpoints')");
+    assert.match(await evaluate("document.querySelector('.codex-migration [role=alert]').textContent"), /Book [AB] character/u);
+    assert.deepEqual(await readFile(metadata), before);
+    assert.equal(await evaluate("document.querySelectorAll('.codex-migration input')[1].value"), 'Second story');
     await click('Use one Codex');
     await evaluate("document.querySelector('.codex-migration input').value = 'Recovered story'");
     await click('Migrate library');
@@ -239,7 +257,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     assert.deepEqual(await readFile(path.join(portable, 'library.before-codices.json')), before);
     await clickAria('Recovered story');
     await click('Preserved character');
-    assert.deepEqual((await run('records')).entities[0].aliases, ['Original']);
+    assert.deepEqual((await run('records')).entities.find(entity => entity.name === 'Preserved character').aliases, ['Original']);
     await click('⇤ Bookshelf');
     await clickAria('Actions for Recovered story');
     await until("document.querySelector('.pop-menu')");
@@ -265,6 +283,42 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   if (scenario === 'phase3-moved') {
     await openStory();
     await checkPhase3Moved({ evaluate, run });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario === 'phase3-promotion') {
+    await openStory();
+    const portable = path.join(path.dirname(source), 'NEO Codex Library');
+    const before = await tree(portable);
+    const { libraryId, manuscript, entities } = await run('records');
+    const original = manuscript.find(record => record.target.chapterId === 'ch-b' && record.target.scene?.fingerprint);
+    const event = entities.find(item => item.name === 'On the pier');
+    assert.ok(event.manuscriptIds.includes(original.id));
+    await click('Books');
+    await clickAria(story);
+    const row = "[...document.querySelectorAll('.story-chapter')].find(item => item.textContent.includes('Nils Eriksson returned'))";
+    await until(row);
+    await evaluate(`(${row}).open = true`);
+    await click('Use persistent scene ID');
+    await click('Cancel');
+    assert.deepEqual(await tree(portable), before);
+
+    await click('Use persistent scene ID');
+    const moment = { ...original.moment, time: '12:34' };
+    await run('changeRecord', libraryId, 'manuscript', original.id, original.revision, { target: original.target, moment });
+    await click('Save');
+    await until("document.querySelector('.story-form-error')?.textContent.includes('changed during this operation')");
+    await click('Cancel');
+    menu('View', 'Refresh');
+    await until(`(${row})?.textContent.includes('12:34')`);
+    await click('Use persistent scene ID');
+    await click('Save');
+    await until("!document.querySelector('.codex-modal') && !document.querySelector('[data-story-focus^=persistent]')");
+    const updated = await run('records');
+    const promoted = updated.manuscript.find(record => record.id === original.id);
+    assert.deepEqual(promoted.target, { ...original.target, scene: { sectionId: 'sec-new' } });
+    assert.deepEqual(promoted.moment, moment);
+    assert.deepEqual(updated.entities.find(item => item.id === event.id), event);
     assert.deepEqual(remoteRequests, []);
     return;
   }

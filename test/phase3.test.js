@@ -146,20 +146,42 @@ test('timeline places date-only chapters and untimed scenes around authored scen
   const entries = [
     { ...scene('chapter'), kind: 'chapter' },
     scene('scene 1'),
+    scene('scene 1b'),
     scene('scene 2', '09:00'),
     scene('scene 3'),
     scene('scene 4'),
     scene('flashback', '23:00', '1929-01-01'),
     scene('scene 6', '08:00'),
     scene('scene 7'),
-    { id: 'later event', kind: 'event', bookIds: [], moment: { date, time: '10:00' } }
+    { id: 'later event', kind: 'event', bookIds: [], moment: { date, time: '10:00' } },
+    { id: 'birth', kind: 'birth', bookIds: [], moment: { date } },
+    { id: 'date-only event', kind: 'event', bookIds: [], moment: { date } }
   ];
-  const expected = ['flashback', 'chapter', 'scene 6', 'scene 7', 'scene 1', 'scene 2', 'scene 3', 'scene 4', 'later event'];
+  const expected = ['flashback', 'chapter', 'scene 1', 'scene 1b', 'scene 6', 'scene 7', 'scene 2', 'scene 3', 'scene 4',
+    'later event', 'birth', 'date-only event'];
   const original = structuredClone(entries);
   assert.deepEqual(filterTimeline(entries, { bookIds: new Set() }).dated.map(entry => entry.id), expected);
   assert.deepEqual(filterTimeline(entries, { bookIds: new Set(), kinds: new Set(['scene', 'event']) }).dated.map(entry => entry.id),
-    expected.filter(id => id !== 'chapter'));
+    expected.filter(id => id !== 'chapter' && id !== 'birth'));
   assert.deepEqual(entries, original);
+});
+
+test('leading untimed scenes precede the day’s timed flashback, noon event and first timed manuscript scene', async () => {
+  const { filterTimeline } = await import('../src/ui/timeline.js');
+  const chapter = {};
+  const date = '1931-03-01';
+  const entry = (id, kind, time) => ({ id, kind, bookIds: kind === 'event' ? [] : ['book'],
+    chapter: kind === 'event' ? undefined : chapter, moment: { date, ...(time ? { time } : {}) } });
+  const heading = entry('chapter', 'chapter');
+  const leading = entry('leading', 'scene');
+  const first = entry('first timed scene', 'scene', '14:00');
+  const flashback = entry('flashback', 'scene', '09:00');
+  const noon = entry('noon', 'event', '12:00');
+  const midnight = entry('midnight', 'event', '00:00');
+  assert.deepEqual(filterTimeline([heading, leading, first, flashback, noon], { bookIds: new Set() }).dated,
+    [heading, leading, flashback, noon, first]);
+  assert.deepEqual(filterTimeline([heading, leading, first, flashback, noon, midnight], { bookIds: new Set() }).dated,
+    [heading, leading, midnight, flashback, noon, first]);
 });
 
 test('timeline uses OR within every dimension and AND across dimensions', async () => {
