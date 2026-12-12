@@ -103,8 +103,13 @@ export async function workspace(profile, documents, { standalone = false } = {})
     result.needsMigration = state.data.version === 1;
     result.sources = state.data.sources.map(id => ({ id, mapped: !!source(id) }));
     result.active = settings.active;
+    const counts = new Map();
+    for (const { binding } of state.bindings) {
+      const membership = state.data.books?.[binding.id];
+      if (membership?.active) counts.set(membership.owner, (counts.get(membership.owner) || 0) + 1);
+    }
     result.stories = Object.entries(state.data.codices || {}).filter(([, item]) => !item.deleted)
-      .map(([id, { name }]) => ({ id, title: name }));
+      .map(([id, { name }]) => ({ id, title: name, bookCount: counts.get(id) || 0 }));
     return result;
   }
 

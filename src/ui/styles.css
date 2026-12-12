@@ -29,7 +29,7 @@ button, select {
 }
 button { cursor: pointer; }
 .wordmark:hover { text-decoration: underline; text-underline-offset: .25em; }
-button:hover:not(:disabled, .btn-gold, .book, .wordmark), select:hover { border-color: var(--accent); color: var(--accent); }
+button:hover:not(:disabled, .btn-gold, .book, .wordmark, .codex-tile, .card-menu-btn), select:hover { border-color: var(--accent); color: var(--accent); }
 button:disabled, select:disabled { opacity: .6; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #library-panel, .notice { margin-bottom: 18px; }
@@ -53,12 +53,119 @@ button:disabled, select:disabled { opacity: .6; cursor: default; }
 .book.tile .fallback-type { top: 12px; bottom: 12px; justify-content: center; color: #fff; }
 .fallback-type .b-title { overflow-wrap: anywhere; max-width: 100%; display: block; text-align: center; }
 .book-card { display: grid; justify-items: start; gap: 6px; max-width: 100%; }
+.book-card-frame { position: relative; width: 104px; height: 150px; transition: transform 0.12s ease; }
+.book-card-frame:has(> .book:hover:not(:disabled, .offline)) { transform: translateY(-5px); }
+.book-card-frame .book:hover { transform: none; }
+.codex-shelf { margin-top: 8px; margin-bottom: 44px; }
+.codex-shelf-books {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 28px 24px;
+  padding-bottom: 22px;
+}
+.codex-card { justify-items: center; gap: 10px; width: 176px; }
+.codex-card-frame {
+  position: relative; width: 176px; height: 254px;
+  transition: transform 0.14s ease;
+}
+.codex-card-frame:has(> .codex-tile:hover:not(:disabled)) { transform: translateY(-4px); }
+.codex-tile {
+  width: 100%; height: 100%; border-radius: 4px 8px 8px 4px;
+  padding: 28px 18px 22px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  text-align: center;
+  background: hsl(var(--codex-hue, 210), var(--codex-sat, 20%), var(--codex-lit-dark, 18%));
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: #ece8df;
+  box-shadow: inset 3px 0 8px -3px rgba(0, 0, 0, 0.45), 2px 4px 12px rgba(0, 0, 0, 0.4);
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+.codex-tile:hover:not(:disabled) {
+  background: hsl(var(--codex-hue, 210), var(--codex-sat, 20%), calc(var(--codex-lit-dark, 18%) + 3%));
+  border-color: rgba(201, 168, 106, 0.38);
+  color: #f6f3eb;
+}
+body.light .codex-tile {
+  background: hsl(var(--codex-hue, 210), calc(var(--codex-sat, 20%) + 4%), var(--codex-lit-light, 83%));
+  border-color: rgba(0, 0, 0, 0.08);
+  color: #1f1d19;
+  box-shadow: inset 3px 0 8px -3px rgba(0, 0, 0, 0.16), 2px 3px 10px rgba(0, 0, 0, 0.12);
+}
+body.light .codex-tile:hover:not(:disabled) {
+  background: hsl(var(--codex-hue, 210), calc(var(--codex-sat, 20%) + 6%), calc(var(--codex-lit-light, 83%) - 3%));
+  border-color: rgba(124, 93, 38, 0.45);
+  color: #141210;
+}
+.codex-book-icon { color: var(--accent); flex: none; opacity: 0.92; }
+.codex-tile-title {
+  font-size: 14.5px; font-weight: 600; letter-spacing: 0.07em; line-height: 1.28;
+  text-transform: uppercase; overflow-wrap: break-word; max-width: 100%;
+  display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden;
+}
+.codex-new-tile {
+  background: transparent;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  box-shadow: none;
+  color: var(--muted);
+}
+.codex-new-tile:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.025);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+body.light .codex-new-tile {
+  background: transparent;
+  border-color: rgba(0, 0, 0, 0.22);
+  box-shadow: none;
+  color: var(--muted);
+}
+body.light .codex-new-tile:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.025);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.codex-new-plus { font-size: 24px; font-weight: 300; line-height: 1; }
+.codex-card-caption {
+  font-size: 12.5px; color: var(--muted); text-align: center; line-height: 1.3;
+  max-width: 100%; overflow-wrap: anywhere;
+}
+.card-menu-btn {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; line-height: 1;
+  color: #ece8df; background: rgba(20, 20, 20, 0.56);
+  opacity: 0;
+  transition: opacity 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+body.light .card-menu-btn { color: #1f1d19; background: rgba(255, 255, 255, 0.72); }
+.codex-card-frame:hover .card-menu-btn,
+.codex-card-frame:focus-within .card-menu-btn,
+.codex-card-frame.is-menu-open .card-menu-btn,
+.book-card-frame:hover .card-menu-btn,
+.book-card-frame:focus-within .card-menu-btn,
+.book-card-frame.is-menu-open .card-menu-btn { opacity: 1; }
+.card-menu-btn:hover:not(:disabled),
+.card-menu-btn:focus-visible {
+  opacity: 1; color: var(--accent); background: rgba(15, 15, 15, 0.8);
+}
+body.light .card-menu-btn:hover:not(:disabled),
+body.light .card-menu-btn:focus-visible {
+  color: var(--accent); background: rgba(255, 255, 255, 0.94);
+}
+@media (hover: none) {
+  .card-menu-btn { opacity: 1; }
+}
 .offline { filter: saturate(.35); cursor: default; }
 .offline:hover { transform: none; }
 .relink { display: grid; gap: 6px; }
 .relink select { min-width: 0; max-width: 14em; }
 @media (max-width: 600px) {
   #bookshelf-view { padding-inline: 24px; }
+  .codex-shelf-books { gap: 22px 18px; }
+  .codex-card, .codex-card-frame { width: 148px; }
+  .codex-card-frame { height: 214px; }
+  .codex-tile { padding: 20px 12px 18px; }
+  .codex-tile-title { font-size: 13px; letter-spacing: 0.05em; }
 }
 body.in-workspace #bookshelf-view {
   padding: 0;
@@ -167,5 +274,10 @@ body.night .manuscript {
   *, *::before, *::after {
     animation: none !important;
     transition: none !important;
+  }
+  .book:hover,
+  .book-card-frame:has(> .book:hover:not(:disabled, .offline)),
+  .codex-card-frame:has(> .codex-tile:hover:not(:disabled)) {
+    transform: none !important;
   }
 }

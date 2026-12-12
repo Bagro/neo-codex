@@ -286,5 +286,10 @@
   "migrationAssignment": "Välj en Codex för varje bok och för poster utan tydlig tilldelning.",
   "migrationBoundary": "En relation, kategori eller händelselänk går mellan två föreslagna Codexer. Tilldela de kopplade posterna samma Codex.",
   "migrationBlocked": "Åtgärda de angivna biblioteksfilerna innan du migrerar.",
-  "bookMembership": "Boken är kopplad till en annan Codex. Ta bort den där innan du kopplar den här."
+  "bookMembership": "Boken är kopplad till en annan Codex. Ta bort den där innan du kopplar den här.",
+  "bookCountOne": "{n} bok",
+  "bookCountMany": "{n} böcker",
+  "sceneCountOne": "{n} scen",
+  "sceneCountMany": "{n} scener",
+  "codexCardMenu": "Åtgärder för {name}"
 }

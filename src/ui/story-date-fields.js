@@ -1,4 +1,4 @@
-export function storyDateFields({ node, t, dateOnly = false, allowInheritedTime = false, moment, onChange = () => {} }) {
+export function storyDateFields({ node, button, t, dateOnly = false, allowInheritedTime = false, showClear = false, moment, onChange = () => {} }) {
   const element = node('div', '', 'story-date-fields');
   const date = node('input');
   date.type = 'date';
@@ -10,12 +10,17 @@ export function storyDateFields({ node, t, dateOnly = false, allowInheritedTime 
   time.value = moment?.time || '';
   time.disabled = !allowInheritedTime && !date.value;
 
+  let clearBtn;
+  const syncClear = () => {
+    if (clearBtn) clearBtn.hidden = !date.value && !time.value;
+  };
   const value = () => date.value
     ? { date: date.value, ...(!dateOnly && time.value ? { time: time.value } : {}) }
     : undefined;
   const changed = () => {
     if (!allowInheritedTime && !date.value && !date.validity.badInput) time.value = '';
     time.disabled = !allowInheritedTime && !date.value;
+    syncClear();
     if (date.validity.valid && time.validity.valid) onChange(value());
   };
   function add(label, input) {
@@ -26,5 +31,18 @@ export function storyDateFields({ node, t, dateOnly = false, allowInheritedTime 
   }
   add(dateOnly ? 'birthDate' : 'storyDate', date);
   if (!dateOnly) add('storyTime', time);
+  if (showClear && button) {
+    clearBtn = button('×', () => {
+      date.value = '';
+      time.value = '';
+      time.disabled = !allowInheritedTime;
+      syncClear();
+      onChange(undefined);
+    }, 'story-date-clear');
+    clearBtn.setAttribute('aria-label', t('clearStoryDate'));
+    clearBtn.title = t('clearStoryDate');
+    syncClear();
+    element.append(clearBtn);
+  }
   return { element, date, time, value };
 }

@@ -286,5 +286,10 @@
   "migrationAssignment": "Choose a Codex for every book and for records without a clear assignment.",
   "migrationBoundary": "A relationship, category or event link crosses a proposed Codex boundary. Assign the linked records to the same Codex.",
   "migrationBlocked": "Resolve the reported library files before migrating.",
-  "bookMembership": "This book is associated with another Codex. Remove it there before associating it here."
+  "bookMembership": "This book is associated with another Codex. Remove it there before associating it here.",
+  "bookCountOne": "{n} book",
+  "bookCountMany": "{n} books",
+  "sceneCountOne": "{n} scene",
+  "sceneCountMany": "{n} scenes",
+  "codexCardMenu": "Actions for {name}"
 }

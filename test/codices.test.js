@@ -40,6 +40,8 @@ test('standalone setup and scoped books survive source changes, removals and rea
   await run('availableBooks');
   await run('addBook', 'book-night');
   await run('addBook', 'book-forest');
+  const counts = new Map((await run('shelf')).stories.map(({ id, bookCount }) => [id, bookCount]));
+  assert.deepEqual([counts.get(a), counts.get(b)], [2, 0]);
   let catalog = await run('records');
   const first = catalog.books.find(book => book.folderId === 'book-night').id;
   const second = catalog.books.find(book => book.folderId === 'book-forest').id;

@@ -30,5 +30,5 @@
 
 ## Pending owner decisions
 
-- Complete final owner visual evaluation and authorize the dedicated UI/UX refinement assignment. Independent technical review and Phase 3 approval remain pending. [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
+- Complete final owner visual evaluation of the Phase 3 UI/UX refinement pass (Codex Library overview book cards with deterministic ID-derived colors and contextual `⋯` menus, Books contextual menu and alignment, Events date/reference refinements, Timeline visual hierarchy and filter summaries, and Manuscript structure hierarchy). Independent technical review and Phase 3 approval remain pending. [Architecture](../docs/architecture.md#phase-2-book-workspace) · [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

@@ -1,6 +1,7 @@
 import { dress, fitImage, plan } from './cover.js';
 import { formatChapterLabel } from './occurrences.js';
 import { parseProse } from './prose.js';
+import { createWorkspaceMenu } from './workspace-menu.js';
 import { openWorkspaceModal, confirmWorkspaceModal } from './workspace-modal.js';
 import { createWorkspace } from './workspace.js';
 
@@ -98,20 +99,75 @@ function titleOf(item) {
 }
 
 const confirm = options => confirmWorkspaceModal({ node, button, t, ...options });
+const { openMenuAt } = createWorkspaceMenu(node);
+
+function formatCount(count, oneKey, manyKey) {
+  const value = count || 0;
+  const formatted = new Intl.NumberFormat(language).format(value);
+  const key = new Intl.PluralRules(language).select(value) === 'one' ? oneKey : manyKey;
+  return t(key, { n: formatted });
+}
+
+function codexCoverStyle(id) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h = (h ^ (h >>> 16)) >>> 0;
+  return {
+    hue: h % 360,
+    sat: 16 + ((h >>> 9) % 10),
+    litDark: 16 + ((h >>> 14) % 5),
+    litLight: 81 + ((h >>> 14) % 5)
+  };
+}
+
+function bookIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '22');
+  svg.setAttribute('height', '22');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.65');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'codex-book-icon');
+  for (const d of [
+    'M12 6.5C10.4 5.2 8.2 4.7 5.5 4.9C4.6 5 4 5.6 4 6.5V17.4C4 18.2 4.7 18.8 5.5 18.7C8.2 18.5 10.4 19 12 20.3',
+    'M12 6.5C13.6 5.2 15.8 4.7 18.5 4.9C19.4 5 20 5.6 20 6.5V17.4C20 18.2 19.3 18.8 18.5 18.7C15.8 18.5 13.6 19 12 20.3',
+    'M12 6.5V20.3'
+  ]) {
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
 
 function coverTile(item, action, className = '') {
   const title = titleOf(item);
-  const card = node('article', '', 'book-card ' + className);
+  const card = node('article', '', ('book-card ' + className).trim());
+  const frame = node('div', '', 'book-card-frame');
   const cover = action ? button('', action, 'tile book') : node('div', '', 'tile book');
   cover.classList.toggle('offline', item.online === false);
   cover.setAttribute('aria-label', title);
+  if (action) cover.title = title;
   if (!action) cover.setAttribute('role', 'img');
   const typeset = node('span', '', 'b-text fallback-type');
   typeset.append(node('span', title, 'b-title'), node('span', item.author, 'b-author'));
   typeset.setAttribute('aria-hidden', 'true');
   cover.append(typeset);
-  card.append(cover);
-  return { card, cover, typeset };
+  frame.append(cover);
+  card.append(frame);
+  return { card, frame, cover, typeset };
 }
 
 async function renderCover(cover, typeset, item, picker) {
@@ -143,10 +199,10 @@ async function renderCover(cover, typeset, item, picker) {
   dress(cover, composition);
 }
 
-function showGroup(container, name, items, tile) {
+function showGroup(container, name, items, tile, gridClass = '') {
   if (!items.length) return;
   const group = node('section', '', 'shelf');
-  const grid = node('div', '', 'shelf-books');
+  const grid = node('div', '', ('shelf-books ' + gridClass).trim());
   for (const item of items) grid.append(tile(item));
   if (name) group.append(node('h2', name, 'shelf-label'));
   group.append(grid);
@@ -170,7 +226,6 @@ function showProblems(panel, problems) {
 }
 
 function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
-  const actions = node('div', '', 'codex-actions');
   const perform = async (action, ...args) => {
     if (working) return;
     working = true;
@@ -184,27 +239,74 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
       render();
     }
   };
+  if (!state.configured && !state.books.length) {
+    const empty = node('div', '', 'books-empty-state');
+    empty.append(node('h2', t('books')), node('p', t('booksIntegrationIntro')),
+      button(t('chooseSource'), () => update('chooseSource'), 'btn-gold'));
+    panel.append(empty);
+    showProblems(panel, state.bindingProblems);
+    return;
+  }
+  const head = node('header', '', 'section-head books-head');
+  head.append(node('h2', t(picker ? 'addCodexBooks' : 'books')));
+  const actions = node('div', '', 'codex-actions');
   if (picker) actions.append(button(t('backToBooks'), () => loadBooks(), 'btn-quiet'));
-  else if (state.configured) actions.append(button('+ ' + t('addCodexBooks'), () => loadBooks(true), 'btn-quiet'));
-  else actions.append(button(t('chooseSource'), () => update('chooseSource'), 'btn-gold'));
-  if (!state.configured) panel.append(node('p', t('booksIntegrationIntro')));
-  panel.append(actions);
+  else if (state.configured) actions.append(button('+ ' + t('addCodexBooks'), () => loadBooks(true), 'section-action'));
+  else actions.append(button(t('chooseSource'), () => update('chooseSource'), 'btn-gold compact'));
+  head.append(actions);
+  panel.append(head);
+  if (!state.configured) panel.append(node('p', t('booksIntegrationIntro'), 'books-intro'));
   showProblems(panel, state.bindingProblems);
   if (state.warnings.length) panel.append(node('p', t('partial'), 'notice'));
-  if (state.configured && !state.books.length) panel.append(node('p', t(picker ? 'emptyShelf' : 'noCodexBooks')));
+  if (state.configured && !state.books.length) {
+    const empty = node('div', '', 'books-empty-state');
+    empty.append(node('p', t(picker ? 'emptyShelf' : 'noCodexBooks')));
+    if (!picker) empty.append(button('+ ' + t('addCodexBooks'), () => loadBooks(true), 'quiet-action'));
+    panel.append(empty);
+    return;
+  }
   const online = new Map(state.books.filter(book => book.online).map(book => [book.id, book]));
   const grouped = new Set(state.shelves.flatMap(group => group.bookIds));
   const tile = item => {
-    const { card, cover, typeset } = coverTile(item, picker ? undefined : () => select(item.bindingId));
+    const { card, frame, cover, typeset } = coverTile(item, picker ? undefined : () => select(item.bindingId));
     if (item.online) renderCover(cover, typeset, item, picker).catch(() => { cover.title = t('coverIssue'); });
-    else card.append(node('small', t('offline')));
-    if (picker && item.otherCodex) card.append(node('small', t('alreadyInCodex', { name: item.otherCodex })));
-    else if (picker && item.member) card.append(node('small', t('bookIsMember')));
-    else if (picker) card.append(button(t('addBookToCodex'), () => perform('addBook', item.id), 'btn-quiet'));
-    else card.append(button(t('removeCodexBook'), async () => {
-      if (await confirm({ title: t('removeCodexBook'), message: t('confirmRemoveCodexBook', { name: titleOf(item) }),
-        confirmLabel: t('remove'), danger: true })) await perform('removeBook', item.bindingId);
-    }, 'btn-quiet'));
+    else cover.title = titleOf(item) + ' · ' + t('offline');
+    if (!picker) {
+      cover.title = titleOf(item) + ' · ' + t('manuscriptStructure');
+      const openBookMenu = async event => {
+        frame.classList.add('is-menu-open');
+        try {
+          const chosen = await openMenuAt(event, [
+            { label: t('manuscriptStructure'), value: 'structure' },
+            '-',
+            { label: t('removeCodexBook'), value: 'remove', danger: true }
+          ], titleOf(item));
+          if (chosen === 'structure') select(item.bindingId);
+          else if (chosen === 'remove') {
+            if (await confirm({
+              title: t('removeCodexBook'),
+              message: t('confirmRemoveCodexBook', { name: titleOf(item) }),
+              confirmLabel: t('remove'),
+              danger: true
+            })) await perform('removeBook', item.bindingId);
+          }
+        } finally {
+          frame.classList.remove('is-menu-open');
+        }
+      };
+      const menuBtn = button('⋯', openBookMenu, 'card-menu-btn');
+      menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: titleOf(item) }));
+      menuBtn.setAttribute('aria-haspopup', 'menu');
+      menuBtn.title = t('moreActions');
+      frame.append(menuBtn);
+      frame.addEventListener('contextmenu', openBookMenu);
+    }
+    const footer = node('div', '', 'book-card-footer');
+    if (!item.online) footer.append(node('small', t('offline'), 'book-status is-unavailable'));
+    if (picker && item.otherCodex) footer.append(node('small', t('alreadyInCodex', { name: item.otherCodex }), 'book-status is-other'));
+    else if (picker && item.member) footer.append(node('small', t('bookIsMember'), 'book-status is-member'));
+    else if (picker) footer.append(button(t('addBookToCodex'), () => perform('addBook', item.id), 'btn-quiet book-associate-btn'));
+    if (footer.childElementCount) card.append(footer);
     return card;
   };
   for (const group of state.shelves) {
@@ -213,14 +315,16 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
   showGroup(panel, t('unshelved'), state.books.filter(book => book.online && !grouped.has(book.id)), tile);
   showGroup(panel, t('unavailableShelf'), state.books.filter(book => !book.online), tile);
   if (picker && state.relinkTargets.length && state.relinkable?.length) {
-    const controls = node('details');
+    const controls = node('details', '', 'books-relink');
     controls.append(node('summary', t('relink')));
     for (const item of state.relinkable) {
+      const row = node('div', '', 'books-relink-row');
       const replacement = selectBox(state.relinkTargets.map(book => [book.id, titleOf(book)]), t('replacement'));
-      controls.append(node('p', titleOf(item)), replacement, button(t('relink'), async () => {
+      row.append(node('span', titleOf(item)), replacement, button(t('relink'), async () => {
         if (await confirm({ title: t('relink'), message: t('confirmRelinkBook', { name: titleOf(item) }),
           confirmLabel: t('relink') })) await perform('relink', item.bindingId, replacement.value);
-      }));
+      }, 'btn-quiet'));
+      controls.append(row);
     }
     panel.append(controls);
   }
@@ -362,26 +466,69 @@ function renderShelf() {
     void renderMigration(panel);
     return;
   }
-  content.append(node('h1', t('shelf'), 'sr-only'),
-    button('+ ' + t('newStoryCodex'), () => editCodex(), 'btn-quiet'));
+  content.append(node('h1', t('shelf'), 'sr-only'));
   showProblems(content, shelf.bindingProblems);
-  showGroup(content, '', [...shelf.stories].sort((a, b) => a.title.localeCompare(b.title, language)), item => {
-    const { card } = coverTile(item, () => openStory(item), 'codex-cover');
-    const controls = node('div', '', 'codex-actions');
-    controls.append(button(t('rename'), () => editCodex(item), 'btn-quiet'),
-      button(t('delete'), async () => {
-        if (!await confirm({ title: t('deleteStoryCodex'), message: t('confirmDeleteStoryCodex', { name: item.title }),
-          confirmLabel: t('delete'), danger: true })) return;
-        try {
-          await invoke('changeCodex', item.id, null);
-          await update('shelf');
-        } catch (error) {
-          status.textContent = t(error.message);
+  const stories = [...shelf.stories].sort((a, b) => a.title.localeCompare(b.title, language));
+  const shelfSection = node('section', '', 'shelf codex-shelf');
+  const shelfGrid = node('div', '', 'shelf-books codex-shelf-books');
+  for (const item of stories) {
+    const card = node('article', '', 'book-card codex-card codex-cover');
+    const frame = node('div', '', 'codex-card-frame');
+    const tile = button('', () => openStory(item), 'tile codex-tile');
+    const coverTone = codexCoverStyle(item.id);
+    tile.style.setProperty('--codex-hue', String(coverTone.hue));
+    tile.style.setProperty('--codex-sat', coverTone.sat + '%');
+    tile.style.setProperty('--codex-lit-dark', coverTone.litDark + '%');
+    tile.style.setProperty('--codex-lit-light', coverTone.litLight + '%');
+    tile.setAttribute('aria-label', item.title);
+    tile.title = item.title;
+    tile.append(bookIcon(), node('span', item.title, 'codex-tile-title'));
+    const openCodexMenu = async event => {
+      frame.classList.add('is-menu-open');
+      try {
+        const chosen = await openMenuAt(event, [
+          { label: t('rename'), value: 'rename' },
+          { label: t('delete'), value: 'delete', danger: true }
+        ], item.title);
+        if (chosen === 'rename') editCodex(item);
+        else if (chosen === 'delete') {
+          if (!await confirm({
+            title: t('deleteStoryCodex'),
+            message: t('confirmDeleteStoryCodex', { name: item.title }),
+            confirmLabel: t('delete'),
+            danger: true
+          })) return;
+          try {
+            await invoke('changeCodex', item.id, null);
+            await update('shelf');
+          } catch (error) {
+            status.textContent = t(error.message);
+          }
         }
-      }, 'btn-quiet'));
-    card.append(controls);
-    return card;
-  });
+      } finally {
+        frame.classList.remove('is-menu-open');
+      }
+    };
+    const menuBtn = button('⋯', openCodexMenu, 'card-menu-btn');
+    menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: item.title }));
+    menuBtn.setAttribute('aria-haspopup', 'menu');
+    menuBtn.title = t('moreActions');
+    frame.append(tile, menuBtn);
+    frame.addEventListener('contextmenu', openCodexMenu);
+    card.append(frame, node('p', formatCount(item.bookCount, 'bookCountOne', 'bookCountMany'), 'codex-card-caption'));
+    shelfGrid.append(card);
+  }
+  const newCard = node('article', '', 'book-card codex-card codex-card-new');
+  const newFrame = node('div', '', 'codex-card-frame');
+  const newTile = button('', () => editCodex(), 'tile codex-tile codex-new-tile');
+  newTile.setAttribute('aria-label', t('newStoryCodex'));
+  newTile.append(node('span', '+', 'codex-new-plus'));
+  newTile.firstChild.setAttribute('aria-hidden', 'true');
+  newFrame.append(newTile);
+  newCard.append(newFrame, node('p', t('newStoryCodex'), 'codex-card-caption'));
+  shelfGrid.append(newCard);
+  shelfSection.append(shelfGrid);
+  content.append(shelfSection);
 }
 
 function chapterLabel(item) {
@@ -605,13 +752,21 @@ async function openChapter(item, hit) {
 async function goHome() {
   if (working) return;
   if (codexView && !(await codexView.canLeave())) return;
+  working = true;
   ++request;
-  await invoke('closeStory');
-  currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
-  setLabels();
-  renderShelf();
-  $('bookshelf-view').scrollTop = shelfScroll;
-  status.textContent = '';
+  try {
+    await invoke('closeStory');
+    currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
+    shelf = await invoke('shelf');
+    status.textContent = '';
+  } catch (error) {
+    status.textContent = t(error.message);
+  } finally {
+    working = false;
+    setLabels();
+    renderShelf();
+    $('bookshelf-view').scrollTop = shelfScroll;
+  }
 }
 
 $('home').addEventListener('click', goHome);

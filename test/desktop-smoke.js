@@ -139,7 +139,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await until("document.querySelector('.setup .location')");
     if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
     await click('Use this location');
-    await click('+ New Codex');
+    await clickAria('New Codex');
     await evaluate(`const name = document.querySelector('.codex-modal input');
       name.value = 'Before a manuscript'; name.dispatchEvent(new Event('input'))`);
     await click('Save');
@@ -169,7 +169,9 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await until("document.querySelectorAll('.codex-books .book-card').length === 3");
     await evaluate(`[...document.querySelectorAll('.codex-books .book-card')]
       .find(card => card.querySelector('.tile').getAttribute('aria-label') === 'Natt över sjön')
-      .querySelector('.btn-quiet').click()`);
+      .querySelector('.card-menu-btn').click()`);
+    await until("document.querySelector('.pop-menu')");
+    await click('Remove book from Codex');
     await until("document.querySelector('.codex-modal .btn-danger')");
     await evaluate("document.querySelector('.codex-modal .btn-danger').click()");
     await until("document.querySelectorAll('.codex-books .book-card').length === 2");
@@ -190,7 +192,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await click('Back to Books');
     assert.ok((await run('records')).books.some(book => book.id === foreignBook.id));
     await click('⇤ Bookshelf');
-    await click('+ New Codex');
+    await clickAria('New Codex');
     await evaluate(`const name = document.querySelector('.codex-modal input');
       name.value = 'Separate story'; name.dispatchEvent(new Event('input'))`);
     await click('Save');
@@ -239,14 +241,20 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await click('Preserved character');
     assert.deepEqual((await run('records')).entities[0].aliases, ['Original']);
     await click('⇤ Bookshelf');
+    await clickAria('Actions for Recovered story');
+    await until("document.querySelector('.pop-menu')");
     await click('Rename');
     await evaluate(`const name = document.querySelector('.codex-modal input');
       name.value = 'Renamed story'; name.dispatchEvent(new Event('input'))`);
     await click('Save');
     await until("document.querySelector('.codex-cover .tile')?.getAttribute('aria-label') === 'Renamed story'");
+    await clickAria('Actions for Renamed story');
+    await until("document.querySelector('.pop-menu')");
     await click('Delete');
     await click('Cancel');
     assert.equal((await run('shelf')).stories[0].title, 'Renamed story');
+    await clickAria('Actions for Renamed story');
+    await until("document.querySelector('.pop-menu')");
     await click('Delete');
     await until("document.querySelector('.codex-modal .btn-danger')");
     await evaluate("document.querySelector('.codex-modal .btn-danger').click()");
@@ -290,7 +298,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
       path.join(path.dirname(source), 'NEO Codex Library'));
     if (scenario === 'first') {
       await click('Use this location');
-      await click('+ New Codex');
+      await clickAria('New Codex');
       await evaluate(`const name = document.querySelector('.codex-modal input');
         name.value = ${JSON.stringify(story)}; name.dispatchEvent(new Event('input'))`);
       await click('Save');

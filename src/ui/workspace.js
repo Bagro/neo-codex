@@ -1,6 +1,6 @@
 import { createRelationships } from './workspace-relationships.js';
 import { createStoryWorkspace } from './workspace-story.js';
-import { displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
+import { displayDate, displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
 import { entityMentionMatcher, excerpt } from './occurrences.js';
 import { parseProse } from './prose.js';
@@ -173,7 +173,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const binding = catalog.books.find(item => item.id === id);
       return binding ? labelForBook(binding) : missing(id);
     },
-    confirmModal, redraw, writeReference, reload: () => saveQueue.run(() => loadCatalog()),
+    confirmModal, openMenuAt, redraw, writeReference, reload: () => saveQueue.run(() => loadCatalog()),
     preferences: preferences.timeline, persist, openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }), attachEvent,
     async showFromEntity(bookId, destination) {
       if (await ensureCanLeave()) {
@@ -725,7 +725,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       if (type === 'object') {
         const catId = (draft && draft.id === entity.id) ? draft.categoryId : entity.categoryId;
         if (catId) metaText = catalog.categories.find(cat => cat.id === catId)?.name || '';
-
+      } else if (type === 'event') {
+        const moment = (draft && draft.id === entity.id) ? draft.moment : entity.moment;
+        if (moment?.date && isStoryDate(moment.date)) metaText = displayDate(moment.date, lang());
       }
       if (metaText) item.append(node('span', metaText, 'entity-list-meta'));
       sidebarListEl.append(item);
@@ -1374,13 +1376,14 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const target = draft;
       const birth = type === 'character';
       meta.append(storyDateFields({
-        node, t, dateOnly: birth, moment: birth ? { date: target.birthDate } : target.moment,
+        node, button, t, dateOnly: birth, showClear: true, moment: birth ? { date: target.birthDate } : target.moment,
         onChange(value) {
           if (draft !== target) return;
           if (birth) target.birthDate = value?.date || '';
           else target.moment = value;
           target.dirty = true;
           if (target.id) scheduleEntitySave();
+          if (type === 'event' && target.id) renderSidebarList();
         }
       }).element);
     }

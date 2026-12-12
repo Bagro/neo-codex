@@ -7,7 +7,7 @@ import { renderTimeline, storySelect } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
   node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
-  labelForBook, confirmModal, redraw, writeReference, reload, preferences, persist, openReader, pick, startEvent, attachEvent, showFromEntity
+  labelForBook, confirmModal, openMenuAt, redraw, writeReference, reload, preferences, persist, openReader, pick, startEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
   let requests = new Map();
@@ -192,6 +192,7 @@ export function createStoryWorkspace({
     const targets = storySelect(node, t('manuscriptTarget'), [], '', id => {
       chosen = choices.get(id);
       preview.textContent = chosen?.label || '';
+      preview.hidden = !chosen;
       submit.disabled = !chosen;
     });
     const status = node('p', '', 'story-secondary');
@@ -201,11 +202,13 @@ export function createStoryWorkspace({
     if (!book.select.value && books.length) book.select.selectedIndex = 0;
     const preview = node('p', '', 'story-target-preview');
     preview.setAttribute('aria-live', 'polite');
+    preview.hidden = true;
     form.append(book.field, targets.field, preview, status);
     async function populate() {
       const request = loading = {};
       chosen = undefined;
       preview.textContent = '';
+      preview.hidden = true;
       submit.disabled = targets.select.disabled = true;
       targets.select.replaceChildren();
       status.textContent = t('loading');
@@ -326,6 +329,12 @@ export function createStoryWorkspace({
     row.append(links);
   }
 
+  function formatSceneCount(count) {
+    const formatted = new Intl.NumberFormat(lang()).format(count);
+    const key = new Intl.PluralRules(lang()).select(count) === 'one' ? 'sceneCountOne' : 'sceneCountMany';
+    return t(key, { n: formatted });
+  }
+
   function structureRow(source, chapter, scene, state) {
     const item = scene || chapter;
     const matches = state.byTarget.get(item) || [];
@@ -335,23 +344,25 @@ export function createStoryWorkspace({
     const { moment, inherited } = scene ? sceneMoment(record?.moment, chapterDate, record?.sceneTime) : { moment: record?.moment };
     const title = labelForEntry(chapter, scene);
     const target = record?.target || (matches.length < 2 && available(chapter, scene, source) ? item.target : undefined);
-    const row = node('div', '', 'story-structure-row');
+    const row = node('div', '', 'story-structure-row ' + (scene ? 'is-scene' : 'is-chapter'));
     const key = rowKey(source.bookId, chapter.chapter.id, scene?.position);
     row.tabIndex = -1;
     const header = node('div', '', 'section-head');
-    header.append(node('h4', scene ? sceneLabel(scene) : title));
+    header.append(node('h4', scene ? sceneLabel(scene) : t('timeline_chapter')));
     row.append(header);
-    if (scene?.blocks[0]) row.append(node('span', scene.blocks[0].slice(0, 110), 'story-secondary'));
+    if (scene?.blocks[0]) row.append(node('p', scene.blocks[0].slice(0, 160), 'story-secondary story-scene-excerpt'));
     if (target) {
       const label = moment ? displayMoment(moment, lang()) + (inherited ? ' · ' + t('inheritedDate') : '')
         : record?.sceneTime ? t('sceneTimeWithoutDate', { time: record.sceneTime }) : t('setStoryDate');
-      const date = button(label, () => editDate(target, title, record), 'section-action story-date-action');
+      const stateClass = moment ? (inherited ? 'is-inherited' : 'is-explicit')
+        : record?.sceneTime ? 'is-inherited' : 'is-unset';
+      const date = button(label, () => editDate(target, title, record), 'section-action story-date-action ' + stateClass);
       date.dataset.storyFocus = 'date:' + key;
       date.setAttribute('aria-label', t('editDateFor', { title }));
       header.append(date);
     } else {
-      header.append(node('span', moment ? displayMoment(moment, lang()) + ' · ' + t('inheritedDate') : '', 'story-secondary'));
-      row.append(node('p', t(matches.length > 1 ? 'reference_ambiguous' : 'cannotLinkScene'), 'story-secondary'));
+      if (moment) header.append(node('span', displayMoment(moment, lang()) + ' · ' + t('inheritedDate'), 'story-status-tag is-inherited'));
+      row.append(node('p', t(matches.length > 1 ? 'reference_ambiguous' : 'cannotLinkScene'), 'story-status-tag is-warning'));
     }
     entryEventControls(row, target, record);
     focusDestination(row, item => item.record ? item.record.id === record?.id :
@@ -362,7 +373,7 @@ export function createStoryWorkspace({
   function drawStructure() {
     const catalog = getCatalog();
     const panel = node('section', '', 'story-panel');
-    const head = node('header', '', 'section-head');
+    const head = node('header', '', 'section-head story-panel-head');
     head.append(node('h2', t('manuscriptStructure')),
       button(t(inBooks() ? 'backToBooks' : 'backToTimeline'), () => { view = destination = undefined; redraw(); }, 'section-action'));
     panel.append(head);
@@ -388,33 +399,51 @@ export function createStoryWorkspace({
         if (group.open) expanded.add(key);
         else expanded.delete(key);
       });
-      group.append(node('summary', chapterLabel(chapter.chapter)), structureRow(source, chapter, undefined, state));
-      if (chapter.error) group.append(node('p', t(chapter.error), 'story-secondary'));
-      else {
-        const open = button(t('readChapter'), () => openReader({
+      const chapterMatches = state.byTarget.get(chapter) || [];
+      const chapterRecord = chapterMatches.length === 1 ? chapterMatches[0] : undefined;
+      const summary = node('summary');
+      const summaryLeft = node('span', '', 'story-chapter-title');
+      const arrow = node('span', '▸', 'disclosure-arrow');
+      arrow.setAttribute('aria-hidden', 'true');
+      summaryLeft.append(arrow, node('span', chapterLabel(chapter.chapter)));
+      const summaryMeta = node('span', '', 'story-chapter-meta');
+      if (chapterRecord?.moment) summaryMeta.append(node('span', displayMoment(chapterRecord.moment, lang()), 'story-chapter-date'));
+      if (chapter.scenes.length) summaryMeta.append(node('span', formatSceneCount(chapter.scenes.length), 'story-chapter-scenes'));
+      summary.append(summaryLeft, summaryMeta);
+      const chapterRow = structureRow(source, chapter, undefined, state);
+      if (!chapter.error) {
+        chapterRow.querySelector('.story-row-actions')?.prepend(button(t('readChapter'), () => openReader({
           sourceBook: source.sourceBook, chapter: chapter.chapter, id: view, libraryId: catalog.libraryId
-        }), 'section-action');
-        group.append(open);
+        }), 'section-action'));
       }
+      group.append(summary, chapterRow);
+      if (chapter.error) group.append(node('p', t(chapter.error), 'story-status-tag is-warning'));
       for (const scene of chapter.scenes) group.append(structureRow(source, chapter, scene, state));
       panel.append(group);
     }
 
     const unresolved = catalog.manuscript.filter(record => record.target.bookId === view &&
       state.byId.get(record.id).status !== 'resolved');
-    if (unresolved.length) panel.append(node('h3', t('unresolvedManuscript')));
+    if (unresolved.length) {
+      const unresolvedHead = node('h3', t('unresolvedManuscript'), 'story-unresolved-heading');
+      panel.append(unresolvedHead);
+    }
     for (const record of unresolved) {
-      const row = node('div', '', 'story-structure-row');
+      const row = node('div', '', 'story-structure-row is-unresolved');
       row.tabIndex = -1;
       const status = state.byId.get(record.id).status;
       const selector = record.target.scene?.sectionId || record.target.scene?.fingerprint?.slice(0, 12);
       const title = labelForEntry(undefined, undefined, record);
-      row.append(node('h4', title + (selector ? ' · ' + selector : '')),
-        node('p', t('reference_' + status), 'story-secondary'),
-        button(t('relinkManuscript'), () => relink(record), 'section-action'));
+      const rowHead = node('div', '', 'section-head');
+      rowHead.append(node('h4', title + (selector ? ' · ' + selector : '')));
       const dateLabel = record.moment ? displayMoment(record.moment, lang())
         : record.sceneTime ? t('sceneTimeWithoutDate', { time: record.sceneTime }) : t('setStoryDate');
-      row.append(button(dateLabel, () => editDate(record.target, title, record), 'section-action'));
+      const stateClass = record.moment || record.sceneTime ? 'is-explicit' : 'is-unset';
+      rowHead.append(button(dateLabel, () => editDate(record.target, title, record), 'section-action story-date-action ' + stateClass));
+      const actions = node('div', '', 'story-row-actions');
+      actions.append(node('span', t('reference_' + status), 'story-status-tag is-warning'),
+        button(t('relinkManuscript'), () => relink(record), 'section-action'));
+      row.append(rowHead, actions);
       entryEventControls(row, undefined, record);
       focusDestination(row, item => item.record?.id === record.id);
       panel.append(row);
@@ -436,24 +465,46 @@ export function createStoryWorkspace({
     requestIndexes(records.filter(Boolean).filter(record => catalog.books.some(book => book.id === record.target.bookId))
       .map(record => record.target.bookId));
     const { byId } = references();
-    if (!ids.length) section.append(node('p', t('noManuscriptReferences'), 'section-empty'));
+    if (!ids.length) {
+      section.append(node('p', t('noManuscriptReferences'), 'section-empty'));
+      return section;
+    }
+    const list = node('div', '', 'relation-list');
     for (const [position, id] of ids.entries()) {
       const record = records[position];
-      const row = node('div', '', 'relation-row');
+      const row = node('div', '', 'relation-row manuscript-ref-row');
+      const main = node('div', '', 'relation-main manuscript-ref-main');
+      let label = record ? t('inactiveManuscript', { id }) : missing(id);
       if (record && catalog.books.some(book => book.id === record.target.bookId)) {
         const { chapter, scene, status } = byId.get(id);
-        const label = labelForBook(record.target.bookId) + ' · ' + labelForEntry(chapter, scene, record);
-        row.append(button(label, () => { void showFromEntity(record.target.bookId, { record, chapter, scene }); }, 'relation-target'));
+        label = labelForBook(record.target.bookId) + ' · ' + labelForEntry(chapter, scene, record);
+        main.append(button(label, () => { void showFromEntity(record.target.bookId, { record, chapter, scene }); }, 'relation-target manuscript-ref-link'));
         if (status !== 'resolved' && !requests.has(record.target.bookId)) {
-          row.append(node('span', t('reference_' + status), 'story-secondary'));
+          main.append(node('span', t('reference_' + status), 'story-status-tag is-warning'));
+        } else if (scene?.blocks[0]) {
+          main.append(node('span', scene.blocks[0].slice(0, 160), 'manuscript-ref-excerpt'));
         }
-      } else row.append(node('span', record ? t('inactiveManuscript', { id }) : missing(id), 'story-secondary'));
-      row.append(button(t('unlinkManuscript'), async () => {
+      } else {
+        main.append(node('span', label, 'relation-missing'));
+      }
+      const removeRef = async () => {
         if (await confirmModal({ title: t('unlinkManuscript'), message: t('confirmUnlinkManuscript'),
-          confirmLabel: t('unlinkManuscript') })) await attachEvent(event, id, true);
-      }, 'row-action-btn'));
-      section.append(row);
+          confirmLabel: t('unlinkManuscript'), danger: true })) await attachEvent(event, id, true);
+      };
+      const actions = node('div', '', 'row-actions');
+      actions.append(button(t('unlinkManuscript'), () => { void removeRef(); }, 'row-action-btn danger'));
+      if (openMenuAt) {
+        row.addEventListener('contextmenu', async event => {
+          const chosen = await openMenuAt(event, [
+            { label: t('unlinkManuscript'), value: 'unlink', danger: true }
+          ], label);
+          if (chosen === 'unlink') await removeRef();
+        });
+      }
+      row.append(main, actions);
+      list.append(row);
     }
+    section.append(list);
     return section;
   }
 

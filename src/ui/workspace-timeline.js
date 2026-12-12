@@ -16,10 +16,16 @@ export function storySelect(node, label, options, value, change) {
 }
 
 function filterMenu({ node, button, t, lang, id, label, options, chosen, changed }) {
-  const menu = node('details', '', 'story-filter');
+  const menu = node('details', '', 'story-filter' + (chosen.size ? ' is-filtered' : ''));
   menu.dataset.storyFilter = id;
-  const count = chosen.size ? ' · ' + new Intl.NumberFormat(lang()).format(chosen.size) : '';
-  const summary = node('summary', label + count);
+  const selectedLabels = options.filter(([value]) => chosen.has(value)).map(([, text]) => text);
+  const summaryText = !selectedLabels.length ? label
+    : selectedLabels.length === 1 ? label + ': ' + selectedLabels[0]
+      : label + ': ' + selectedLabels[0] + ' +' + new Intl.NumberFormat(lang()).format(selectedLabels.length - 1);
+  const summary = node('summary');
+  summary.append(node('span', summaryText, 'story-filter-label'), node('span', '▾', 'story-filter-caret'));
+  summary.lastChild.setAttribute('aria-hidden', 'true');
+  summary.title = selectedLabels.length ? label + ': ' + selectedLabels.join(', ') : label;
   summary.dataset.storyFocus = 'filter:' + id;
   const choices = node('div', '', 'story-filter-choices');
   choices.setAttribute('role', 'group');
@@ -27,10 +33,10 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
   const all = button(t('allFilterOptions'), () => {
     chosen.clear();
     changed();
-  }, 'section-action');
+  }, 'story-filter-all');
   all.setAttribute('aria-pressed', String(!chosen.size));
   all.dataset.storyFocus = 'filter-all:' + id;
-  choices.append(all);
+  choices.append(all, node('div', '', 'pm-sep'));
   for (const [value, text] of options) {
     const row = node('label');
     const check = node('input');
@@ -45,6 +51,12 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
     row.append(check, node('span', text));
     choices.append(row);
   }
+  menu.addEventListener('toggle', () => {
+    choices.classList.remove('align-end');
+    if (menu.open && choices.getBoundingClientRect().right > window.innerWidth - 12) {
+      choices.classList.add('align-end');
+    }
+  });
   menu.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !menu.open) return;
     event.preventDefault();
@@ -63,7 +75,7 @@ export function renderTimeline({
   showStructure, pick, redraw, persist
 }) {
   const panel = node('section', '', 'story-panel');
-  const head = node('header', '', 'section-head');
+  const head = node('header', '', 'section-head story-panel-head');
   head.append(node('h2', t('timeline')));
   panel.append(head);
   const controls = node('div', '', 'story-filters');
@@ -115,35 +127,46 @@ export function renderTimeline({
   const selectedCharacters = selected.filter(entity => entity.type === 'character');
   const characters = catalog.entities.filter(entity => entity.type === 'character' && entity.birthDate);
   function entryRow(entry) {
-    const row = node('li', '', 'story-timeline-entry');
+    const row = node('li', '', 'story-timeline-entry' + (entry.moment ? '' : ' is-undated'));
     const { chapter, scene, record, entity, inherited, status } = entry;
     if (entry.moment) {
-      const time = node('span', entry.moment.time || t('dateOnly'), 'story-time');
+      const time = node('span', entry.moment.time || t('dateOnly'),
+        'story-time ' + (entry.moment.time ? 'has-time' : 'is-date-only'));
       row.append(time);
     }
-    const body = node('div');
+    const body = node('div', '', 'story-entry-body');
     const title = entity ? (entry.kind === 'birth' ? t('birthEntry', { name: entity.name }) : entity.name)
       : chapter ? labelForEntry(chapter, scene) : labelForEntry(undefined, undefined, record);
     body.append(button(title, () => {
       if (entity) void pick(entity);
       else void showStructure(entry.bookIds[0], { chapter, scene, record });
-    }, 'relation-target'));
-    const meta = [t('timeline_' + entry.kind), ...entry.bookIds.map(labelForBook)];
+    }, 'relation-target story-entry-title'));
+    const metaRow = node('div', '', 'story-entry-meta');
+    const kindTag = node('span', t('timeline_' + entry.kind), 'story-kind-tag');
+    kindTag.dataset.kind = entry.kind;
+    metaRow.append(kindTag);
+    const meta = [...entry.bookIds.map(labelForBook)];
     if (inherited) meta.push(t('inheritedDate'));
-    if (status) meta.push(t('reference_' + status));
     if (record?.sceneTime && !entry.moment) meta.push(t('sceneTimeWithoutDate', { time: record.sceneTime }));
     if (selected.length && chapter) meta.push(t('textualMentions'));
-    body.append(node('span', meta.join(' · '), 'story-secondary'));
-    for (const { entity, age, birthday } of agesForEntry(entry, characters, selectedCharacters)) {
-      const number = new Intl.NumberFormat(lang()).format(age);
-      body.append(node('span', t(birthday ? 'ageBirthday' : 'ageAtEntry', { name: entity.name, age: number }),
-        'story-secondary'));
+    if (meta.length) metaRow.append(node('span', meta.join(' · '), 'story-secondary'));
+    if (status) metaRow.append(node('span', t('reference_' + status), 'story-status-tag is-warning'));
+    body.append(metaRow);
+    const ages = agesForEntry(entry, characters, selectedCharacters);
+    if (ages.length) {
+      const agesRow = node('div', '', 'story-ages');
+      for (const { entity, age, birthday } of ages) {
+        const number = new Intl.NumberFormat(lang()).format(age);
+        agesRow.append(node('span', t(birthday ? 'ageBirthday' : 'ageAtEntry', { name: entity.name, age: number }),
+          'story-age-chip' + (birthday ? ' is-birthday' : '')));
+      }
+      body.append(agesRow);
     }
     row.append(body);
     return row;
   }
 
-  if (!dated.length && !busy) panel.append(node('p', t('noDatedEntries'), 'story-secondary'));
+  if (!dated.length && !busy) panel.append(node('p', t('noDatedEntries'), 'story-empty'));
   let currentDate;
   let list;
   for (const entry of dated) {
@@ -166,7 +189,11 @@ export function renderTimeline({
         persist();
       }
     });
-    group.append(node('summary', t('undatedEntries', { n: new Intl.NumberFormat(lang()).format(undated.length) })));
+    const summary = node('summary');
+    const arrow = node('span', '▸', 'disclosure-arrow');
+    arrow.setAttribute('aria-hidden', 'true');
+    summary.append(arrow, node('span', t('undatedEntries', { n: new Intl.NumberFormat(lang()).format(undated.length) })));
+    group.append(summary);
     const list = node('ul', '', 'story-timeline-list');
     for (const entry of undated) list.append(entryRow(entry));
     group.append(list);
