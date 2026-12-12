@@ -1,6 +1,6 @@
 # Current state
 
-The owner approved the redesigned Phase 2 workspace after hands-on evaluation. The independent technical review returned **APPROVED WITH MINOR CHANGES**. The corrections are implemented and await targeted independent re-review and final owner approval. [Phase 2 review](../docs/phase-2-review.md) · [Decisions](DECISIONS.md)
+Phase 2 is complete. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The owner formally accepted Phase 2 on December 12, 2026. Phase 3 awaits a separate product requirements discussion for events and the timeline. [Phase 2 acceptance](../docs/phase-2-review.md#targeted-re-review-and-owner-acceptance) · [Decisions](DECISIONS.md)
 
 - The Phase 1 technical review returned **APPROVED WITH MINOR CHANGES**. The final targeted re-review corrections recover verified interrupted publications and report unsupported hard-link operations in English and Swedish. Unverified links and original files are preserved. [Review resolutions](../docs/phase-1-review.md#targeted-re-review)
 - Book bindings retain their Phase 1 IDs and schema. Version 1 entities, categories and relationships live in separate UUID-named files. Main validates revisions and references on writes. One malformed or unsupported record does not prevent independent records or the bookshelf from loading. [Architecture](../docs/architecture.md#codex-storage)

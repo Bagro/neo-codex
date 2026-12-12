@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-The owner approved the redesigned Phase 2 workspace after hands-on evaluation. The independent technical review returned **APPROVED WITH MINOR CHANGES**. Phase 2 awaits targeted re-review and final owner approval. [Review and verification](docs/phase-2-review.md)
+Phase 2 is complete and formally accepted by the owner. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. Phase 3 awaits a separate discussion of product requirements for events and the timeline. [Review, acceptance and open verification](docs/phase-2-review.md)
 
 ## Run and test
 

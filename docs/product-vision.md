@@ -15,4 +15,4 @@ The NEO Library is strictly read-only. A separate NEO Codex Library holds portab
 
 Reuse selected NEO styling and interactions within Codex's own identity and navigation. Keep creation flows short and let a description carry detail before adding structured fields. Dashboards, mandatory templates, writing tools, accounts, cloud services, subscriptions and AI are outside the product.
 
-The Phase 2 workspace UI/UX redesign is implemented and awaits owner evaluation to confirm its alignment with NEO's minimalist approach.
+The owner formally accepted Phase 2 after the redesigned workspace passed hands-on evaluation and the final corrections passed independent targeted re-review. Product requirements for Phase 3 events and the timeline will be discussed separately before implementation. [Phase 2 acceptance](phase-2-review.md#targeted-re-review-and-owner-acceptance)

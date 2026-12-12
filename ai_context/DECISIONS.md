@@ -15,6 +15,7 @@
 - The owner approved the Phase 1 evaluation revisions on December 11, 2026. Setup selects the source first and defaults the Codex Library to a sibling folder. The bookshelf mirrors NEO’s shelf order and cover composition and selectively reuses the pinned implementation, CSS and assets with Codex branding. [Architecture](../docs/architecture.md#phase-1-visual-direction)
 
 - The owner approved the redesigned Phase 2 workspace after hands-on evaluation. Preserve the Antigravity design, including the three primary entity tabs, the supporting reader via mentions, inline reference editing, progressive mention disclosure and contextual controls. See the [workspace rationale](../docs/architecture.md#phase-2-book-workspace) and [pinned upstream reuse](../docs/neo-integration.md#phase-2-workspace-and-prose).
+- The owner formally accepted Phase 2 on December 12, 2026, following the **APPROVED** independent targeted re-review of commit `8c179e5` with no remaining blocking issues. [Phase 2 acceptance](../docs/phase-2-review.md#targeted-re-review-and-owner-acceptance)
 
 ## Deferred
 
@@ -23,5 +24,5 @@
 
 ## Pending owner decisions
 
-- Targeted independent re-review and final owner approval of the Phase 2 corrections. Phase 3 remains outside the current approval. [Review gate](../docs/phase-2-review.md)
+- Discuss product requirements for events and the timeline separately. Phase 3 implementation awaits explicit owner authorization. [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)
