@@ -16,7 +16,7 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
-  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference']);
+  'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 
 app.commandLine.appendSwitch('disable-background-networking');
@@ -99,7 +99,7 @@ async function start() {
     callback({ cancel: !details.url.startsWith('codex://app/') && !details.url.startsWith('data:image/') });
   });
 
-  const run = await workspace(profile, documents);
+  const run = await workspace(profile, documents, { standalone: true });
   const catalogs = Object.fromEntries(await Promise.all(['en', 'sv'].map(async language =>
     [language, JSON.parse(await readFile(path.join(ui, 'locales', language + '.json'), 'utf8'))])));
   const systemLanguage = app.getLocale().split('-')[0];
@@ -115,6 +115,7 @@ async function start() {
     const template = [
       { label: label('fileMenu'), submenu: [
         { label: label('libraries'), accelerator: 'CmdOrCtrl+,', click: () => command('libraries') },
+        { label: label('chooseSource'), click: () => command('chooseSource') },
         { type: 'separator' }, { role: process.platform === 'darwin' ? 'close' : 'quit',
           label: label(process.platform === 'darwin' ? 'closeWindow' : 'quit') }
       ] },
@@ -176,13 +177,11 @@ async function start() {
     const result = await pickDirectory({ title: label(title), defaultPath, properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
   };
-  for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind',
-    'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter']) {
+  for (const name of ['shelf', 'relink', 'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter',
+    'setupDefault', 'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'storyCover', 'addBook',
+    'removeBook', 'changeCodex', 'migration', 'migrate']) {
     handle(name, (...args) => run(name, ...args));
   }
-  handle('prepareSource', () => run('prepareSource'));
-  handle('inspectCodex', () => run('inspectCodex'));
-  handle('configure', sourceId => run('configure', sourceId));
   handle('resetSettings', async () => {
     if (!(await run('shelf')).recovery?.canReset) return;
     const { response } = await confirmReset({
@@ -202,23 +201,13 @@ async function start() {
       setMenu();
     });
   }
-  handle('selectSource', () => run('selectSource'));
   handle('chooseCodex', async () => {
-    const location = await choose('chooseCodex');
+    const location = await choose('chooseCodex', await run('setupLocation'));
     if (location) return run('chooseCodex', location);
-  });
-  handle('pickSetupCodex', async () => {
-    const suggestion = await run('suggestedCodex');
-    const location = await choose('chooseCodex', suggestion ? path.dirname(suggestion) : documents);
-    if (location) return run('inspectCodex', location);
   });
   handle('chooseSource', async existingId => {
     const location = await choose('chooseSource', documents);
     if (location) return run('selectSource', location, existingId);
-  });
-  handle('pickSetupSource', async () => {
-    const location = await choose('chooseSource', await run('suggestedSource'));
-    if (location) return run('prepareSource', location);
   });
   show();
 

@@ -259,7 +259,7 @@ test('newer or malformed Codex files are retained byte-for-byte', async t => {
   const root = await temp(t);
   const store = await openStore(root, () => []);
   const file = path.join(root, 'library.json');
-  for (const [raw, code] of [[JSON.stringify({ version: 2, id: randomUUID() }), 'newer'], ['{', 'malformed']]) {
+  for (const [raw, code] of [[JSON.stringify({ version: 3, id: randomUUID() }), 'newer'], ['{', 'malformed']]) {
     await fs.writeFile(file, raw);
     await assert.rejects(store.load(), { code });
     await assert.rejects(openStore(root, () => []), { code });

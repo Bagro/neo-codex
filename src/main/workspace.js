@@ -40,7 +40,7 @@ function limitSourceWait(promise) {
   })]).finally(() => clearTimeout(timer));
 }
 
-export async function workspace(profile, documents) {
+export async function workspace(profile, documents, { standalone = false } = {}) {
   const defaultSource = await canonical(path.join(documents, 'NEO Library'));
   const defaultCodex = path.join(documents, 'NEO Codex Library');
   let saved;
@@ -59,10 +59,12 @@ export async function workspace(profile, documents) {
   let tail = Promise.resolve();
   let setupSource;
   let setupCodex;
+  let currentCodex;
+  let pickingBooks = false;
 
   const exclusions = () => [profile, defaultSource, ...Object.values(settings.paths)];
   const codexLocation = () => settings.codex || defaultCodex;
-  const hasSavedLibrary = () => settings.codex || (settings.active && source(settings.active));
+  const hasSavedLibrary = () => settings.codex || (!standalone && (settings.active && source(settings.active)));
   const store = () => openStore(codexLocation(), exclusions, { create: false });
   const source = id => Object.hasOwn(settings.paths, id) ? settings.paths[id] : undefined;
 
@@ -80,6 +82,92 @@ export async function workspace(profile, documents) {
     if (codex) separate(root, codex);
     await entry(root, [], true);
     return root;
+  }
+
+  async function overview() {
+    const result = { language: settings.language, theme: settings.theme || 'paper', recovery,
+      hasCodex: Boolean(settings.codex), stories: [], bindingProblems: [] };
+    if (recovery) return result;
+    if (!settings.codex) {
+      result.suggestedCodex = await suggestedLibrary();
+      return result;
+    }
+    const library = await store();
+    const state = await library.load({ tolerateDirectoryError: true });
+    result.bindingProblems = state.problems;
+    result.needsMigration = state.data.version === 1;
+    result.sources = state.data.sources.map(id => ({ id, mapped: !!source(id) }));
+    result.active = settings.active;
+    result.stories = Object.entries(state.data.codices || {}).filter(([, item]) => !item.deleted)
+      .map(([id, { name }]) => ({ id, title: name }));
+    return result;
+  }
+
+  async function suggestedLibrary() {
+    if (await entry(defaultSource, [], true).then(() => true, () => false)) {
+      return path.join(path.dirname(defaultSource), 'NEO Codex Library');
+    }
+    return defaultCodex;
+  }
+
+  async function scope() {
+    if (!currentCodex) throw fail('conflict');
+    const library = await store();
+    const state = await library.load({ tolerateDirectoryError: true });
+    if (state.data.id !== currentCodex.libraryId || !state.data.codices?.[currentCodex.id] ||
+      state.data.codices[currentCodex.id].deleted) throw fail('conflict');
+    return { library, state, id: currentCodex.id };
+  }
+
+  async function activeScan(library, state) {
+    const active = state.data.sources.includes(settings.active) ? settings.active : undefined;
+    const location = active && source(active);
+    if (!location) return { configured: false, books: [], shelves: [], warnings: [] };
+    try {
+      return { configured: true, ...await limitSourceWait(checkedSource(location, library.root).then(neo.scan)) };
+    } catch (error) {
+      return { configured: true, books: [], shelves: [],
+        warnings: [{ kind: error.code === 'timeout' ? 'timeout' : neo.issue(error) }] };
+    }
+  }
+
+  async function storyBooks(picker = false) {
+    const { library, state, id } = await scope();
+    const scan = await activeScan(library, state);
+    const byFolder = new Map(state.bindings.filter(({ binding }) => binding.sourceId === settings.active)
+      .map(({ binding }) => [binding.folderId, binding]));
+    const memberships = state.data.books;
+    const owned = binding => memberships[binding?.id]?.active && memberships[binding.id].owner === id;
+    const online = new Set(scan.books.map(book => book.id));
+    const books = scan.books.flatMap(book => {
+      const binding = byFolder.get(book.id);
+      if (!picker && !owned(binding)) return [];
+      const membership = memberships[binding?.id];
+      return [{ ...book, bindingId: binding?.id, online: true, member: Boolean(owned(binding)),
+        otherCodex: membership?.active && membership.owner !== id ? state.data.codices[membership.owner].name : undefined }];
+    });
+    if (!picker) books.push(...state.bindings.filter(({ binding }) => owned(binding) &&
+      (binding.sourceId !== settings.active || !online.has(binding.folderId))).map(({ binding }) =>
+      ({ id: binding.folderId, bindingId: binding.id, title: binding.lastKnownTitle, online: false })));
+    const visible = new Set(books.filter(book => book.online).map(book => book.id));
+    const shelves = scan.shelves.map(shelf => ({ ...shelf, bookIds: shelf.bookIds.filter(id => visible.has(id)) }))
+      .filter(shelf => shelf.bookIds.length);
+    return { ...scan, shelves, books, active: settings.active, bindingProblems: state.problems,
+      relinkable: picker ? state.bindings.filter(({ binding }) => owned(binding) &&
+        binding.sourceId === settings.active && !online.has(binding.folderId)).map(({ binding }) =>
+        ({ bindingId: binding.id, title: binding.lastKnownTitle })) : [],
+      relinkTargets: !picker || state.problems.length ? [] : scan.books.filter(book => !byFolder.has(book.id))
+        .map(({ id, title }) => ({ id, title })) };
+  }
+
+  async function scopedBound(method, codexId, bindingId, ...args) {
+    const { library, state, id } = await scope();
+    if (codexId !== id) throw fail('conflict');
+    const membership = state.data.books[bindingId];
+    if (!membership?.active || membership.owner !== id) throw fail('missing');
+    const binding = state.bindings.find(item => item.binding.id === bindingId)?.binding;
+    if (!binding || binding.sourceId !== settings.active) throw fail('missing');
+    return readSource(method, binding.folderId, ...args);
   }
 
   async function shelf(initialScan) {
@@ -204,7 +292,7 @@ export async function workspace(profile, documents) {
     }
     const id = existingId || mapped || await library.addSource(state);
     await save({ ...settings, codex: library.root, active: id, paths: { ...settings.paths, [id]: root } });
-    return shelf(found);
+    return standalone ? overview() : shelf(found);
   }
 
   async function configure(existingId) {
@@ -247,7 +335,51 @@ export async function workspace(profile, documents) {
 
   const operations = {
     preferences: () => ({ language: settings.language, theme: settings.theme }),
-    shelf: () => shelf(),
+    shelf: () => standalone ? overview() : shelf(),
+    openStory: async storyId => {
+      const state = await (await store()).load({ tolerateDirectoryError: true });
+      if (typeof storyId !== 'string' || !Object.hasOwn(state.data.codices || {}, storyId) ||
+        state.data.codices[storyId].deleted) throw fail('conflict');
+      pickingBooks = false;
+      currentCodex = { id: storyId, libraryId: state.data.id };
+    },
+    closeStory: () => { currentCodex = undefined; pickingBooks = false; },
+    storyBooks: () => { pickingBooks = false; return storyBooks(); },
+    availableBooks: async () => {
+      const result = await storyBooks(true);
+      pickingBooks = true;
+      return result;
+    },
+    storyCover: async (folderId, bindingId) => {
+      if (pickingBooks && bindingId === undefined) {
+        await scope();
+        return readSource(neo.readCover, folderId);
+      }
+      return scopedBound(neo.readCover, currentCodex?.id, bindingId);
+    },
+    addBook: async folderId => {
+      const { library, state, id } = await scope();
+      if (!pickingBooks) throw fail('conflict');
+      const book = await readSource(neo.readBook, folderId);
+      const bound = state.bindings.find(({ binding }) =>
+        binding.sourceId === settings.active && binding.folderId === folderId);
+      if (!bound && (await library.syncBindings(state, settings.active, [book])).length) throw fail('bindingOccupied');
+      const fresh = bound || (await library.load()).bindings.find(({ binding }) =>
+        binding.sourceId === settings.active && binding.folderId === folderId);
+      if (!fresh) throw fail('missing');
+      await library.membership(id, fresh.binding.id, true);
+      return storyBooks(true);
+    },
+    removeBook: async bindingId => {
+      const { library, id } = await scope();
+      await library.membership(id, bindingId, false);
+      return storyBooks();
+    },
+    changeCodex: async (id, name) => (await store()).changeCodex(id, name),
+    migration: async () => (await store()).migration(),
+    migrate: async plan => { await (await store()).migrate(plan); return overview(); },
+    setupLocation: suggestedLibrary,
+    setupDefault: async () => operations.chooseCodex(await suggestedLibrary()),
     prepareSource, inspectCodex, configure, suggestedCodex, suggestedSource: () => defaultSource,
     resetSettings: async () => {
       if (!recovery?.canReset) throw fail('conflict');
@@ -259,14 +391,15 @@ export async function workspace(profile, documents) {
       saved = bytes;
       settings = next;
       recovery = undefined;
-      return { ...(await shelf()), settingsBackup: path.join(profile, backup[0]) };
+      return { ...(await operations.shelf()), settingsBackup: path.join(profile, backup[0]) };
     },
     chooseCodex: async location => {
-      const library = await openStore(location, exclusions);
+      const library = await openStore(location, exclusions, { standalone });
       const state = await library.load();
       const active = state.data.sources.includes(settings.active) ? settings.active : undefined;
       await save({ ...settings, codex: library.root, active });
-      return shelf();
+      operations.closeStory();
+      return operations.shelf();
     },
     selectSource,
     activate: async id => {
@@ -286,16 +419,28 @@ export async function workspace(profile, documents) {
     chapter: (id, chapter) => readSource(neo.readChapter, id, chapter),
     cover: id => readSource(neo.readCover, id),
     records: async () => {
-      const catalog = await (await store()).records();
-      catalog.books = catalog.books.map(binding => ({ ...binding, mapped: !!source(binding.sourceId) }));
+      const { library, id } = standalone ? await scope() : { library: await store() };
+      const catalog = await library.records(id);
+      catalog.books = catalog.books.map(binding => ({ ...binding,
+        mapped: !!source(binding.sourceId) && (!standalone || binding.sourceId === settings.active) }));
       return catalog;
     },
-    changeRecord: async (libraryId, collection, id, expected, fields) =>
-      (await store()).changeRecord(libraryId, collection, id, expected, fields),
-    saveEntity: async (libraryId, id, expected, fields, replacementFor) =>
-      (await store()).changeRecord(libraryId, 'entities', id, expected, fields, { receipt: true, replacementFor }),
-    boundBook: (...args) => readBound(neo.readBook, ...args),
-    boundChapter: (...args) => readBound(neo.readChapter, ...args),
+    changeRecord: async (libraryId, collection, recordId, expected, fields) => {
+      if (!standalone) return (await store()).changeRecord(libraryId, collection, recordId, expected, fields);
+      const { library, state, id } = await scope();
+      if (id !== libraryId) throw fail('conflict');
+      return library.changeRecord(state.data.id, collection, recordId, expected, fields, { codexId: id });
+    },
+    saveEntity: async (libraryId, recordId, expected, fields, replacementFor) => {
+      if (!standalone) return (await store()).changeRecord(libraryId, 'entities', recordId, expected, fields,
+        { receipt: true, replacementFor });
+      const { library, state, id } = await scope();
+      if (id !== libraryId) throw fail('conflict');
+      return library.changeRecord(state.data.id, 'entities', recordId, expected, fields,
+        { codexId: id, receipt: true, replacementFor });
+    },
+    boundBook: (...args) => (standalone ? scopedBound : readBound)(neo.readBook, ...args),
+    boundChapter: (...args) => (standalone ? scopedBound : readBound)(neo.readChapter, ...args),
     bind: async id => {
       const library = await store();
       const state = await library.load();
@@ -309,9 +454,19 @@ export async function workspace(profile, documents) {
       const state = await library.load();
       const binding = state.bindings.find(item => item.binding.id === bindingId)?.binding;
       if (binding?.sourceId !== settings.active) throw fail('conflict');
+      if (standalone) {
+        if (!pickingBooks) throw fail('conflict');
+        const { id } = await scope();
+        const membership = state.data.books[bindingId];
+        if (!membership?.active || membership.owner !== id) throw fail('recordReference');
+      }
       const book = await readSource(neo.readBook, folderId);
+      if (standalone) {
+        const scan = await activeScan(library, state);
+        if (scan.books.some(book => book.id === binding.folderId)) throw fail('conflict');
+      }
       await library.relink(state, bindingId, folderId, book.title);
-      return shelf();
+      return standalone ? storyBooks(true) : shelf();
     }
   };
 

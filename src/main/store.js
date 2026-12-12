@@ -6,10 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { bookFolder } from './neo.js';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 
+import { emptyOwnership, libraryBytes, libraryData, migrationOwnership, storyName } from './codices.js';
+export { libraryBytes } from './codices.js';
+
 import { bindingUuid, collections, parseVersioned, readRecord, recordData, uuid, validateReferences } from './records.js';
 
 const bindingNamespace = Buffer.from('033b309086d7446db4c5c6e2952f4868', 'hex');
-const ordered = values => [...values].sort();
 const publicationIgnore = Buffer.from(['', 'books', ...collections]
   .map(directory => (directory ? '/' + directory : '') + '/.codex-publish-*.tmp\n').join(''));
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
@@ -22,6 +24,12 @@ function discoveredId(sourceId, folderId) {
   const hex = hash.subarray(0, 16).toString('hex');
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
+
+const migrationRevision = (state, catalog) => createHash('sha256')
+  .update(state.metadata).update(JSON.stringify([
+    ...state.bindings.map(({ raw }) => revision(raw)),
+    ...collections.flatMap(collection => catalog[collection].map(item => item.revision))
+  ])).digest('hex');
 
 const sameEntry = (a, b) => a.ino === b.ino && a.dev === b.dev;
 const temporaryPrefix = name => '.codex-publish-' + createHash('sha256').update(name).digest('hex') + '-';
@@ -95,7 +103,7 @@ function sameBytes(a, b) {
 }
 
 const revision = raw => createHash('sha256').update(raw).digest('hex');
-const diagnostic = error => ['malformed', 'newer', 'unsafe', 'changed', 'recordConflict'].includes(error.code) ? error.code
+const diagnostic = error => ['recordReference', 'malformed', 'newer', 'unsafe', 'changed', 'recordConflict'].includes(error.code) ? error.code
   : error.code === 'conflict' ? 'changed' : 'unreadable';
 
 export async function replace(root, parts, expected, bytes, {
@@ -173,9 +181,7 @@ export async function replace(root, parts, expected, bytes, {
   }
 }
 
-export function libraryBytes(data) {
-  return json({ version: 1, id: data.id, sources: ordered(data.sources) });
-}
+
 
 export function bindingBytes(data) {
   return json({
@@ -185,13 +191,6 @@ export function bindingBytes(data) {
     folderId: data.folderId,
     lastKnownTitle: data.lastKnownTitle
   });
-}
-
-function libraryData(raw) {
-  const value = parseVersioned(raw);
-  if (Object.keys(value).length !== 3 || !uuid(value.id) || !Array.isArray(value.sources) || !value.sources.every(uuid) ||
-    new Set(value.sources).size !== value.sources.length) throw fail('malformed');
-  return value;
 }
 
 function bindingData(raw, id, sources) {
@@ -213,7 +212,7 @@ async function checkAncestors(root) {
   }
 }
 
-export async function openStore(location, exclusions, { create = true, link = fs.link } = {}) {
+export async function openStore(location, exclusions, { create = true, link = fs.link, standalone = false } = {}) {
   const root = await canonical(location);
   const guard = async () => {
     if (!samePath(root, await canonical(root))) throw fail('unsafe');
@@ -251,7 +250,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (!names.includes('.gitignore')) {
         await replace(root, ['.gitignore'], null, publicationIgnore, { guard, link });
       }
-      await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [] }), { guard, link });
+      await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [], ...(standalone && emptyOwnership()) }), { guard, link });
     } catch (error) {
       if (created && error.code === 'hardLinksUnsupported') {
         // Only remove the directory this attempt created, and only if empty.
@@ -313,6 +312,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
     const catalog = { problems, ...Object.fromEntries(collections.map(collection => [collection, []])) };
     const entries = [];
     const usedIds = new Set([state.data.id, ...state.data.sources,
+      ...Object.keys(state.data.codices || {}),
       ...state.names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))]);
     const duplicates = new Set();
     for (const collection of collections) {
@@ -338,8 +338,18 @@ export async function openStore(location, exclusions, { create = true, link = fs
         }
         const raw = await read([collection, name]);
         if (!raw) throw fail('changed');
-        const record = readRecord(collection, raw, id);
-        catalog[collection].push({ record, revision: revision(raw), raw });
+        let bytes = raw;
+        let owner;
+        if (state.data.version === 2) {
+          const value = parseVersioned(raw, 2);
+          const { codexId, ...fields } = value;
+          if (codexId !== undefined) bytes = json(fields);
+          owner = codexId ?? state.data.legacy[id];
+          if (!uuid(owner) || !Object.hasOwn(state.data.codices, owner) ||
+            (state.data.legacy[id] && state.data.legacy[id] !== owner)) throw fail('recordReference');
+        }
+        const record = readRecord(collection, bytes, id);
+        catalog[collection].push({ record, revision: revision(raw), raw, owner });
       } catch (error) {
         problems.push({ file, kind: diagnostic(error) });
       }
@@ -359,8 +369,80 @@ export async function openStore(location, exclusions, { create = true, link = fs
     if (!(await read(['library.json']))?.equals(state.metadata)) throw fail('conflict');
   };
 
+  function requireCodex(state, codexId) {
+    if (!uuid(codexId) || !Object.hasOwn(state.data.codices || {}, codexId) ||
+      state.data.codices[codexId].deleted) throw fail('conflict');
+  }
+
+  function scoped(state, catalog, codexId) {
+    if (state.data.version === 1 && codexId === undefined) return catalog;
+    requireCodex(state, codexId);
+    return { problems: catalog.problems, ...Object.fromEntries(collections.map(collection =>
+      [collection, catalog[collection].filter(item => item.owner === codexId)])) };
+  }
+
+  const activeBooks = (state, codexId) => state.bindings.filter(({ binding }) => {
+    if (state.data.version === 1) return true;
+    const membership = state.data.books[binding.id];
+    return membership?.active && membership.owner === codexId;
+  });
+
+  async function updateMetadata(state, fields) {
+    await replace(root, ['library.json'], state.metadata, libraryBytes({ ...state.data, ...fields }), { guard });
+  }
+
   return {
     root, load,
+    async migration() {
+      const state = await load({ tolerateDirectoryError: true });
+      if (state.data.version !== 1) throw fail('conflict');
+      const { catalog } = await loadRecords(state);
+      return {
+        revision: migrationRevision(state, catalog),
+        books: state.bindings.map(({ binding }) => binding),
+        problems: [...state.problems, ...catalog.problems],
+        ...Object.fromEntries(collections.map(collection =>
+          [collection, catalog[collection].map(({ record }) => record)]))
+      };
+    },
+    async migrate(plan) {
+      const state = await load({ tolerateDirectoryError: true });
+      if (state.data.version !== 1) throw fail('conflict');
+      const { catalog } = await loadRecords(state);
+      if (state.problems.length || catalog.problems.length) throw fail('migrationBlocked');
+      if (plan?.revision !== migrationRevision(state, catalog)) throw fail('conflict');
+      const ownership = migrationOwnership(state, catalog, plan);
+      const backup = ['library.before-codices.json'];
+      const previous = await read(backup);
+      if (previous && !previous.equals(state.metadata)) throw fail('conflict');
+      if (!previous) await replace(root, backup, null, state.metadata, { guard, link });
+      await updateMetadata(state, ownership);
+    },
+    async changeCodex(id, name) {
+      const state = await load({ tolerateDirectoryError: true });
+      if (state.data.version !== 2) throw fail('migrationRequired');
+      if (id !== null) requireCodex(state, id);
+      if (name !== null && !storyName(name)) throw fail('malformed');
+      if (name === null && id === null) throw fail('malformed');
+      const codexId = id ?? randomUUID();
+      const codices = { ...state.data.codices, [codexId]: name === null
+        ? { name: state.data.codices[id].name, deleted: true } : { name: name.trim() } };
+      const books = Object.fromEntries(Object.entries(state.data.books).map(([id, item]) =>
+        [id, name === null && item.owner === codexId ? { ...item, active: false } : item]));
+      await updateMetadata(state, { codices, books });
+      return codexId;
+    },
+    async membership(codexId, bindingId, active) {
+      const state = await load();
+      requireCodex(state, codexId);
+      if (state.problems.length) throw fail('bindingBlocked');
+      if (!state.bindings.some(({ binding }) => binding.id === bindingId)) throw fail('missing');
+      const previous = state.data.books[bindingId];
+      if (active ? previous?.active && previous.owner !== codexId : previous?.owner !== codexId) {
+        throw fail('bookMembership');
+      }
+      await updateMetadata(state, { books: { ...state.data.books, [bindingId]: { owner: codexId, active } } });
+    },
     async boundSource(libraryId, id) {
       if (!bindingUuid(id)) throw fail('malformed');
       const metadata = await read(['library.json']);
@@ -371,18 +453,19 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (!raw) throw fail('ENOENT');
       return bindingData(raw, id, data.sources);
     },
-    async records() {
+    async records(codexId) {
       const state = await load({ tolerateDirectoryError: true });
-      const { catalog } = await loadRecords(state);
+      const { catalog: all } = await loadRecords(state);
+      const catalog = scoped(state, all, codexId);
       return {
-        libraryId: state.data.id,
-        books: state.bindings.map(({ binding }) => binding),
+        libraryId: codexId ?? state.data.id,
+        books: activeBooks(state, codexId).map(({ binding }) => binding),
         problems: [...state.problems, ...catalog.problems],
         ...Object.fromEntries(collections.map(collection => [collection,
           catalog[collection].map(({ record, revision }) => ({ ...record, revision }))]))
       };
     },
-    async changeRecord(libraryId, collection, id, expected, fields, { receipt = false, replacementFor = null } = {}) {
+    async changeRecord(libraryId, collection, id, expected, fields, { receipt = false, replacementFor = null, codexId } = {}) {
       if (!collections.includes(collection) ||
         (replacementFor !== null && (collection !== 'entities' || id !== null || !uuid(replacementFor))) ||
         (id === null ? expected !== null || fields === null
@@ -391,7 +474,8 @@ export async function openStore(location, exclusions, { create = true, link = fs
       }
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.id !== libraryId) throw fail('conflict');
-      const { catalog, usedIds } = await loadRecords(state);
+      const { catalog: all, usedIds } = await loadRecords(state);
+      const catalog = scoped(state, all, codexId);
       if (replacementFor && (usedIds.has(replacementFor) ||
         catalog.problems.some(problem => problem.file === 'entities'))) throw fail('conflict');
       const existing = catalog[collection].find(item => item.record.id === id);
@@ -416,9 +500,12 @@ export async function openStore(location, exclusions, { create = true, link = fs
         await fs.unlink(target.location);
       } else {
         const record = recordData(collection, fields, recordId);
-        validateReferences(collection, record, existing?.record, catalog,
-          new Set(state.bindings.map(({ binding }) => binding.id)));
-        const bytes = json(record);
+        const books = new Set(activeBooks(state, codexId).map(({ binding }) => binding.id));
+        const activeCatalog = codexId ? { ...catalog, manuscript: catalog.manuscript.filter(({ record }) =>
+          books.has(record.target.bookId)) } : catalog;
+        validateReferences(collection, record, existing?.record, activeCatalog, books);
+        if (codexId && collection === 'manuscript' && !books.has(record.target.bookId)) throw fail('recordReference');
+        const bytes = json(codexId && !state.data.legacy[recordId] ? { ...record, codexId } : record);
         const result = receipt ? { ...record, revision: revision(bytes) } : recordId;
         if (sameBytes(existing?.raw ?? null, bytes)) return result;
         await checkWrite();

@@ -1,10 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const operations = [
-  'shelf', 'chooseCodex', 'chooseSource', 'activate', 'language', 'theme',
-  'prepareSource', 'pickSetupSource', 'inspectCodex', 'pickSetupCodex', 'configure', 'selectSource',
-  'book', 'chapter', 'cover', 'relink', 'bind', 'resetSettings',
-  'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter'
+  'shelf', 'chooseCodex', 'chooseSource', 'language', 'theme', 'relink', 'resetSettings',
+  'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter', 'setupDefault',
+  'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'storyCover', 'addBook',
+  'removeBook', 'changeCodex', 'migration', 'migrate'
 ];
 contextBridge.exposeInMainWorld('codex', {
   ...Object.fromEntries(operations.map(name => [name, (...args) => ipcRenderer.invoke('codex:' + name, ...args)])),
