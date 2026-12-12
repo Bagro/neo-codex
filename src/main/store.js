@@ -10,6 +10,8 @@ import { bindingUuid, collections, parseVersioned, readRecord, recordData, uuid,
 
 const bindingNamespace = Buffer.from('033b309086d7446db4c5c6e2952f4868', 'hex');
 const ordered = values => [...values].sort();
+const publicationIgnore = Buffer.from(['', 'books', ...collections]
+  .map(directory => (directory ? '/' + directory : '') + '/.codex-publish-*.tmp\n').join(''));
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
 function discoveredId(sourceId, folderId) {
@@ -233,9 +235,11 @@ export async function openStore(location, exclusions, { create = true, link = fs
     });
     const { location, info } = await entry(root, [], true);
     let names = await fs.readdir(location);
-    if (names.includes('.gitattributes') && names.some(name => name.startsWith(temporaryPrefix('.gitattributes')))) {
-      await read(['.gitattributes']);
-      names = await fs.readdir(location);
+    for (const config of ['.gitattributes', '.gitignore']) {
+      if (names.includes(config) && names.some(name => name.startsWith(temporaryPrefix(config)))) {
+        await read([config]);
+        names = await fs.readdir(location);
+      }
     }
     if (names.some(name => !['.git', '.gitattributes', '.gitignore', '.DS_Store', 'Thumbs.db', 'Desktop.ini'].includes(name))) {
       throw fail('nonempty');
@@ -243,6 +247,9 @@ export async function openStore(location, exclusions, { create = true, link = fs
     try {
       if (!names.includes('.gitattributes')) {
         await replace(root, ['.gitattributes'], null, Buffer.from('*.json text eol=lf\n'), { guard, link });
+      }
+      if (!names.includes('.gitignore')) {
+        await replace(root, ['.gitignore'], null, publicationIgnore, { guard, link });
       }
       await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [] }), { guard, link });
     } catch (error) {
@@ -375,8 +382,9 @@ export async function openStore(location, exclusions, { create = true, link = fs
           catalog[collection].map(({ record, revision }) => ({ ...record, revision }))]))
       };
     },
-    async changeRecord(libraryId, collection, id, expected, fields) {
+    async changeRecord(libraryId, collection, id, expected, fields, { receipt = false, replacementFor = null } = {}) {
       if (!collections.includes(collection) ||
+        (replacementFor !== null && (collection !== 'entities' || id !== null || !uuid(replacementFor))) ||
         (id === null ? expected !== null || fields === null
           : !uuid(id) || typeof expected !== 'string' || !/^[0-9a-f]{64}$/u.test(expected))) {
         throw fail('malformed');
@@ -384,12 +392,14 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.id !== libraryId) throw fail('conflict');
       const { catalog, usedIds } = await loadRecords(state);
+      if (replacementFor && (usedIds.has(replacementFor) ||
+        catalog.problems.some(problem => problem.file === 'entities'))) throw fail('conflict');
       const existing = catalog[collection].find(item => item.record.id === id);
       if (id !== null && existing?.revision !== expected) throw fail('conflict');
       const checkWrite = bindingGuard(state);
       let recordId = id;
       if (recordId === null) {
-        do { recordId = randomUUID(); } while (usedIds.has(recordId));
+        do { recordId = randomUUID(); } while (usedIds.has(recordId) || recordId === replacementFor);
       }
       const parts = [collection, recordId + '.json'];
       if (fields === null) {
@@ -409,13 +419,15 @@ export async function openStore(location, exclusions, { create = true, link = fs
         validateReferences(collection, record, existing?.record, catalog,
           new Set(state.bindings.map(({ binding }) => binding.id)));
         const bytes = json(record);
-        if (sameBytes(existing?.raw ?? null, bytes)) return recordId;
+        const result = receipt ? { ...record, revision: revision(bytes) } : recordId;
+        if (sameBytes(existing?.raw ?? null, bytes)) return result;
         await checkWrite();
         await entry(root, [], true);
         await fs.mkdir(path.join(root, collection), { mode: 0o700 }).catch(error => {
           if (error.code !== 'EEXIST') throw error;
         });
         await replace(root, parts, existing?.raw ?? null, bytes, { guard: checkWrite });
+        return result;
       }
       return recordId;
     },

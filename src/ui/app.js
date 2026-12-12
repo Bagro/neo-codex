@@ -360,13 +360,15 @@ function setWorking(value) {
 
 async function update(action, ...args) {
   if (working) return;
-  if (action === 'shelf' && codexView && !(await codexView.canLeave())) return;
+  const refreshWorkspace = action === 'shelf' && codexView && !reader;
+  if (codexView && !refreshWorkspace && !(await codexView.canLeave())) return;
   setWorking(true);
   ++request;
   status.textContent = t('loading');
   let previousBook;
   let previousChapter;
   let previousReader;
+  let retainedWorkspace;
   try {
     let result = await invoke(action, ...args);
     if (action === 'pickSetupSource' || action === 'prepareSource') {
@@ -390,12 +392,20 @@ async function update(action, ...args) {
       previousBook = result.books.find(item => item.id === book?.id);
       previousChapter = chapter?.id;
       if (reader && (reader.bindingId === book?.bindingId || !reader.bindingId)) previousReader = true;
+      if (refreshWorkspace) {
+        retainedWorkspace = codexView;
+        book = previousBook || book;
+      }
+    } else if (refreshWorkspace) {
+      setWorking(false);
+      if (!(await codexView.canLeave())) return;
+      setWorking(true);
     }
     status.textContent = result.settingsBackup ? t('settingsBackup', { file: result.settingsBackup }) : '';
     shelf = result;
     if (shelf.hasCodex) setup = destination = undefined;
     if (result.language) language = result.language;
-    book = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
+    if (!retainedWorkspace) book = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
   } catch (error) {
     status.textContent = t(error.message);
     return;
@@ -404,7 +414,9 @@ async function update(action, ...args) {
     working = false;
     render();
   }
-  if (previousBook) {
+  if (retainedWorkspace) {
+    await retainedWorkspace.load({ currentBook: book, currentShelf: shelf });
+  } else if (previousBook) {
     await openBook(previousBook);
     if (previousReader && previousBook.online && book === previousBook) await openReader(undefined, previousChapter);
   }
@@ -412,7 +424,7 @@ async function update(action, ...args) {
 
 async function openBook(item) {
   if (working) return;
-  const token = ++request;
+  ++request;
   if (!book) shelfScroll = $('bookshelf-view').scrollTop;
   book = item;
   reader = chapter = manuscript = chapterError = passage = undefined;
@@ -427,7 +439,6 @@ async function openBook(item) {
   render();
   $('bookshelf-view').scrollTop = 0;
   await view.load();
-  if (token === request) render();
 }
 
 async function openReader(hit, previousChapter) {

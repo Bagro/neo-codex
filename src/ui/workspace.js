@@ -1,5 +1,9 @@
 import { entityMentionMatcher, excerpt } from './occurrences.js';
 import { parseProse } from './prose.js';
+import { createWorkspaceMenu } from './workspace-menu.js';
+import { categoryCombobox, entityCombobox } from './workspace-combobox.js';
+import { applyEntityEdits, createSaveQueue, entityFields, sameEntityFields } from './entity-draft.js';
+import { openWorkspaceModal, confirmWorkspaceModal } from './workspace-modal.js';
 
 const newRecordLabels = { character: 'newCharacter', location: 'newLocation', object: 'newObject' };
 const namePlaceholders = {
@@ -17,6 +21,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   titleOf, isVisible, refresh, openReader, goHome, setStatus }) {
   let catalog;
   let loadError;
+  let reloadAfterWrite = false;
+  let reviewingConflict = false;
   let type = 'character';
   let selected;
   let allBooks = false;
@@ -26,7 +32,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   let saveTimer;
   let savedFadeTimer;
   let saveState = '';
-  let saveQueue = Promise.resolve();
+  const saveQueue = createSaveQueue();
   let relationshipComposer = false;
   let relationshipDraft = { other: '', label: '' };
   let editingRelationship;
@@ -36,7 +42,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   let expandedBooks = new Set();
   let expandedChapters = new Set();
   let expandedScenes = new Set();
-  let activeMenuClose;
+  const { popMenu, openMenuAt } = createWorkspaceMenu(node);
+  const confirmModal = options => confirmWorkspaceModal({ node, button, t, ...options });
 
   let sidebarListEl;
   let categoryRowEl;
@@ -89,335 +96,304 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     saveStateEl.textContent = saveState ? t(saveState) : '';
   }
 
+  const refreshError = () => loadError && (reloadAfterWrite ? 'savedReloadFailed' : 'catalogReloadFailed');
+
   function updateFeedbackUI() {
     updateSaveIndicator();
     if (!feedbackEl) return;
     feedbackEl.replaceChildren();
-    if (!draft?.error) {
-      feedbackEl.hidden = true;
-      return;
-    }
-    feedbackEl.hidden = false;
-    feedbackEl.append(node('span', t(draft.error)));
-    if (draft.error === 'conflict') {
-      feedbackEl.append(button(t('refresh'), async () => {
-        await load();
-        const latest = catalog?.entities.find(item => item.id === draft?.id);
-        if (latest) initDraft(latest);
-        else { draft = undefined; selected = undefined; }
-        redraw();
-      }));
-    } else if (draft.error !== 'nameRequired') {
+    const error = refreshError() || draft?.error || (draft?.conflict ? 'conflict' : undefined);
+    feedbackEl.hidden = !error;
+    if (!error) return;
+    feedbackEl.append(node('span', t(error)));
+    if (loadError) {
+      feedbackEl.append(button(t('retryRefresh'), () => { void refreshCatalog(); }));
+    } else if (draft?.conflict) {
+      const review = button(t('reviewConflict'), () => { void reviewConflict(); });
+      review.disabled ||= reviewingConflict;
+      feedbackEl.append(review);
+    } else if (error !== 'nameRequired' && draft?.id) {
       feedbackEl.append(button(t('retry'), () => { void flushEntitySave(); }));
     }
   }
 
-  // Adapted from NEO v2.0.2 (bd76b79) popMenu.
-  function popMenu(x, y, items, { title = '', from = null } = {}) {
-    if (activeMenuClose) activeMenuClose();
-    return new Promise(resolve => {
-      const menu = node('div', '', 'pop-menu');
-      menu.setAttribute('role', 'menu');
-      if (title) {
-        const heading = node('div', title, 'pm-title');
-        menu.setAttribute('aria-label', title);
-        menu.append(heading);
-      }
-      for (const item of items) {
-        if (item === '-') {
-          menu.append(node('div', '', 'pm-sep'));
-          continue;
-        }
-        const option = node('button', item.label, (item.checked ? 'on' : '') + (item.danger ? ' danger' : ''));
-        option.type = 'button';
-        option.setAttribute('role', item.checked !== undefined ? 'menuitemradio' : 'menuitem');
-        if (item.checked !== undefined) option.setAttribute('aria-checked', String(Boolean(item.checked)));
-        option.disabled = Boolean(item.disabled);
-        option.tabIndex = -1;
-        option.addEventListener('click', () => done(item.value));
-        option.addEventListener('mouseenter', () => { if (!option.disabled) option.focus({ preventScroll: true }); });
-        menu.append(option);
-      }
-      document.body.append(menu);
-      if ((!x && !y) && from) {
-        const rect = from.getBoundingClientRect();
-        x = rect.left;
-        y = rect.bottom + 4;
-      }
-      const left = Math.max(8, Math.min(x, window.innerWidth - menu.offsetWidth - 8));
-      const top = y + menu.offsetHeight > window.innerHeight - 8 ? Math.max(8, y - menu.offsetHeight) : y;
-      menu.style.left = left + 'px';
-      menu.style.top = top + 'px';
-      const returnTo = from || document.activeElement;
-      const options = [...menu.querySelectorAll('button:not(:disabled)')];
-
-      function done(value) {
-        if (!menu.isConnected) return;
-        menu.remove();
-        activeMenuClose = null;
-        document.removeEventListener('mousedown', onOutside, true);
-        window.removeEventListener('blur', onCancel);
-        if (value === null && returnTo?.isConnected && returnTo.focus) returnTo.focus({ preventScroll: true });
-        resolve(value);
-      }
-      const onCancel = () => done(null);
-      const onOutside = event => { if (!menu.contains(event.target)) done(null); };
-      activeMenuClose = onCancel;
-      document.addEventListener('mousedown', onOutside, true);
-      window.addEventListener('blur', onCancel);
-      menu.addEventListener('keydown', event => {
-        const at = options.indexOf(document.activeElement);
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          done(null);
-        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          const next = options[(at + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length];
-          if (next) next.focus();
-        } else if (event.key === 'Tab') {
-          event.preventDefault();
-        }
-      });
-      (options.find(item => item.classList.contains('on')) || options[0] || menu).focus({ preventScroll: true });
-    });
+  function flagConflict(target, error = 'conflict') {
+    target.conflict = true;
+    target.error = error;
+    setSaveState('');
   }
 
-  function openMenuAt(event, items, title = '') {
-    event.preventDefault();
-    event.stopPropagation();
-    const from = event.currentTarget;
-    const x = event.clientX || 0;
-    const y = event.clientY || 0;
-    return popMenu(x, y, items, { title, from });
+  function latestEntity(target) {
+    return catalog?.libraryId === target.libraryId
+      ? catalog.entities.find(item => item.id === target.id && item.type === target.type) : undefined;
   }
 
-  function confirmModal({ title, message, confirmLabel, danger = false, secondaryLabel }) {
-    return new Promise(resolve => {
-      const returnTo = document.activeElement;
-      const appShell = document.getElementById('bookshelf-view');
-      const prevInert = appShell?.inert;
-      if (appShell) appShell.inert = true;
-      const backdrop = node('div', '', 'modal-backdrop');
-      const modal = node('div', '', 'codex-modal');
-      modal.setAttribute('role', 'dialog');
-      modal.setAttribute('aria-modal', 'true');
-      const heading = node('h2', title);
-      const body = node('p', message);
-      const actions = node('div', '', 'codex-modal-actions');
-      const cancelBtn = button(t('cancel'), () => done(false), 'btn-quiet');
-      const confirmBtn = button(confirmLabel, () => done(true), danger ? 'btn-danger' : 'btn-gold compact');
-      actions.append(cancelBtn);
-      if (secondaryLabel) actions.append(button(secondaryLabel, () => done('secondary'), 'btn-quiet'));
-      actions.append(confirmBtn);
-      modal.append(heading, body, actions);
-      backdrop.append(modal);
-      document.body.append(backdrop);
-
-      function done(result) {
-        if (!backdrop.isConnected) return;
-        backdrop.remove();
-        if (appShell) appShell.inert = Boolean(prevInert);
-        if (returnTo?.isConnected && returnTo.focus) returnTo.focus({ preventScroll: true });
-        resolve(result);
-      }
-      backdrop.addEventListener('mousedown', event => {
-        if (event.target === backdrop) done(false);
-      });
-      modal.addEventListener('keydown', event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          done(false);
-        }
-      });
-      (danger ? cancelBtn : confirmBtn).focus();
-    });
+  function originalIsMissing(target) {
+    const file = 'entities/' + target.id + '.json';
+    return catalog.libraryId === target.libraryId &&
+      !catalog.entities.some(item => item.id === target.id) &&
+      !catalog.problems.some(problem => problem.file === file || problem.file === 'entities');
   }
 
-  async function load() {
+  async function loadCatalog({ afterWrite = false } = {}) {
     try {
       catalog = await invoke('records');
       loadError = undefined;
-      if (categoryFilter && categoryFilter !== 'all' && !catalog.categories.some(item => item.id === categoryFilter)) {
+      reloadAfterWrite = false;
+      if (categoryFilter !== 'all' && !catalog.categories.some(item => item.id === categoryFilter)) {
         categoryFilter = 'all';
       }
+      if (draft?.id) {
+        const latest = latestEntity(draft);
+        if (!latest) flagConflict(draft, 'recordUnavailableDraft');
+        else if (latest.revision !== draft.base.revision) {
+          if (draft.dirty || draft.conflict || afterWrite || draft.awaitingReload) flagConflict(draft);
+          else initDraft(latest);
+        }
+        draft.awaitingReload = false;
+      } else if (draft && draft.libraryId !== catalog.libraryId) {
+        flagConflict(draft, 'recordUnavailableDraft');
+      }
+      return true;
     } catch (error) {
-      loadError = error.message;
+      loadError = error.message || 'unreadable';
+      reloadAfterWrite ||= afterWrite;
+      return false;
     }
+  }
+
+  async function refreshCatalog({ currentBook, currentShelf } = {}) {
+    if (currentBook) book = currentBook;
+    if (currentShelf) shelf = currentShelf;
+    const restoreEntryFocus = document.activeElement?.closest('.entry-feedback');
+    const loaded = await saveQueue.run(() => loadCatalog());
+    redraw();
+    if (restoreEntryFocus) {
+      (document.querySelector('.entry-feedback button') || document.querySelector('.entry-name-input'))?.focus();
+    }
+    if (loaded && draft?.dirty && !draft.conflict) scheduleEntitySave();
   }
 
   function initDraft(entity) {
     clearTimeout(saveTimer);
-    if (!entity) {
-      draft = {
-        id: null, name: '', aliases: [], description: '',
-        categoryId: '', bookIds: [book.bindingId],
-        dirty: false, saving: false, error: null, invalidName: false
-      };
-      return;
-    }
+    const fields = entity ? entityFields(entity) : {
+      type, name: '', aliases: [], description: '', bookIds: [book.bindingId]
+    };
     draft = {
-      id: entity.id,
-      name: entity.name,
-      aliases: [...entity.aliases],
-      description: entity.description,
-      categoryId: entity.categoryId || '',
-      bookIds: [...entity.bookIds],
-      dirty: false,
-      saving: false,
-      error: null,
-      invalidName: false
+      ...fields, categoryId: fields.categoryId || '',
+      id: entity?.id ?? null, base: entity, libraryId: catalog.libraryId,
+      dirty: false, saving: false, error: null, conflict: false, invalidName: false
     };
   }
 
-  function payloadFromDraft(currentDraft) {
-    const fields = {
-      type,
-      name: currentDraft.name.trim(),
-      description: currentDraft.description,
-      aliases: [...currentDraft.aliases],
-      bookIds: [...currentDraft.bookIds]
-    };
-    if (type === 'object' && currentDraft.categoryId) fields.categoryId = currentDraft.categoryId;
-    return fields;
+  function validateDraft(target) {
+    target.invalidName = !target.name.trim();
+    document.querySelector('.entry-name-input')?.classList.toggle('is-invalid', target.invalidName);
+    if (!target.invalidName) return true;
+    target.error = 'nameRequired';
+    updateFeedbackUI();
+    return false;
   }
 
-  function samePayload(a, b) {
-    return a.name === b.name &&
-      a.description === b.description &&
-      (a.categoryId || '') === (b.categoryId || '') &&
-      a.aliases.length === b.aliases.length && a.aliases.every((v, i) => v === b.aliases[i]) &&
-      a.bookIds.length === b.bookIds.length && a.bookIds.every((v, i) => v === b.bookIds[i]);
-  }
-
-  async function persistEntityDraft() {
-    clearTimeout(saveTimer);
-    if (!draft) return true;
-    const targetDraft = draft;
-    const trimmedName = targetDraft.name.trim();
-    if (!trimmedName) {
-      targetDraft.invalidName = true;
-      targetDraft.error = 'nameRequired';
-      updateFeedbackUI();
-      const input = document.querySelector('.entry-name-input');
-      input?.classList.add('is-invalid');
-      return false;
+  function updateSavedViews() {
+    const savedEntity = latestEntity(draft);
+    if (savedEntity) {
+      if (!matchesCategory(savedEntity)) categoryFilter = 'all';
+      if (search && search.key !== mentionKey(savedEntity)) {
+        search = { key: mentionKey(savedEntity), results: [], issues: [], running: true, limitByGroup: new Map() };
+        void findOccurrences(savedEntity, search);
+        drawOccurrences();
+      }
     }
-    targetDraft.invalidName = false;
-    document.querySelector('.entry-name-input')?.classList.remove('is-invalid');
-    const wasNew = !targetDraft.id;
-    const snapshot = payloadFromDraft(targetDraft);
-    const existing = targetDraft.id ? catalog.entities.find(item => item.id === targetDraft.id) : null;
-    targetDraft.saving = true;
-    targetDraft.error = null;
+    renderSidebarList();
+    renderCategoryControls();
+  }
+
+  async function publishDraft(target, snapshot, fields, { id = target.id, revision = target.base?.revision,
+    replacementFor = null } = {}) {
+    target.saving = true;
+    target.error = null;
     setSaveState('saving');
     updateFeedbackUI();
-
+    let receipt;
     try {
-      const savedId = await invoke('changeRecord', catalog.libraryId, 'entities',
-        existing?.id ?? null, existing?.revision ?? null, snapshot);
-      await load();
-      if (draft !== targetDraft) return true;
-      targetDraft.id = savedId;
-      selected = savedId;
-      const latestPayload = payloadFromDraft(targetDraft);
-      targetDraft.dirty = !samePayload(latestPayload, snapshot);
-      targetDraft.saving = false;
-      const savedEntity = catalog.entities.find(item => item.id === savedId);
-      if (savedEntity) {
-        if (!matchesCategory(savedEntity)) categoryFilter = 'all';
-        if (search && search.key !== mentionKey(savedEntity)) {
-          search = { key: mentionKey(savedEntity), results: [], issues: [], running: true, limitByGroup: new Map() };
-          void findOccurrences(savedEntity, search);
-          drawOccurrences();
-        }
-      }
-      renderSidebarList();
-      renderCategoryControls();
-      if (targetDraft.dirty) {
-        scheduleEntitySave();
-      } else {
-        setSaveState('saved');
-        updateFeedbackUI();
-      }
-      if (wasNew) redraw();
-      return true;
+      receipt = await invoke('saveEntity', target.libraryId, id, id === null ? null : revision, fields, replacementFor);
     } catch (error) {
-      if (draft === targetDraft) {
-        targetDraft.saving = false;
-        targetDraft.error = error.message || 'unreadable';
+      target.saving = false;
+      if (error.message === 'conflict') flagConflict(target);
+      else {
+        target.error = error.message || 'unreadable';
         setSaveState('');
-        updateFeedbackUI();
       }
+      updateFeedbackUI();
       return false;
     }
+
+    // Only edits made after dispatch remain pending. The receipt is the revision
+    // actually written, even if a later read fails or sees a different revision.
+    const committed = entityFields(receipt);
+    const pending = applyEntityEdits(snapshot, entityFields(target), committed);
+    const displayChanged = !sameEntityFields(pending, entityFields(target));
+    Object.assign(target, pending, {
+      categoryId: pending.categoryId || '', id: receipt.id, base: receipt,
+      dirty: !sameEntityFields(pending, committed), conflict: false, awaitingReload: true
+    });
+    selected = receipt.id;
+    const loaded = await loadCatalog({ afterWrite: true });
+    target.saving = false;
+    setSaveState(target.dirty || target.conflict ? '' : 'saved');
+    updateFeedbackUI();
+    if (loaded) updateSavedViews();
+    if (loaded && target.dirty && !target.conflict) scheduleEntitySave();
+    if (displayChanged || id === null) redraw();
+    return loaded && !target.conflict;
   }
 
   function flushEntitySave() {
     clearTimeout(saveTimer);
-    saveQueue = saveQueue.then(() => persistEntityDraft());
-    return saveQueue;
+    const target = draft;
+    return saveQueue.run(async () => {
+      if (!target || target !== draft) return true;
+      if (loadError || target.conflict) return false;
+      if (target.id && latestEntity(target)?.revision !== target.base.revision) {
+        flagConflict(target, latestEntity(target) ? 'conflict' : 'recordUnavailableDraft');
+        updateFeedbackUI();
+        return false;
+      }
+      const fields = entityFields(target);
+      if (target.id && sameEntityFields(fields, entityFields(target.base))) {
+        target.dirty = false;
+        target.error = null;
+        updateFeedbackUI();
+        return true;
+      }
+      if (!validateDraft(target)) return false;
+      return publishDraft(target, fields, fields);
+    });
   }
 
   function scheduleEntitySave() {
-    if (!draft?.id) return;
     clearTimeout(saveTimer);
+    if (!draft?.id || loadError || draft.conflict) return;
     saveTimer = setTimeout(() => { void flushEntitySave(); }, 450);
+  }
+
+  async function reviewConflict() {
+    const target = draft;
+    if (reviewingConflict || !target?.conflict) return;
+    reviewingConflict = true;
+    try {
+      const loaded = await saveQueue.run(() => loadCatalog());
+      if (draft !== target || !loaded) return;
+      const latest = latestEntity(target);
+      const replace = !latest && target.id && originalIsMissing(target);
+      const detail = latest && node('details', '', 'conflict-external');
+      if (detail) {
+        detail.append(node('summary', t('externalRecord')), node('p', latest.name));
+        if (latest.description) detail.append(node('p', latest.description));
+        if (latest.aliases.length) detail.append(node('p', latest.aliases.join(', ')));
+        if (latest.categoryId) {
+          detail.append(node('p', catalog.categories.find(category => category.id === latest.categoryId)?.name
+            || missing(latest.categoryId)));
+        }
+        if (latest.bookIds.length) {
+          detail.append(node('p', latest.bookIds.map(id => {
+            const binding = catalog.books.find(item => item.id === id);
+            return binding ? labelForBook(binding) : missing(id);
+          }).join(', ')));
+        }
+      }
+      if (!latest && !replace) {
+        await confirmModal({
+          title: t('reviewConflict'), message: t('unavailableConflictDetail'),
+          confirmLabel: t('retryRefresh'), cancelLabel: t('continueEditing'), danger: true
+        }).then(retry => retry ? refreshCatalog() : undefined);
+        return;
+      }
+      const choice = await confirmModal({
+        title: t('reviewConflict'),
+        message: t(latest ? 'editConflictDetail' : 'missingConflictDetail'),
+        confirmLabel: t(latest ? 'keepLocalChanges' : 'createReplacement'),
+        secondaryLabel: latest ? t('acceptExternalChanges') : undefined,
+        cancelLabel: t('continueEditing'), danger: true, detail
+      });
+      if (!choice) return;
+      const review = feedbackEl?.querySelector('button');
+      if (review) review.disabled = true;
+
+      await saveQueue.run(async () => {
+        if (draft !== target || !await loadCatalog()) return;
+        const current = latestEntity(target);
+        if (latest ? current?.revision !== latest.revision : !originalIsMissing(target)) {
+          flagConflict(target, 'conflictChangedAgain');
+          return;
+        }
+        if (choice === 'secondary') {
+          initDraft(current);
+          redraw();
+          return;
+        }
+        if (!validateDraft(target)) return;
+        const snapshot = entityFields(target);
+        if (current) {
+          const merged = applyEntityEdits(entityFields(target.base), snapshot, entityFields(current));
+          await publishDraft(target, snapshot, merged, { revision: current.revision });
+        } else {
+          await publishDraft(target, snapshot, snapshot, { id: null, replacementFor: target.id });
+        }
+      });
+    } finally {
+      reviewingConflict = false;
+      const restoreFocus = document.activeElement === document.body ||
+        document.activeElement?.closest('.entry-feedback');
+      updateFeedbackUI();
+      if (restoreFocus && isVisible()) {
+        (feedbackEl?.querySelector('button') || document.querySelector('.entry-name-input'))?.focus();
+      }
+    }
   }
 
   function needsLeaveCheck() {
     if (!draft) return false;
-    if (!draft.id) {
-      return Boolean(draft.name.trim() || draft.aliases.length || draft.description.trim() || draft.categoryId);
-    }
-    return Boolean(draft.dirty || draft.error);
+    if (draft.saving) return true;
+    if (draft.id) return draft.dirty || draft.conflict || Boolean(draft.error);
+    return Boolean(draft.name.trim() || draft.aliases.length || draft.description.trim() || draft.categoryId);
   }
 
   async function ensureCanLeave() {
-    if (!needsLeaveCheck()) {
-      clearTimeout(saveTimer);
-      draft = undefined;
-      return true;
+    await saveQueue.idle();
+    const target = draft;
+    while (draft === target && target?.id && target.dirty && !target.conflict && !loadError) {
+      if (!await flushEntitySave()) break;
     }
-    if (!draft.id) {
+    if (needsLeaveCheck()) {
       const answer = await confirmModal({
-        title: t('confirmDiscard'),
-        message: t('confirmDiscardDetail'),
-        confirmLabel: t('discard'),
-        danger: true
+        title: t('confirmDiscard'), message: t('confirmDiscardDetail'),
+        confirmLabel: t('discard'), danger: true
       });
       if (!answer) return false;
-      draft = undefined;
-      return true;
     }
-    if (draft.dirty || draft.error) {
-      const ok = await flushEntitySave();
-      if (ok) return true;
-      const answer = await confirmModal({
-        title: t('confirmDiscard'),
-        message: t('confirmDiscardDetail'),
-        confirmLabel: t('discard'),
-        danger: true
-      });
-      if (!answer) return false;
-      clearTimeout(saveTimer);
-      draft = undefined;
-      return true;
-    }
+    draft = undefined;
+    clearTimeout(saveTimer);
     return true;
   }
 
   async function changeOther(collection, existing, fields, done = () => {}) {
     if (writing) return;
     writing = true;
+    const libraryId = catalog.libraryId;
+    const layout = document.querySelector('.codex-layout');
+    if (layout) layout.inert = true;
     setStatus(t('loading'));
-    redraw();
     try {
-      const id = await invoke('changeRecord', catalog.libraryId, collection,
-        existing?.id ?? null, existing?.revision ?? null, fields);
-      await load();
-      done(id);
+      await saveQueue.run(async () => {
+        if (loadError) return;
+        if (libraryId !== catalog.libraryId) throw new Error('conflict');
+        const id = await invoke('changeRecord', libraryId, collection,
+          existing?.id ?? null, existing?.revision ?? null, fields);
+        done(id);
+        await loadCatalog({ afterWrite: true });
+      });
       setStatus('');
     } catch (error) {
       setStatus(t(error.message));
@@ -427,20 +403,27 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     }
   }
 
-  async function createCategoryRecord(rawName) {
-    const cleaned = normalizeText(rawName);
-    if (!cleaned) return null;
-    const existing = findCategory(cleaned);
-    if (existing) return existing.id;
-    const createdId = await invoke('changeRecord', catalog.libraryId, 'categories', null, null, { name: cleaned });
-    await load();
-    return createdId;
+  function createCategoryRecord(rawName) {
+    const libraryId = catalog.libraryId;
+    return saveQueue.run(async () => {
+      if (loadError) {
+        updateFeedbackUI();
+        return null;
+      }
+      if (libraryId !== catalog.libraryId) throw new Error('conflict');
+      const cleaned = normalizeText(rawName);
+      if (!cleaned) return null;
+      const existing = findCategory(cleaned);
+      if (existing) return existing.id;
+      const createdId = await invoke('changeRecord', libraryId, 'categories', null, null, { name: cleaned });
+      await loadCatalog({ afterWrite: true });
+      updateFeedbackUI();
+      return createdId;
+    });
   }
 
   function changeView(nextType) {
-    if (nextType === type && !draft?.id === false) {
-      if (selected || draft) return;
-    }
+    if (writing || nextType === type) return;
     const proceed = () => {
       type = nextType;
       selected = draft = search = editingRelationship = undefined;
@@ -460,8 +443,10 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   function pick(entity, keepFilter = false) {
-    if (entity.id === selected && !draft?.dirty && !draft?.error) return;
+    if (writing || entity.id === selected) return;
     const proceed = () => {
+      entity = catalog.entities.find(item => item.id === entity.id);
+      if (!entity) return redraw();
       type = entity.type;
       selected = entity.id;
       search = editingRelationship = undefined;
@@ -486,6 +471,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   function startNew() {
+    if (writing) return;
     const proceed = () => {
       selected = search = editingRelationship = undefined;
       relationshipComposer = false;
@@ -556,6 +542,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       if (chosen === 'manage') openCategoryManager();
     }, 'icon-btn');
     manageBtn.setAttribute('aria-label', t('manageCategories'));
+    manageBtn.setAttribute('aria-haspopup', 'menu');
     manageBtn.title = t('manageCategories');
     categoryRowEl.append(manageBtn);
   }
@@ -650,23 +637,26 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   function openCategoryManager() {
-    const returnTo = document.activeElement;
-    const appShell = document.getElementById('bookshelf-view');
-    const prevInert = appShell?.inert;
-    if (appShell) appShell.inert = true;
-    const backdrop = node('div', '', 'modal-backdrop');
-    const modal = node('div', '', 'codex-modal');
-    modal.setAttribute('role', 'dialog');
-    modal.setAttribute('aria-modal', 'true');
+    const { modal, heading, close } = openWorkspaceModal(node, t('manageCategories'), {
+      fallbackFocus: () => document.querySelector('.sidebar-category-row .icon-btn')
+    });
     let renamingId = null;
     let renameValue = '';
     let newName = '';
     let errorMsg = '';
 
     function renderModal() {
-      modal.replaceChildren();
-      modal.append(node('h2', t('manageCategories')));
+      modal.replaceChildren(heading);
       if (errorMsg) modal.append(node('p', t(errorMsg), 'entry-feedback'));
+      if (loadError) {
+        const warning = node('div', '', 'entry-feedback');
+        warning.setAttribute('role', 'status');
+        warning.append(node('span', t(refreshError())), button(t('retryRefresh'), async () => {
+          await refreshCatalog();
+          if (modal.isConnected) renderModal();
+        }));
+        modal.append(warning);
+      }
       const list = node('div', '', 'category-manager-list');
       const categories = sortBy(catalog.categories, item => item.name);
       if (!categories.length) {
@@ -691,7 +681,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
             }
             errorMsg = '';
             await changeOther('categories', category, { name: cleaned }, () => { renamingId = null; });
-            if (backdrop.isConnected) renderModal();
+            if (modal.isConnected) renderModal();
           };
           input.addEventListener('keydown', event => {
             if (event.key === 'Enter') { event.preventDefault(); void commitRename(); }
@@ -714,7 +704,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
               });
               if (!confirmed) return;
               await changeOther('categories', category, null);
-              if (backdrop.isConnected) renderModal();
+              if (modal.isConnected) renderModal();
             }, 'row-action-btn danger')
           );
           row.append(actions);
@@ -739,9 +729,10 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
           return;
         }
         errorMsg = '';
-        newName = '';
-        await changeOther('categories', null, { name: cleaned });
-        if (backdrop.isConnected) renderModal();
+        await changeOther('categories', null, { name: cleaned }, () => {
+          if (normalizeText(newName) === cleaned) newName = '';
+        });
+        if (modal.isConnected) renderModal();
       };
       addInput.addEventListener('keydown', event => {
         if (event.key === 'Enter') { event.preventDefault(); void commitCreate(); }
@@ -750,405 +741,12 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       modal.append(createRow);
 
       const footer = node('div', '', 'codex-modal-actions');
-      footer.append(button(t('close'), close, 'btn-quiet'));
+      footer.append(button(t('close'), () => close(), 'btn-quiet'));
       modal.append(footer);
+      if (!renamingId) footer.firstChild.focus();
     }
 
-    function close() {
-      if (!backdrop.isConnected) return;
-      backdrop.remove();
-      if (appShell) appShell.inert = Boolean(prevInert);
-      redraw();
-      if (returnTo?.isConnected && returnTo.focus) returnTo.focus({ preventScroll: true });
-    }
-
-    backdrop.append(modal);
-    document.body.append(backdrop);
-    backdrop.addEventListener('mousedown', event => { if (event.target === backdrop) close(); });
-    modal.addEventListener('keydown', event => {
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        close();
-      }
-    });
     renderModal();
-  }
-
-  function categoryCombobox() {
-    const wrapper = node('div', '', 'category-combobox');
-    const listboxId = 'codex-category-listbox';
-    const currentCategory = draft.categoryId ? catalog.categories.find(item => item.id === draft.categoryId) : null;
-    const isMissingCategory = Boolean(draft.categoryId && !currentCategory);
-
-    const input = node('input', '', 'category-input' + (isMissingCategory ? ' is-missing' : ''));
-    input.type = 'text';
-    input.value = currentCategory ? currentCategory.name : isMissingCategory ? missing(draft.categoryId) : '';
-    input.placeholder = t('categoryPlaceholder');
-    input.maxLength = 512;
-    input.setAttribute('role', 'combobox');
-    input.setAttribute('aria-label', t('category'));
-    input.setAttribute('aria-autocomplete', 'list');
-    input.setAttribute('aria-expanded', 'false');
-    input.setAttribute('aria-controls', listboxId);
-
-    const clearBtn = button('×', () => {
-      void selectCategoryId('');
-    }, 'category-clear');
-    clearBtn.setAttribute('aria-label', t('clearCategory'));
-    clearBtn.title = t('clearCategory');
-    clearBtn.hidden = !draft.categoryId;
-
-    const toggleBtn = button('▾', () => {
-      if (isOpen) closeList(false);
-      else {
-        filtering = false;
-        openList();
-        input.focus();
-      }
-    }, 'category-toggle');
-    toggleBtn.tabIndex = -1;
-    toggleBtn.setAttribute('aria-label', t('toggleCategories'));
-
-    const listbox = node('ul', '', 'combobox-menu');
-    listbox.id = listboxId;
-    listbox.setAttribute('role', 'listbox');
-    listbox.hidden = true;
-
-    let isOpen = false;
-    let filtering = false;
-    let activeIndex = -1;
-    let currentOptions = [];
-    let busy = false;
-
-    function syncDisplay() {
-      const cat = draft?.categoryId ? catalog.categories.find(item => item.id === draft.categoryId) : null;
-      const missingCat = Boolean(draft?.categoryId && !cat);
-      input.value = cat ? cat.name : missingCat ? missing(draft.categoryId) : '';
-      input.classList.toggle('is-missing', missingCat);
-      clearBtn.hidden = !draft?.categoryId;
-    }
-
-    function buildOptions() {
-      const q = filtering ? foldText(input.value) : '';
-      const rawTrimmed = filtering ? normalizeText(input.value) : '';
-      const sorted = sortBy(catalog.categories, item => item.name);
-      const matches = q
-        ? sorted.filter(item => foldText(item.name).includes(q))
-          .sort((a, b) => Number(foldText(b.name).startsWith(q)) - Number(foldText(a.name).startsWith(q)) ||
-            a.name.localeCompare(b.name, lang()))
-        : sorted;
-      const options = matches.map(item => ({
-        kind: 'category', id: item.id, label: item.name
-      }));
-      const exact = rawTrimmed ? findCategory(rawTrimmed) : null;
-      if (rawTrimmed && !exact) {
-        options.push({ kind: 'create', name: rawTrimmed, label: '+ ' + t('createCategory', { name: rawTrimmed }) });
-      }
-      if (!rawTrimmed && draft.categoryId) {
-        options.push({ kind: 'clear', label: t('noCategory') });
-      }
-      return { options, exact };
-    }
-
-    function renderOptions() {
-      const { options, exact } = buildOptions();
-      currentOptions = options;
-      listbox.replaceChildren();
-      if (!options.length) {
-        isOpen = false;
-        listbox.hidden = true;
-        input.setAttribute('aria-expanded', 'false');
-        input.removeAttribute('aria-activedescendant');
-        return;
-      }
-      if (activeIndex < 0 || activeIndex >= options.length) {
-        if (exact) activeIndex = options.findIndex(item => item.id === exact.id);
-        else if (filtering && options.length) activeIndex = 0;
-        else if (draft.categoryId) activeIndex = options.findIndex(item => item.id === draft.categoryId);
-        else activeIndex = -1;
-      }
-      for (const [index, option] of options.entries()) {
-        const li = node('li', '', 'combobox-option' +
-          (option.kind === 'create' ? ' is-create' : '') +
-          (option.id && option.id === draft.categoryId ? ' is-selected' : '') +
-          (index === activeIndex ? ' is-active' : ''));
-        li.id = `codex-cat-opt-${index}`;
-        li.setAttribute('role', 'option');
-        li.setAttribute('aria-selected', String(index === activeIndex));
-        li.textContent = option.label;
-        li.addEventListener('mousedown', event => {
-          event.preventDefault();
-          void chooseOption(option);
-        });
-        listbox.append(li);
-      }
-      if (activeIndex >= 0) input.setAttribute('aria-activedescendant', `codex-cat-opt-${activeIndex}`);
-      else input.removeAttribute('aria-activedescendant');
-    }
-
-    function openList() {
-      isOpen = true;
-      renderOptions();
-      if (currentOptions.length) {
-        listbox.hidden = false;
-        input.setAttribute('aria-expanded', 'true');
-      }
-    }
-
-    function closeList(restore = true) {
-      isOpen = false;
-      filtering = false;
-      activeIndex = -1;
-      listbox.hidden = true;
-      input.setAttribute('aria-expanded', 'false');
-      input.removeAttribute('aria-activedescendant');
-      if (restore) syncDisplay();
-    }
-
-    async function selectCategoryId(categoryId) {
-      if (!draft || busy) return;
-      if ((draft.categoryId || '') === (categoryId || '')) {
-        closeList(true);
-        return;
-      }
-      draft.categoryId = categoryId || '';
-      draft.dirty = true;
-      closeList(true);
-      renderSidebarList();
-      if (draft.id) await flushEntitySave();
-    }
-
-    async function chooseOption(option) {
-      if (!option || busy) return;
-      if (option.kind === 'clear') {
-        await selectCategoryId('');
-        return;
-      }
-      if (option.kind === 'category') {
-        await selectCategoryId(option.id);
-        return;
-      }
-      if (option.kind === 'create') {
-        busy = true;
-        try {
-          const categoryId = await createCategoryRecord(option.name);
-          if (categoryId && draft) {
-            draft.categoryId = categoryId;
-            draft.dirty = true;
-            closeList(true);
-            renderCategoryControls();
-            renderSidebarList();
-            if (draft.id) await flushEntitySave();
-          }
-        } catch (error) {
-          if (draft) {
-            draft.error = error.message || 'unreadable';
-            updateFeedbackUI();
-          }
-        } finally {
-          busy = false;
-        }
-      }
-    }
-
-    input.addEventListener('focus', () => {
-      filtering = false;
-      activeIndex = -1;
-      openList();
-    });
-    input.addEventListener('input', () => {
-      filtering = true;
-      activeIndex = -1;
-      openList();
-    });
-    input.addEventListener('keydown', async event => {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        if (!isOpen) openList();
-        else if (currentOptions.length) {
-          activeIndex = (activeIndex + 1) % currentOptions.length;
-          renderOptions();
-        }
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (!isOpen) openList();
-        else if (currentOptions.length) {
-          activeIndex = (activeIndex - 1 + currentOptions.length) % currentOptions.length;
-          renderOptions();
-        }
-      } else if (event.key === 'Enter') {
-        event.preventDefault();
-        if (isOpen && activeIndex >= 0 && currentOptions[activeIndex]) {
-          await chooseOption(currentOptions[activeIndex]);
-        } else {
-          const cleaned = normalizeText(input.value);
-          if (!cleaned) {
-            await selectCategoryId('');
-          } else {
-            const match = findCategory(cleaned);
-            if (match) await selectCategoryId(match.id);
-            else await chooseOption({ kind: 'create', name: cleaned });
-          }
-        }
-      } else if (event.key === 'Escape') {
-        if (isOpen) {
-          event.preventDefault();
-          event.stopPropagation();
-          closeList(true);
-        }
-      }
-    });
-    input.addEventListener('blur', () => {
-      setTimeout(async () => {
-        if (!wrapper.isConnected || wrapper.contains(document.activeElement)) return;
-        const raw = normalizeText(input.value);
-        if (!raw && draft?.categoryId && filtering) {
-          await selectCategoryId('');
-          return;
-        }
-        if (raw && filtering) {
-          const match = findCategory(raw);
-          if (match) {
-            await selectCategoryId(match.id);
-            return;
-          }
-        }
-        closeList(true);
-      }, 0);
-    });
-
-    wrapper.append(input, clearBtn, toggleBtn, listbox);
-    return wrapper;
-  }
-
-  function entityCombobox(choices, onSelect) {
-    const wrapper = node('div', '', 'category-combobox');
-    const listboxId = 'codex-rel-entity-listbox';
-    const input = node('input', '', 'category-input');
-    input.type = 'text';
-    input.placeholder = t('chooseEntity');
-    input.setAttribute('role', 'combobox');
-    input.setAttribute('aria-label', t('relatedEntity'));
-    input.setAttribute('aria-autocomplete', 'list');
-    input.setAttribute('aria-expanded', 'false');
-    input.setAttribute('aria-controls', listboxId);
-
-    const toggleBtn = button('▾', () => {
-      if (isOpen) closeList();
-      else {
-        openList();
-        input.focus();
-      }
-    }, 'category-toggle');
-    toggleBtn.tabIndex = -1;
-    toggleBtn.setAttribute('aria-label', t('relatedEntity'));
-
-    const listbox = node('ul', '', 'combobox-menu');
-    listbox.id = listboxId;
-    listbox.setAttribute('role', 'listbox');
-    listbox.hidden = true;
-
-    let isOpen = false;
-    let activeIndex = -1;
-    let filtered = [];
-
-    function renderOptions() {
-      const q = foldText(input.value);
-      filtered = q
-        ? choices.filter(item => [item.name, ...item.aliases, t(item.type)].some(part => foldText(part).includes(q)))
-        : choices;
-      listbox.replaceChildren();
-      if (!filtered.length) {
-        isOpen = false;
-        listbox.hidden = true;
-        input.setAttribute('aria-expanded', 'false');
-        return;
-      }
-      if (activeIndex < 0 || activeIndex >= filtered.length) activeIndex = 0;
-      for (const [index, entity] of filtered.entries()) {
-        const li = node('li', '', 'combobox-option' + (index === activeIndex ? ' is-active' : ''));
-        li.id = `codex-rel-opt-${index}`;
-        li.setAttribute('role', 'option');
-        li.setAttribute('aria-selected', String(index === activeIndex));
-        li.append(node('span', entity.name), node('span', t(entity.type), 'combobox-option-hint'));
-        li.addEventListener('mousedown', event => {
-          event.preventDefault();
-          pickChoice(entity);
-        });
-        listbox.append(li);
-      }
-      input.setAttribute('aria-activedescendant', `codex-rel-opt-${activeIndex}`);
-    }
-
-    function openList() {
-      isOpen = true;
-      renderOptions();
-      if (filtered.length) {
-        listbox.hidden = false;
-        input.setAttribute('aria-expanded', 'true');
-      }
-    }
-
-    function closeList() {
-      isOpen = false;
-      activeIndex = -1;
-      listbox.hidden = true;
-      input.setAttribute('aria-expanded', 'false');
-      input.removeAttribute('aria-activedescendant');
-    }
-
-    function pickChoice(entity) {
-      input.value = `${entity.name} · ${t(entity.type)}`;
-      onSelect(entity.id);
-      closeList();
-    }
-
-    input.addEventListener('focus', () => {
-      if (relationshipDraft.other) input.select();
-      openList();
-    });
-    input.addEventListener('input', () => {
-      onSelect('');
-      activeIndex = -1;
-      openList();
-    });
-    input.addEventListener('keydown', event => {
-      if (event.key === 'ArrowDown') {
-        event.preventDefault();
-        if (!isOpen) openList();
-        else if (filtered.length) {
-          activeIndex = (activeIndex + 1) % filtered.length;
-          renderOptions();
-        }
-      } else if (event.key === 'ArrowUp') {
-        event.preventDefault();
-        if (!isOpen) openList();
-        else if (filtered.length) {
-          activeIndex = (activeIndex - 1 + filtered.length) % filtered.length;
-          renderOptions();
-        }
-      } else if (event.key === 'Enter' && isOpen && activeIndex >= 0 && filtered[activeIndex]) {
-        event.preventDefault();
-        pickChoice(filtered[activeIndex]);
-      } else if (event.key === 'Escape' && isOpen) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeList();
-      }
-    });
-    input.addEventListener('blur', () => {
-      setTimeout(() => {
-        if (wrapper.isConnected && !wrapper.contains(document.activeElement)) closeList();
-      }, 0);
-    });
-
-    if (relationshipDraft.other) {
-      const selectedEntity = choices.find(item => item.id === relationshipDraft.other);
-      if (selectedEntity) input.value = `${selectedEntity.name} · ${t(selectedEntity.type)}`;
-    }
-    wrapper.append(input, toggleBtn, listbox);
-    return wrapper;
   }
 
   function aliasesEditor() {
@@ -1400,9 +998,12 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
 
     if (relationshipComposer) {
       const composer = node('form', '', 'relation-composer');
-      const picker = entityCombobox(otherEntities, id => {
-        relationshipDraft.other = id;
-        addBtn.disabled = writing || !relationshipDraft.other || !relationshipDraft.label.trim();
+      const picker = entityCombobox({
+        node, button, t, foldText, choices: otherEntities, selected: () => relationshipDraft.other,
+        onSelect(id) {
+          relationshipDraft.other = id;
+          addBtn.disabled = writing || !relationshipDraft.other || !relationshipDraft.label.trim();
+        }
       });
       const labelInput = node('input', '', 'inline-text-input');
       labelInput.value = relationshipDraft.label;
@@ -1685,7 +1286,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         renderSidebarList();
         scheduleEntitySave();
       } else {
-        createBtn.disabled = !draft.name.trim() || writing;
+        createBtn.disabled = !draft.name.trim() || writing || Boolean(loadError);
       }
     });
     nameInput.addEventListener('keydown', event => {
@@ -1707,7 +1308,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     let createBtn;
     if (!draft.id) {
       createBtn = button(t('saveRecord'), () => { void flushEntitySave(); }, 'btn-gold compact');
-      createBtn.disabled = !draft.name.trim() || writing;
+      createBtn.disabled = !draft.name.trim() || writing || Boolean(loadError);
       const cancelBtn = button(t('cancel'), async () => {
         if (await ensureCanLeave()) redraw();
       }, 'btn-quiet');
@@ -1744,6 +1345,9 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
           await flushEntitySave();
           redraw();
         } else if (chosen === 'delete') {
+          await saveQueue.idle();
+          if (draft?.id !== entity.id || loadError) return;
+          const original = draft.base;
           const confirmed = await confirmModal({
             title: t('deleteEntity'),
             message: t('confirmEntityDelete'),
@@ -1751,9 +1355,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
             danger: true
           });
           if (!confirmed) return;
-          await saveQueue;
-          const latest = catalog.entities.find(item => item.id === entity.id) || entity;
-          await changeOther('entities', latest, null, () => {
+          await changeOther('entities', original, null, () => {
             selected = draft = search = editingRelationship = undefined;
             relationshipComposer = false;
             setSaveState('');
@@ -1777,7 +1379,26 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     const meta = node('div', '', 'entry-meta');
     if (type === 'object') {
       const catRow = node('div', '', 'category-row');
-      catRow.append(node('span', t('category'), 'meta-label'), categoryCombobox());
+      const target = draft;
+      catRow.append(node('span', t('category'), 'meta-label'), categoryCombobox({
+        node, button, t, lang, normalizeText, foldText, sortBy, missing, findCategory,
+        categories: () => catalog.categories,
+        categoryId: () => target.categoryId,
+        isCurrent: () => draft === target,
+        selectCategory(id) {
+          if (target.categoryId === id) return;
+          target.categoryId = id;
+          target.dirty = true;
+          renderCategoryControls();
+          renderSidebarList();
+          if (target.id) return flushEntitySave();
+        },
+        createCategory: createCategoryRecord,
+        onError(error) {
+          target.error = error.message || 'unreadable';
+          updateFeedbackUI();
+        }
+      }));
       meta.append(catRow);
     }
     meta.append(aliasesEditor());
@@ -1815,6 +1436,9 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   }
 
   function draw(container) {
+    const focusedTab = container.contains(document.activeElement) &&
+      document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.id : null;
+    feedbackEl = sidebarListEl = categoryRowEl = occurrencesEl = undefined;
     const bar = node('header', '', 'codex-topbar');
     bar.setAttribute('aria-label', t('bookWorkspace'));
 
@@ -1827,13 +1451,38 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
 
     const tabs = node('div', '', 'codex-tabs');
     tabs.setAttribute('role', 'tablist');
-    for (const kind of Object.keys(newRecordLabels)) {
-      const tab = button(t(kind + 's'), () => { void changeView(kind); }, 'codex-tab');
+    tabs.setAttribute('aria-label', t('bookWorkspace'));
+    const kinds = Object.keys(newRecordLabels);
+    for (const kind of kinds) {
+      const tab = button(t(kind + 's'), async () => {
+        await changeView(kind);
+        if (type === kind) document.getElementById(tab.id)?.focus();
+      }, 'codex-tab');
+      tab.id = 'codex-tab-' + kind;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-selected', String(kind === type));
+      tab.tabIndex = kind === type ? 0 : -1;
+      tab.setAttribute('aria-controls', 'codex-panel-' + kind);
       tab.disabled ||= writing;
       tabs.append(tab);
     }
+    tabs.addEventListener('keydown', event => {
+      const index = [...tabs.children].indexOf(event.target);
+      let next;
+      if (event.key === 'ArrowRight') next = (index + 1) % kinds.length;
+      else if (event.key === 'ArrowLeft') next = (index + kinds.length - 1) % kinds.length;
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = kinds.length - 1;
+      else return;
+      event.preventDefault();
+      event.target.tabIndex = -1;
+      tabs.children[next].tabIndex = 0;
+      tabs.children[next].focus();
+    });
+    tabs.addEventListener('focusout', event => {
+      if (tabs.contains(event.relatedTarget)) return;
+      for (const tab of tabs.children) tab.tabIndex = tab.getAttribute('aria-selected') === 'true' ? 0 : -1;
+    });
 
     const right = node('div', '', 'codex-topbar-right');
     saveStateEl = node('span', '', 'codex-save-state');
@@ -1844,8 +1493,30 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     bar.append(left, tabs, right);
     container.replaceChildren(bar);
 
-    if (!catalog || loadError) {
-      container.append(node('p', t(loadError || 'loading'), 'codex-empty-page'));
+    for (const kind of kinds) {
+      const tabPanel = node('div', '', 'codex-panel');
+      tabPanel.id = 'codex-panel-' + kind;
+      tabPanel.setAttribute('role', 'tabpanel');
+      tabPanel.setAttribute('aria-labelledby', 'codex-tab-' + kind);
+      tabPanel.hidden = kind !== type;
+      container.append(tabPanel);
+    }
+    const tabPanel = document.getElementById('codex-panel-' + type);
+    if (focusedTab) {
+      const tab = document.getElementById(focusedTab);
+      tabs.querySelector('[tabindex="0"]').tabIndex = -1;
+      tab.tabIndex = 0;
+      tab.focus({ preventScroll: true });
+    }
+    if (loadError && !draft) {
+      const warning = node('div', '', 'codex-notice');
+      warning.setAttribute('role', 'status');
+      warning.append(node('p', t(refreshError())),
+        button(t('retryRefresh'), () => { void refreshCatalog(); }, 'btn-quiet'));
+      tabPanel.append(warning);
+    }
+    if (!catalog) {
+      if (!loadError) tabPanel.append(node('p', t('loading'), 'codex-empty-page'));
       return;
     }
     if (catalog.problems.length) {
@@ -1857,10 +1528,10 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         list.append(node('li', file + ' · ' + t(message)));
       }
       warning.append(list);
-      container.append(warning);
+      tabPanel.append(warning);
     }
-    if (!catalog.books.some(binding => binding.id === book.bindingId)) {
-      container.append(node('p', t('unboundWorkspace'), 'codex-empty-page'));
+    if (!draft && !catalog.books.some(binding => binding.id === book.bindingId)) {
+      tabPanel.append(node('p', t('unboundWorkspace'), 'codex-empty-page'));
       return;
     }
 
@@ -1868,7 +1539,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     layout.inert = writing;
     const entity = selected ? catalog.entities.find(item => item.id === selected) : undefined;
     layout.append(sidebar(), detail(entity));
-    container.append(layout);
+    tabPanel.append(layout);
 
     if (entity && draft?.id === entity.id) {
       const key = mentionKey(entity);
@@ -1882,7 +1553,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
 
   return {
     draw,
-    load,
+    load: refreshCatalog,
     canLeave: ensureCanLeave,
     pause() {
       if (search?.running) search = undefined;

@@ -10,7 +10,8 @@ import { issue } from './neo.js';
 const homePage = 'codex://app/index.html';
 const ui = fileURLToPath(new URL('../ui/', import.meta.url));
 const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles.css', 'neo-shelf.css',
-  'workspace.js', 'occurrences.js', 'neo-workspace.css',
+  'workspace.js', 'occurrences.js', 'neo-workspace.css', 'entity-draft.js',
+  'workspace-combobox.js', 'workspace-menu.js', 'workspace-modal.js',
   'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
@@ -155,12 +156,14 @@ async function start() {
       window.loadURL(homePage);
     }
   }
+  let testDispatch;
   function handle(name, handler) {
     ipcMain.handle('codex:' + name, async (event, ...args) => {
       if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame ||
         event.senderFrame.url !== homePage) return { error: 'unsafe' };
       try {
-        return { value: await handler(...args) };
+        const dispatch = () => handler(...args);
+        return { value: await (testDispatch ? testDispatch(name, dispatch) : dispatch()) };
       } catch (error) {
         if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
         return { error: publicErrors.has(error.code) ? error.code : issue(error) };
@@ -174,7 +177,7 @@ async function start() {
     return result.canceled ? undefined : result.filePaths[0];
   };
   for (const name of ['shelf', 'activate', 'book', 'chapter', 'cover', 'relink', 'bind',
-    'records', 'changeRecord', 'boundBook', 'boundChapter']) {
+    'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter']) {
     handle(name, (...args) => run(name, ...args));
   }
   handle('prepareSource', () => run('prepareSource'));
@@ -222,7 +225,8 @@ async function start() {
   if (testing) {
     const { smoke } = await import('../../test/desktop-smoke.js');
     await smoke(window, () => window.loadURL(homePage), run,
-      picker => { pickDirectory = picker; }, confirm => { confirmReset = confirm; });
+      picker => { pickDirectory = picker; }, confirm => { confirmReset = confirm; },
+      dispatch => { testDispatch = dispatch; });
     console.log(`Desktop checks passed (Electron ${process.versions.electron})`);
     app.exit(0);
   }

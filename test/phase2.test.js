@@ -79,7 +79,7 @@ test('library records retain shared entities, categories and both relationship e
   assert.equal((await run('shelf')).active, secondShelf.active);
   assert.deepEqual(await Promise.all([tree(source), tree(otherSource)]), before);
   const after = await tree(codex);
-  assert.deepEqual(after.filter(([name]) => ['.gitattributes', 'library.json', 'books'].includes(name)), initial);
+  assert.deepEqual(after.filter(([name]) => ['.gitattributes', '.gitignore', 'library.json', 'books'].includes(name)), initial);
 
   await fs.rename(source, path.join(root, 'offline-source'));
   const reopened = await workspace(profile, root);
@@ -329,4 +329,22 @@ test('chapter labels avoid redundant numbering while preserving meaningful title
   assert.equal(label({ kind: 'part', number: 2, title: '2' }, 'sv'), 'Del 2');
   assert.equal(label({ kind: 'prologue', number: null, title: 'Prolog' }, 'sv'), 'Prolog');
   assert.equal(label({ kind: 'unnumbered', number: null, title: 'Interlude' }, 'en'), 'Interlude');
+});
+
+test('only automatically derived first names require an initial uppercase Unicode letter', () => {
+  for (const [name, lowercase] of [['Will Turner', 'will'], ['Bo Ek', 'bo'], ['Mark Twain', 'mark']]) {
+    const first = name.split(' ')[0];
+    const full = name.toLowerCase();
+    const text = `${lowercase}, ${first}, ${full}, ${first}s, ${first}’s, ${lowercase}'s.`;
+    assert.deepEqual(spans(entityMentionMatcher(fields(name)), text),
+      [first, full, first + 's', first + '’s']);
+    assert.deepEqual(spans(entityMentionMatcher({ ...fields(name), aliases: [first] }), text),
+      [lowercase, first, full, first + 's', first + '’s', lowercase + "'s"]);
+  }
+  assert.deepEqual(spans(entityMentionMatcher(fields('Åsa Öberg')),
+    'a\u030asa, A\u030asas, A\u030asa’s, åsa öberg'), ['A\u030asas', 'A\u030asa’s', 'åsa öberg']);
+  assert.deepEqual(spans(entityMentionMatcher(fields('Anna-Lisa Berg')),
+    'Anna-Lisa, anna-lisa, Anna, anna-lisa berg'), ['Anna-Lisa', 'anna-lisa berg']);
+  assert.deepEqual(spans(entityMentionMatcher(fields('Anna Berg')), 'Anna-Lisa, anna-lisa'), ['Anna']);
+  assert.deepEqual(spans(entityMentionMatcher(fields('Åsa')), 'åsa, åsas, åsa’s'), ['åsa', 'åsas', 'åsa’s']);
 });

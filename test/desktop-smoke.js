@@ -4,8 +4,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { app, Menu } from 'electron';
 import { tree } from './fixture.js';
+import { checkFinalization } from './desktop-finalization.js';
 
-export async function smoke(window, load, run, setPicker, setConfirm) {
+export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
   const before = await tree(source);
   const contents = window.webContents;
@@ -32,7 +33,7 @@ export async function smoke(window, load, run, setPicker, setConfirm) {
     const loading = load();
     debuggerApi.attach('1.3');
     await Promise.all([loading, debuggerApi.sendCommand('Network.enable')]);
-    await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm);
+    await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch);
     assert.deepEqual(await tree(source), before);
     // The hostile chapter fixture deliberately includes an inline onerror handler.
     const unexpectedErrors = messages.filter(({ level, sourceId, message }) =>
@@ -64,7 +65,7 @@ export async function smoke(window, load, run, setPicker, setConfirm) {
   }
 }
 
-async function checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm) {
+async function checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch) {
   async function until(expression) {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (await evaluate(`Boolean(${expression})`)) return;
@@ -119,6 +120,14 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     assert.ok(backup);
     assert.equal(await readFile(path.join(profile, backup), 'utf8'), '{');
     assert.deepEqual(JSON.parse(await readFile(settings, 'utf8')), { version: 1, paths: {} });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario === 'phase2-finalization') {
+    await until("document.querySelectorAll('.book-card').length === 3");
+    await checkFinalization({ evaluate, until, click, clickAria, menu, run, setDispatch,
+      command: (method, params) => window.webContents.debugger.sendCommand(method, params),
+      portable: path.join(path.dirname(source), 'NEO Codex Library') });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -231,7 +240,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   assert.equal(app.getPath('logs'), path.join(profile, 'logs'));
   const settings = JSON.parse(await readFile(path.join(profile, 'settings.json'), 'utf8'));
   assert.equal(settings.codex, portable);
-  assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', 'books', 'library.json']);
+  assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', '.gitignore', 'books', 'library.json']);
 }
 
 async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, returning }) {

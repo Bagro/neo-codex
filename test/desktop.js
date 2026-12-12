@@ -71,9 +71,10 @@ try {
   const original = await tree(portable);
   await launch('phase2');
   const updated = await tree(portable);
-  assert.deepEqual(updated.filter(([name]) => ['.gitattributes', 'books', 'library.json'].includes(name)), original);
+  assert.deepEqual(updated.filter(([name]) => ['.gitattributes', '.gitignore', 'books', 'library.json'].includes(name)), original);
   await launch('phase2-returning');
   assert.deepEqual(await tree(portable), updated);
+  await launch('phase2-finalization');
 } finally {
   await rm(root, { force: true, recursive: true });
 }

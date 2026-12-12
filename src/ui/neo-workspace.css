@@ -1192,3 +1192,29 @@ body.light .codex-modal {
     padding: 22px 18px 56px;
   }
 }
+
+.codex-panel:not([hidden]) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.codex-tabs .codex-tab:focus-visible,
+.codex-panel :is(input, textarea):focus-visible,
+.codex-modal :focus-visible {
+  outline: 2px solid var(--text-strong, var(--text));
+  outline-offset: -2px;
+}
+
+.conflict-external {
+  overflow-wrap: anywhere;
+}
+
+.conflict-external p {
+  white-space: pre-wrap;
+}
+
+.codex-modal-actions {
+  flex-wrap: wrap;
+}

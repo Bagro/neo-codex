@@ -3,25 +3,36 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const escape = text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
 export function entityMentionMatcher({ type, name, aliases }) {
-  const names = [name, ...aliases];
-  if (type === 'character') names.push(name.trim().split(/\s+/u, 1)[0]);
-  return mentionMatcher(names);
+  const firstName = type === 'character' ? name.trim().split(/\s+/u, 1)[0] : '';
+  return mentionMatcher([name, ...aliases], firstName);
 }
 
-export function mentionMatcher(names) {
+function termPattern(names) {
   const terms = [...new Set(names.map(name => name.trim().normalize('NFC').replace(/\s+/gu, ' ')))]
     .filter(Boolean).sort((a, b) => b.length - a.length)
     .map(name => name.split(' ').map(escape).join('\\s+'));
-  if (!terms.length) return () => [];
+  if (!terms.length) return null;
   // Accept apostrophe-s, a trailing apostrophe after s/x/z, or a bare genitive s.
   const possessive = "(?:['’]s|(?<=[sxz])['’]|(?<![sxz])s)?";
   // Look ahead so a longer term can win even when it starts inside another match.
-  const pattern = new RegExp(
+  return new RegExp(
     `(?<!${word})(?=((?:${terms.join('|')})${possessive})(?!${word}|['’]${word}))`, 'giu');
+}
+
+export function mentionMatcher(names, derivedFirstName = '') {
+  const pattern = termPattern(names);
+  const derived = termPattern([derivedFirstName]);
   return original => {
     const text = original.normalize('NFC');
-    const candidates = Array.from(text.matchAll(pattern), ({ index, 1: match }) =>
-      ({ start: index, end: index + match.length }));
+    const candidates = [];
+    for (const [matcher, requiresUppercase] of [[pattern, false], [derived, true]]) {
+      if (!matcher) continue;
+      for (const { index, 1: match } of text.matchAll(matcher)) {
+        if (!requiresUppercase || /^\p{Lu}/u.test(match)) {
+          candidates.push({ start: index, end: index + match.length });
+        }
+      }
+    }
     const hits = [];
     if (!candidates.length) return hits;
     const occupied = new Uint8Array(text.length);

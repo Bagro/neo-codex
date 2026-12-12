@@ -290,7 +290,10 @@ export async function workspace(profile, documents) {
       catalog.books = catalog.books.map(binding => ({ ...binding, mapped: !!source(binding.sourceId) }));
       return catalog;
     },
-    changeRecord: async (...args) => (await store()).changeRecord(...args),
+    changeRecord: async (libraryId, collection, id, expected, fields) =>
+      (await store()).changeRecord(libraryId, collection, id, expected, fields),
+    saveEntity: async (libraryId, id, expected, fields, replacementFor) =>
+      (await store()).changeRecord(libraryId, 'entities', id, expected, fields, { receipt: true, replacementFor }),
     boundBook: (...args) => readBound(neo.readBook, ...args),
     boundChapter: (...args) => readBound(neo.readChapter, ...args),
     bind: async id => {

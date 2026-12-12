@@ -504,3 +504,39 @@ test('macOS path checks handle composed and decomposed Swedish names',
     assert.equal(await fs.readFile(location, 'utf8'), 'Åsa');
     await assert.rejects(openStore(path.join(decomposed, 'Codex'), () => [composed]), { code: 'overlap' });
   });
+
+test('new libraries ignore only reserved publication files and keep existing Git configuration', async t => {
+  const root = await temp(t);
+  const library = path.join(root, 'portable');
+  await openStore(library, () => []);
+  const git = (...args) => execFileSync('git', ['-C', library, ...args], { encoding: 'utf8' }).trim();
+  git('init', '-q');
+  const pending = '.codex-publish-' + 'a'.repeat(64) + '-' + randomUUID() + '.tmp';
+  const ignored = [pending];
+  for (const dir of ['books', 'entities', 'categories', 'relationships', 'notes']) {
+    await fs.mkdir(path.join(library, dir));
+    await fs.writeFile(path.join(library, dir, pending), 'unlinked temporary bytes');
+    if (dir !== 'notes') ignored.push(dir + '/' + pending);
+  }
+  await fs.writeFile(path.join(library, pending), 'unlinked temporary bytes');
+  await fs.writeFile(path.join(library, 'entities', 'author.tmp'), 'user file');
+  assert.deepEqual(git('check-ignore', '--', ...ignored).split(/\r?\n/u), ignored);
+  git('add', '.');
+  assert.deepEqual(git('ls-files').split(/\r?\n/u), [
+    '.gitattributes', '.gitignore', 'entities/author.tmp', 'library.json', 'notes/' + pending
+  ]);
+  assert.equal((await (await openStore(library, () => [])).records()).problems.length, 0);
+  for (const file of ignored) {
+    assert.equal(await fs.readFile(path.join(library, file), 'utf8'), 'unlinked temporary bytes');
+  }
+
+  const custom = path.join(root, 'custom');
+  await fs.mkdir(custom);
+  const ignore = path.join(custom, '.gitignore');
+  await fs.writeFile(ignore, '# My rules\n/custom\n');
+  await openStore(custom, () => []);
+  assert.equal(await fs.readFile(ignore, 'utf8'), '# My rules\n/custom\n');
+  await fs.unlink(ignore);
+  await openStore(custom, () => []);
+  await assert.rejects(fs.lstat(ignore), { code: 'ENOENT' });
+});

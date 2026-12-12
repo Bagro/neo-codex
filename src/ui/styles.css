@@ -162,3 +162,10 @@ body.night .manuscript {
   .reader { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
   .reader nav { max-height: 28vh; border-right: 0; border-bottom: 1px solid var(--edge-soft, var(--edge)); padding: 10px 0; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
