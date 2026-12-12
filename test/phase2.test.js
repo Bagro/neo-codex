@@ -48,7 +48,7 @@ test('library records retain shared entities, categories and both relationship e
   const c = await save('entities', fields('Nils', [first]));
   const d = await save('entities', fields('Bridge', [second], 'object'));
   const edges = await Promise.all([[a, b], [c, a], [b, d]].map(entityIds =>
-    save('relationships', { label: 'Knows of', entityIds })));
+    save('relationships', { descriptions: { [entityIds[0]]: 'Knows of' }, entityIds })));
   assert.equal(new Set([categoryId, a, b, c, d, ...edges]).size, 8);
 
   let catalog = await run('records');
@@ -117,7 +117,11 @@ test('locations share versioned records, stable book associations and every rela
   const otherCharacter = await save('entities', fields('Åsa'));
   const object = await save('entities', fields('Old Harbour', bookIds, 'object'));
   const otherObject = await save('entities', fields('Ledger', [], 'object'));
-  const legacyRelationship = await save('relationships', { label: 'Remembers', entityIds: [character, object] });
+  const legacyRelationship = randomUUID();
+  await fs.mkdir(path.join(codex, 'relationships'));
+  const legacyFile = path.join(codex, 'relationships', legacyRelationship + '.json');
+  await jsonFile(legacyFile, { version: 1, id: legacyRelationship, label: 'Remembers', entityIds: [character, object] });
+  const legacyBytes = await fs.readFile(legacyFile);
   const legacy = await tree(codex);
   const location = await save('entities', fields('North Harbour', [bookIds[0]], 'location'));
   const otherLocation = await save('entities', fields('Signal Room', [], 'location'));
@@ -132,7 +136,7 @@ test('locations share versioned records, stable book associations and every rela
 
   const pairs = [[character, otherCharacter], [character, location],
     [location, otherLocation], [location, object], [object, otherObject]];
-  const relationships = await Promise.all(pairs.map(entityIds => save('relationships', { label: 'Linked', entityIds })));
+  const relationships = await Promise.all(pairs.map(entityIds => save('relationships', { descriptions: { [entityIds[0]]: 'Linked' }, entityIds })));
   const reopened = await workspace(profile, root);
   const catalog = await reopened('records');
   assert.deepEqual(catalog.problems, []);
@@ -144,7 +148,6 @@ test('locations share versioned records, stable book associations and every rela
   for (const [index, id] of relationships.entries()) {
     assert.deepEqual(catalog.relationships.find(edge => edge.id === id).entityIds, pairs[index].toSorted());
   }
-  assert.deepEqual(catalog.relationships.find(edge => edge.id === legacyRelationship).entityIds, [character, object].sort());
   assert.equal(catalog.entities.find(item => item.id === object).type, 'object');
   const after = await tree(codex);
   for (const [directory, contents] of legacy) {
@@ -152,6 +155,14 @@ test('locations share versioned records, stable book associations and every rela
     assert.deepEqual(Array.isArray(contents) ? updated.filter(([name]) => contents.some(([old]) => name === old))
       : updated, contents);
   }
+  const legacyEdge = catalog.relationships.find(edge => edge.id === legacyRelationship);
+  assert.deepEqual(legacyEdge.entityIds, [character, object].sort());
+  assert.deepEqual(legacyEdge.descriptions, { [character]: 'Remembers', [object]: 'Remembers' });
+  assert.deepEqual(await fs.readFile(legacyFile), legacyBytes);
+  await save('relationships', { entityIds: legacyEdge.entityIds, descriptions: { [object]: 'Remembers' } }, legacyEdge);
+  const updated = JSON.parse(await fs.readFile(legacyFile, 'utf8'));
+  assert.equal(updated.version, 2);
+  assert.deepEqual(updated.descriptions, { [object]: 'Remembers' });
   assert.deepEqual(await tree(source), sourceBefore);
 });
 
@@ -171,7 +182,7 @@ test('record diagnostics isolate Git conflicts, malformed and newer files and du
   const candidate = path.join(codex, 'entities', dup + '.json');
   await jsonFile(candidate, { version: 1, id: dup, ...fields('Also duplicate') });
   const advanced = randomUUID();
-  await jsonFile(path.join(codex, 'relationships', advanced + '.json'), { version: 2, id: advanced });
+  await jsonFile(path.join(codex, 'relationships', advanced + '.json'), { version: 3, id: advanced });
   const malformed = randomUUID();
   await fs.writeFile(path.join(codex, 'entities', malformed + '.json'), '{');
   const conflicted = randomUUID();

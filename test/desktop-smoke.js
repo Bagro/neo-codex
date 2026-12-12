@@ -552,7 +552,8 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await click('North Harbour');
   await selectedName('North Harbour');
   await until("document.querySelector('.relation-row')?.textContent.includes('The lake')");
-  // Inline edit relationship description and restore, plus test temporary relationship delete
+  assert.equal(await evaluate("document.querySelector('.relation-row .relation-label')"), null);
+  // Add a reverse description, preserving the original direction.
   await evaluate("document.querySelector('.relation-row .row-action-btn').click()");
   await until("document.querySelector('.relation-inline-edit input')");
   await setInput('.relation-inline-edit input', 'Edges');
@@ -562,6 +563,10 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await until("document.querySelector('.relation-inline-edit input')");
   await setInput('.relation-inline-edit input', 'Borders');
   await evaluate("document.querySelector('.relation-inline-edit input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))");
+  await until("document.querySelector('.relation-row')?.textContent.includes('Borders')");
+
+  await click('The lake');
+  await selectedName('The lake');
   await until("document.querySelector('.relation-row')?.textContent.includes('Borders')");
 
   // Whole library browsing, associating with current book, mention in second book, contextual removal

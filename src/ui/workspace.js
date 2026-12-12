@@ -919,6 +919,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
 
     const list = node('div', '', 'relation-list');
     for (const relationship of existing) {
+      const description = relationship.descriptions[entity.id] || '';
       const otherId = relationship.entityIds.find(id => id !== entity.id);
       const related = catalog.entities.find(item => item.id === otherId);
       const row = node('div', '', 'relation-row');
@@ -929,13 +930,12 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         const labelInput = node('input', '', 'inline-text-input');
         labelInput.value = editingRelationship.label;
         labelInput.maxLength = 512;
-        labelInput.required = true;
         labelInput.setAttribute('aria-label', t('relationshipLabel'));
         labelInput.addEventListener('input', () => { editingRelationship.label = labelInput.value; });
         const commitEdit = async () => {
-          if (!editingRelationship.label.trim()) return;
           await changeOther('relationships', relationship, {
-            entityIds: relationship.entityIds, label: editingRelationship.label
+            entityIds: relationship.entityIds,
+            descriptions: { ...relationship.descriptions, [entity.id]: editingRelationship.label }
           }, () => { editingRelationship = undefined; });
         };
         labelInput.addEventListener('keydown', event => {
@@ -956,7 +956,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         } else {
           main.append(node('span', missing(otherId), 'relation-missing'));
         }
-        main.append(node('span', '·', 'relation-sep'), node('span', relationship.label, 'relation-label'));
+        if (description) main.append(node('span', '—', 'relation-sep'), node('span', description, 'relation-label'));
 
         const actions = node('div', '', 'row-actions');
         const removeRel = async () => {
@@ -973,7 +973,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         };
         actions.append(
           button(t('editRecord'), () => {
-            editingRelationship = { id: relationship.id, label: relationship.label };
+            editingRelationship = { id: relationship.id, label: description };
             redraw();
           }, 'row-action-btn'),
           button(t('delete'), () => { void removeRel(); }, 'row-action-btn danger')
@@ -984,7 +984,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
             { label: t('removeRelationship'), value: 'remove', danger: true }
           ], related?.name || '');
           if (chosen === 'edit') {
-            editingRelationship = { id: relationship.id, label: relationship.label };
+            editingRelationship = { id: relationship.id, label: description };
             redraw();
           } else if (chosen === 'remove') {
             await removeRel();
@@ -1002,28 +1002,27 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         node, button, t, foldText, choices: otherEntities, selected: () => relationshipDraft.other,
         onSelect(id) {
           relationshipDraft.other = id;
-          addBtn.disabled = writing || !relationshipDraft.other || !relationshipDraft.label.trim();
+          addBtn.disabled = writing || !relationshipDraft.other;
         }
       });
       const labelInput = node('input', '', 'inline-text-input');
       labelInput.value = relationshipDraft.label;
       labelInput.placeholder = t('relationshipLabel');
       labelInput.maxLength = 512;
-      labelInput.required = true;
       labelInput.setAttribute('aria-label', t('relationshipLabel'));
       const addBtn = button(t('add'), () => {}, 'btn-gold compact');
       addBtn.type = 'submit';
-      addBtn.disabled = writing || !relationshipDraft.other || !relationshipDraft.label.trim();
+      addBtn.disabled = writing || !relationshipDraft.other;
       labelInput.addEventListener('input', () => {
         relationshipDraft.label = labelInput.value;
-        addBtn.disabled = writing || !relationshipDraft.other || !relationshipDraft.label.trim();
+        addBtn.disabled = writing || !relationshipDraft.other;
       });
       composer.addEventListener('submit', event => {
         event.preventDefault();
-        if (!relationshipDraft.other || !relationshipDraft.label.trim() || writing) return;
+        if (!relationshipDraft.other || writing) return;
         void changeOther('relationships', null, {
           entityIds: [entity.id, relationshipDraft.other],
-          label: relationshipDraft.label
+          descriptions: { [entity.id]: relationshipDraft.label }
         }, () => {
           relationshipComposer = false;
           relationshipDraft = { other: '', label: '' };

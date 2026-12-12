@@ -12,15 +12,15 @@ const arrayOf = (value, accepts, limit) => Array.isArray(value) &&
   value.length <= limit && value.every(accepts);
 const sortedUnique = values => [...new Set(values)].sort();
 
-export function parseVersioned(raw) {
+export function parseVersioned(raw, latest = 1) {
   let value;
   try {
     value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(raw));
   } catch {
     throw fail('malformed');
   }
-  if (Number.isInteger(value?.version) && value.version > 1) throw fail('newer');
-  if (value?.version !== 1) throw fail('malformed');
+  if (Number.isInteger(value?.version) && value.version > latest) throw fail('newer');
+  if (![1, latest].includes(value?.version)) throw fail('malformed');
   return value;
 }
 
@@ -43,10 +43,16 @@ export function recordData(collection, fields, id) {
     if (!line(fields.name)) throw fail('malformed');
     record = { ...base, name: fields.name.trim() };
   } else {
-    const { entityIds, label } = fields;
+    const { entityIds, descriptions } = fields;
     if (!arrayOf(entityIds, uuid, 2) || entityIds.length !== 2 ||
-      entityIds[0] === entityIds[1] || !line(label)) throw fail('malformed');
-    record = { ...base, entityIds: entityIds.toSorted(), label: label.trim() };
+      entityIds[0] === entityIds[1] || !descriptions || typeof descriptions !== 'object' ||
+      Array.isArray(descriptions) || Object.entries(descriptions).some(([endpoint, description]) =>
+        !entityIds.includes(endpoint) || typeof description !== 'string' ||
+        (description.trim() !== '' && !line(description)))) throw fail('malformed');
+    const endpoints = entityIds.toSorted();
+    record = { version: 2, id, entityIds: endpoints, descriptions: Object.fromEntries(endpoints
+      .filter(endpoint => descriptions[endpoint]?.trim())
+      .map(endpoint => [endpoint, descriptions[endpoint].trim()])) };
   }
   if (Object.keys(fields).some(key => key === 'version' || key === 'id' || !Object.hasOwn(record, key))) {
     throw fail('malformed');
@@ -57,7 +63,7 @@ export function recordData(collection, fields, id) {
 export function readRecord(collection, raw, id) {
   let value;
   try {
-    value = parseVersioned(raw);
+    value = parseVersioned(raw, collection === 'relationships' ? 2 : 1);
   } catch (error) {
     if (error.code === 'malformed') {
       const text = raw.toString('utf8');
@@ -69,6 +75,13 @@ export function readRecord(collection, raw, id) {
   }
   const { version, id: storedId, ...fields } = value;
   if (id !== storedId) throw fail('malformed');
+  if (collection === 'relationships' && version === 1) {
+    const { entityIds, label } = fields;
+    if (Object.keys(fields).length !== 2 || !line(label) || !arrayOf(entityIds, uuid, 2)) throw fail('malformed');
+    return recordData(collection, {
+      entityIds, descriptions: Object.fromEntries(entityIds.map(endpoint => [endpoint, label]))
+    }, id);
+  }
   return recordData(collection, fields, id);
 }
 
