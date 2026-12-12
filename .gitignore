@@ -8,6 +8,9 @@ dist/
 out/
 build/
 coverage/
+/packaging/arch/src/
+/packaging/arch/pkg/
+/packaging/arch/*.pkg.tar.*
 *.log
 .env
 .env.*

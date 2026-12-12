@@ -1,0 +1,48 @@
+# Build from packaging/arch in a local NEO Codex checkout.
+pkgname=neo-codex
+pkgver=0.4.0
+pkgrel=1
+pkgdesc='An offline story bible for NEO authors'
+arch=('x86_64')
+url='https://github.com/Bagro/neo-codex'
+license=('MIT')
+depends=('alsa-lib' 'at-spi2-core' 'cairo' 'dbus' 'expat' 'glib2' 'glibc'
+         'gtk3' 'hicolor-icon-theme' 'libcups' 'libdrm' 'libgcc' 'libx11'
+         'libxcb' 'libxcomposite' 'libxdamage' 'libxext' 'libxfixes' 'libxkbcommon'
+         'libxrandr' 'mesa' 'nspr' 'nss' 'pango' 'systemd-libs' 'wayland')
+makedepends=('nodejs' 'npm')
+# Keep the pinned prebuilt Electron binaries intact.
+options=('!strip' '!debug')
+
+prepare() {
+  local checkout="$startdir/../.."
+  local builddir="$srcdir/neo-codex"
+  rm -rf -- "$builddir"
+  mkdir -p "$builddir"
+  cp -R "$checkout"/{package.json,package-lock.json,LICENSE,src} "$builddir/"
+}
+
+build() {
+  cd "$srcdir/neo-codex"
+  if [[ $(node -p "require('./package.json').version") != "$pkgver" ]]; then
+    printf 'PKGBUILD pkgver must match package.json\n' >&2
+    return 1
+  fi
+  npm ci --include=dev
+  npm run package -- --linux --x64
+}
+
+package() {
+  local app="$pkgdir/usr/lib/neo-codex"
+  cd "$srcdir/neo-codex"
+  install -d "$app"
+  cp -a dist/linux-unpacked/. "$app/"
+  chown root:root "$app/chrome-sandbox"
+  chmod 4755 "$app/chrome-sandbox"
+  install -Dm755 "$startdir/neo-codex" "$pkgdir/usr/bin/neo-codex"
+  install -Dm644 "$startdir/org.neocodex.desktop.desktop" \
+    "$pkgdir/usr/share/applications/org.neocodex.desktop.desktop"
+  install -Dm644 src/assets/icon.png \
+    "$pkgdir/usr/share/icons/hicolor/512x512/apps/org.neocodex.desktop.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/neo-codex/LICENSE"
+}

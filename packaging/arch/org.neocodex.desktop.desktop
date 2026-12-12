@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=NEO Codex
+Comment=An offline story bible for NEO authors
+Comment[sv]=En berättelsebibel för NEO-författare som fungerar offline
+Exec=neo-codex
+TryExec=neo-codex
+Icon=org.neocodex.desktop
+Terminal=false
+Categories=Office;
+StartupWMClass=org.neocodex.desktop

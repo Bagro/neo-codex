@@ -1,7 +1,7 @@
 # Agent handoff
 
-Phase 3 is complete. The owner formally approved it following the independent targeted re-review of `d7e3831`, which returned **APPROVED** with no remaining blocking issues. Finalization passed 51 unit tests and 16 desktop scenarios on macOS arm64. The full audit found 11 moderate development-only packaging findings and the production audit found zero vulnerabilities. [Review, verification and open checks](../docs/phase-3-review.md)
+Phase 4 is implemented and paused for owner evaluation. macOS arm64 unit and pinned desktop suites passed. LaunchServices launched and relaunched the locally installed bundle with a disposable profile, including after replacement. Offline Chromium checks preserved the settings, workspace preferences, authored files and NEO fixture. [Verification](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 
-- Phase 4 implementation has yet to start. Its initial objectives cover local macOS Apple Silicon and CachyOS installations, a dedicated icon, repeatable local builds and updates, preservation of settings, workspace preferences and authored libraries, and packaged offline operation. Public release preparation and native Windows packaging and acceptance are deferred. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
+- Next is the owner's practical evaluation using the README workflows. On CachyOS, check native package build, install, Rofi discovery, Wayland, a restart without internet, upgrade and Pacman removal. On macOS, check Finder and Spotlight discovery. Windows remains deferred. [Installation](../README.md#install-locally)
 - Preserve the Antigravity workspace, strictly read-only NEO boundary, one active NEO Library, and Codex ownership enforced in the main process and store.
 - See [open checks](CURRENT_STATE.md#verification-and-open-checks) and [future priorities](../docs/roadmap.md#future-priorities).

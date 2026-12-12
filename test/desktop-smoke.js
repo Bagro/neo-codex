@@ -458,6 +458,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   menu('Arkiv', 'Bibliotek');
   await until("!document.getElementById('library-panel').hidden");
   const profile = await realpath(process.env.NEO_CODEX_TEST_PROFILE);
+  assert.equal(app.getName(), 'NEO Codex');
   assert.equal(app.getPath('userData'), profile);
   assert.equal(app.getPath('sessionData'), path.join(profile, 'runtime'));
   assert.equal(app.getPath('logs'), path.join(profile, 'logs'));

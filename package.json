@@ -1,6 +1,8 @@
 {
   "name": "neo-codex",
-  "version": "0.1.0",
+  "version": "0.4.0",
+  "productName": "NEO Codex",
+  "desktopName": "org.neocodex.desktop.desktop",
   "private": true,
   "description": "An offline story bible for NEO authors",
   "license": "MIT",
@@ -12,7 +14,8 @@
     "start": "electron .",
     "test": "node --test test/*.test.js",
     "test:desktop": "node test/desktop.js",
-    "package": "electron-builder --dir"
+    "package": "electron-builder --dir --publish never",
+    "package:mac": "npm run package -- --mac --arm64"
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -23,10 +26,24 @@
   },
   "build": {
     "appId": "org.neocodex.desktop",
-    "productName": "NEO Codex",
     "icon": "src/assets/icon.png",
     "files": ["src/**/*", "LICENSE"],
-    "mac": { "identity": null, "icon": "src/assets/icon.icns" },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false,
+      "icon": "src/assets/icon.icns"
+    },
+    "linux": { "executableName": "neo-codex", "category": "Office" },
     "win": { "signAndEditExecutable": false }
   }
 }

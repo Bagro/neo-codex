@@ -20,6 +20,7 @@ const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invali
   'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
   'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
+const icon = fileURLToPath(new URL('../assets/icon.png', import.meta.url));
 
 app.commandLine.appendSwitch('disable-background-networking');
 
@@ -82,6 +83,7 @@ async function start() {
     return;
   }
   await app.whenReady();
+  if (!app.isPackaged) app.dock?.setIcon(icon);
   protocol.handle('codex', async request => {
     const url = new URL(request.url);
     const name = url.pathname.slice(1);
@@ -145,7 +147,7 @@ async function start() {
       title: 'NEO Codex',
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
       backgroundColor: theme === 'light' ? '#efede8' : '#191919',
-      icon: fileURLToPath(new URL('../assets/icon.png', import.meta.url)),
+      icon,
       webPreferences: {
         preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
         sandbox: true, nodeIntegration: false, contextIsolation: true, spellcheck: false

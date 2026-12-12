@@ -10,7 +10,45 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 Phase 3 is complete. The owner formally approved it after the independent targeted re-review of `d7e3831` returned **APPROVED** with no remaining blocking issues. [Phase 3 review and verification](docs/phase-3-review.md)
 
-NEO Codex is developed primarily for the owner's personal writing workflow. Phase 4 will focus on local installation and practical use on macOS Apple Silicon and CachyOS Linux. Public release preparation is deferred. [Phase 4 roadmap](docs/roadmap.md#phase-4--local-installation-and-practical-use)
+Phase 4 provides local builds for macOS Apple Silicon and CachyOS or Arch Linux x86-64. Owner evaluation is next. [Phase 4 roadmap](docs/roadmap.md#phase-4--local-installation-and-practical-use)
+
+## Install locally
+
+Build from a checkout. Builds need access to the npm registry and GitHub Releases. After installation, the app runs offline from Applications or the system package. Both development and installed builds use the same local `neo-codex` profile, so existing library locations and workspace preferences carry over.
+
+### macOS on Apple Silicon
+
+Use macOS 13 or later with native arm64 Node.js 22.12 or later, npm and Apple command-line tools (`xcode-select --install` if needed). From the repository root, build and install into your user Applications folder.
+
+```sh
+npm ci --include=dev
+npm run package:mac
+mkdir -p "$HOME/Applications"
+test ! -e "$HOME/Applications/NEO Codex.app" &&
+  ditto "dist/mac-arm64/NEO Codex.app" "$HOME/Applications/NEO Codex.app"
+open "$HOME/Applications/NEO Codex.app"
+```
+
+Open **NEO Codex** from Finder, Applications or Spotlight once indexed. The bundle is ad-hoc signed for local use. A copy downloaded or transferred from another Mac can be blocked by Gatekeeper. Build on the Mac where you plan to use it.
+
+- **Update** by quitting the app, running `git pull --ff-only`, `npm ci --include=dev` and `npm run package:mac`. Run `open -R "dist/mac-arm64/NEO Codex.app"` and copy the new bundle into your Applications folder in Finder. Choose **Replace**.
+- **Uninstall** by quitting the app and moving only `NEO Codex.app` to the Trash. This retains `~/Library/Application Support/neo-codex` and both libraries.
+
+### CachyOS or Arch Linux on x86-64
+
+Install `base-devel` and Git. The recipe installs its build dependencies through Pacman, including Node.js and npm, and bundles the project's pinned Electron. From the repository root, run the following as a regular user.
+
+```sh
+sudo pacman -Syu --needed base-devel git
+cd packaging/arch
+makepkg -si
+```
+
+To build and install separately, run `makepkg -s` and then `sudo pacman -U ./neo-codex-0.4.0-1-x86_64.pkg.tar.zst` with the generated archive path. Run `rofi -show drun` and search for **NEO Codex**, or run `neo-codex` from a terminal.
+
+- **Update** by quitting the app, running `git pull --ff-only` from the repository root and running `makepkg -fsi` in `packaging/arch`. The force flag rebuilds when an archive with the same version already exists.
+- **Uninstall** with `sudo pacman -R neo-codex`. This retains `${XDG_CONFIG_HOME:-$HOME/.config}/neo-codex` and both libraries.
+- **Wayland** is automatic when the session reports `XDG_SESSION_TYPE=wayland`. To troubleshoot, try `neo-codex --ozone-platform=wayland` from the terminal or `neo-codex --ozone-platform=x11` with XWayland. For a sandbox error, run `pacman -Qkk neo-codex` and check that `/usr/lib/neo-codex/chrome-sandbox` is owned by root with mode `4755`. Reinstall the package if those permissions differ. [Electron Wayland behavior](https://www.electronjs.org/blog/electron-38-0)
 
 ## Run and test
 
@@ -60,10 +98,9 @@ Use disposable local libraries and launch with `npm start`. In an existing insta
 ```sh
 npm test
 npm run test:desktop
-npm run package
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The restoration scenarios compare the authored tree before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. `npm run package` builds an unpacked development package for the host system under `dist/`.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The restoration scenarios compare the authored tree before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 

@@ -7,7 +7,7 @@
 - Map Codex-generated source-library IDs to local NEO Library paths. Retain the NEO folder ID and last-known title. Preserve book binding IDs on relink. [Codex storage](../docs/architecture.md#codex-storage)
 - The owner historically approved Phase 2 implementation and the library-level model after the independent Phase 1 targeted re-review found no blockers. Store entities, categories and relationships once per UUID in separate collections. Link entities to books by stable bindings, and derive both relationship views. NEO shelves supply presentation. [Records and manuscript references](../docs/architecture.md#records-and-manuscript-references)
 - The owner approved Locations as a third primary entity type in the existing version 1 collection, with common entity fields and relationships in any type combination. Objects retain optional author-defined categories with a collapsible list filter. Character mentions derive the first name at search time. Mentions support Swedish genitives and English possessives. [Phase 2 workspace](../docs/architecture.md#phase-2-book-workspace)
-- Use unsigned packages for development and testing. [Roadmap](../docs/roadmap.md)
+- Local macOS installation uses an ad-hoc signature. The x86-64 Arch recipe packages the pinned Electron and configures the Chromium sandbox helper. Both builds use the established profile, the `org.neocodex.desktop` identity and the independent open-book icon. [Packaging and identity](../docs/architecture.md#local-application-packages)
 - License NEO Codex under MIT. Set `"license": "MIT"` when `package.json` is created and preserve applicable copyright and license notices for reused material. [Project license](../LICENSE) · [Architecture](../docs/architecture.md#stack-and-boundaries) · [Reuse obligations](../docs/neo-integration.md#license-and-reuse)
 - Maintain provider-independent agent context in five Git-tracked Markdown files. [Agent continuity rules](../AGENTS.md#agent-continuity)
 
@@ -31,7 +31,7 @@
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
-- The owner deferred GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, and distribution signing and notarization. Electron fuse checks remain deferred with release packaging. Windows-specific packaging and acceptance are deferred, with native verification pending a suitable environment. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
+- The owner deferred GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, and distribution signing and notarization. Windows-specific packaging and native acceptance remain deferred. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 
 ## Pending owner decisions
 
