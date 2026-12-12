@@ -24,14 +24,15 @@
 - The owner confirmed successful hands-on migration and approved the Codex-centered direction. Final owner revisions request workspace preferences in the local profile, chronology where author-assigned dates and times take precedence, and persistent multi-selection Timeline filters. [Migration](../docs/architecture.md#migration-and-recovery) · [Workspace preferences](../docs/architecture.md#workspace-preferences) · [Timeline](../docs/architecture.md#timeline-workspace)
 
 - The owner approved the Phase 3 visual design and functional direction. In mixed-time groups, leading untimed scenes display at the start of the date group. Explicit chronology takes precedence and presentation order carries no inferred timestamp. The owner authorized migration recovery and ownership corrections and safe promotion of scene references before targeted re-review. [Phase 3 review](../docs/phase-3-review.md)
-- Keep NEO Codex focused on the owner's actual writing workflow. Prioritize visual relationship maps and parallel timelines on shared chronology in future development. Optional local reference images, Markdown export and author-driven per-Codex calendars are future features. Internal text links have no planned implementation. [Product vision](../docs/product-vision.md#product-boundaries) · [Future priorities](../docs/roadmap.md#future-priorities)
+- The owner formally approved Phase 3 on December 12, 2026, following the **APPROVED** independent targeted re-review of `d7e3831` with no remaining blocking issues. Phase 3 is complete. [Phase 3 acceptance](../docs/phase-3-review.md#targeted-re-review-and-owner-acceptance)
+- The owner set Phase 4's direction to local installation and practical use on macOS Apple Silicon and CachyOS. Native acceptance continues through hands-on use. Windows compatibility remains an architectural objective. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
+- Develop the opinionated, MIT-licensed app primarily for the owner's personal writing workflow. Let practical writing experience guide future priorities. Retain visual relationship maps, parallel timelines using shared chronology, optional local reference images, Markdown export and per-Codex fictional calendars driven by concrete author requirements. [Product vision](../docs/product-vision.md#product-boundaries) · [Future priorities](../docs/roadmap.md#future-priorities)
 
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
-- Configure Electron fuses with release packaging. [Roadmap](../docs/roadmap.md#release-packaging)
+- The owner deferred GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, and distribution signing and notarization. Electron fuse checks remain deferred with release packaging. Windows-specific packaging and acceptance are deferred, with native verification pending a suitable environment. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 
 ## Pending owner decisions
 
-- Phase 3 final approval follows targeted independent re-review of the corrections. [Phase 3 review](../docs/phase-3-review.md)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

@@ -1,6 +1,6 @@
 # Architecture
 
-The [NEO integration study](neo-integration.md) records the source evidence and the limits of compatibility. The owner accepted Phase 2 and authorized the Phase 3 story chronology workflows. The Phase 3 architectural revision supersedes the earlier book-centered workspace and source-first setup. Phase 3 is awaiting owner evaluation.
+The Phase 3 architectural revision supersedes the earlier book-centered workspace and source-first setup. The owner formally approved Phase 3 after independent targeted re-review. [Phase 3 acceptance](phase-3-review.md#targeted-re-review-and-owner-acceptance) · [NEO integration evidence and compatibility limits](neo-integration.md)
 
 ## Stack and boundaries
 
@@ -62,7 +62,7 @@ The main process authorizes operations against the open Codex and checks the sco
 
 ### Migration and recovery
 
-The owner successfully migrated an existing library during hands-on Phase 3 evaluation and approved the Codex-centered architecture, visual design and functional direction. The corrections await targeted independent re-review and final owner approval. [Phase 3 review](phase-3-review.md)
+The owner successfully migrated an existing library during hands-on Phase 3 evaluation and approved the Codex-centered architecture, visual design and functional direction. [Phase 3 review](phase-3-review.md)
 
 Open a version 1 library to review the migration before using it. Enter one name to assign the entire library to a single Codex. To split it, add names and explicitly assign every saved book. Automatic record assignment uses existing book links, category usage, manuscript targets and relationship endpoints when they point to one Codex. Assign records with no clear owner. The main process validates automatic and explicit assignments against existing links. Keep entities with all their associated books, manuscript references with their books, and relationship records with both endpoints. Keep category and event links within each Codex. Rejected splits identify a conflicting link and keep the plan open for regrouping. Pre-existing dangling links remain in their original records. Resolve reported malformed or conflicting portable files before migration. Shelf names, book titles and entity names have no effect on ownership.
 

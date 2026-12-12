@@ -1,5 +1,9 @@
 # Phase 3 technical review and finalization
 
+## Targeted re-review and owner acceptance
+
+The owner reported that the independent targeted re-review of commit `d7e3831` returned **APPROVED** with no remaining blocking issues. The owner formally approved Phase 3 on December 12, 2026. **Phase 3 is complete.** The macOS finalization results and remaining non-blocking observations are recorded below. [Phase 4 roadmap](roadmap.md#phase-4--local-installation-and-practical-use)
+
 ## Independent review of `b40ac5d`
 
 The independent reviewer found no blocking defects and confirmed Codex isolation. Disposable main-process probes rejected cross-Codex category, book, manuscript and entity references, unauthorized edits and deletion, book-binding reads and book takeover. The reviewer also verified leap-day ages and inspected IPC scope, renderer isolation and preservation of dangling references.
@@ -17,7 +21,7 @@ The reviewer recorded 47 passing unit tests, a passing run on Electron 45.7.0 wi
 - **Manuscript references.** Authors can explicitly adopt a unique persistent NEO scene ID when exact evidence identifies the same scene in its recorded chapter. The operation reruns the scan and checks the revision before saving the existing reference. The reference UUID, dates and event links are retained. The source scan is bounded by the current chapter list and remains subject to concurrent upstream edits. [Scene identification](neo-integration.md#phase-3-scene-identification)
 - **Smoke reporting.** The desktop runner prints each scenario's name and result and totals the scenarios executed. Fixture assertions associated with a scenario are included in its result.
 
-## Verification
+## Finalization verification
 
 | Check | Result on macOS arm64 |
 | --- | --- |
@@ -28,11 +32,9 @@ The reviewer recorded 47 passing unit tests, a passing run on Electron 45.7.0 wi
 
 Focused coverage includes interrupted recovery after source and external metadata changes, archive reuse and collisions, explicit and automatic ownership conflicts, mixed-time scenes and flashbacks, and promotion eligibility with missing, ambiguous or incomplete evidence. The desktop suite exercises rejected grouping and retry through the migration UI, plus scene-ID promotion after cancellation and a revision conflict. The fixtures verify that event links and authored dates survive promotion, ordinary viewing preserves the portable data, and each scenario leaves its synthetic NEO sources unchanged. Dependency versions were kept.
 
-## Deferred and open
+## Non-blocking observations and open checks
 
-- Native Linux and Windows acceptance, offline packaged launch and packaging checks, live checks against pinned upstream releases and provider placeholders, and Electron fuses remain open.
+- Phase 1 assembled an unsigned macOS arm64 development package. Native macOS Apple Silicon and CachyOS installation, update and packaged offline checks belong to Phase 4. Native platform acceptance continues through hands-on use. Windows packaging and native verification are deferred. Full desktop workflows with the pinned NEO releases and live provider-placeholder checks remain outstanding. [Phase 4 roadmap](roadmap.md#phase-4--local-installation-and-practical-use) · [Integration limits](neo-integration.md#phase-1-implementation-findings)
+- The 11 moderate development packaging dependency findings remain open. Electron fuse configuration and verification remain deferred with public release preparation.
 - Concurrent edits to the same portable file can still require manual Git conflict resolution. Wider Git-merge behavior remains unverified beyond existing tests. Identical prose can still satisfy an exact fingerprint after deletion of the original, so the author reviews the scene before promotion. Concurrent source changes can affect a live scan.
 - Mention scan performance remains deferred pending measurements. Stale local workspace preferences for deleted Codices remain a cosmetic finding. Preserve unresolved references, ambiguous legacy publication files and independently edited duplicates for author review. [Phase 2 deferred findings](phase-2-review.md#deferred-or-retained)
-- The owner recorded future feature priorities and the product's workflow boundaries. [Roadmap](roadmap.md#future-priorities) · [Product vision](product-vision.md#product-boundaries)
-
-**Gate.** Phase 3 remains open for targeted independent re-review of the corrections and final owner approval.

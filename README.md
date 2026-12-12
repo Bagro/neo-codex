@@ -8,7 +8,9 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-Phase 2 is complete and formally accepted by the owner. The owner approved the Phase 3 Codex-centered architecture, visual design and functional direction. The independent review of `b40ac5d` found no blockers and confirmed Codex isolation. Phase 3 remains open for targeted independent re-review and final owner approval. [Phase 2 acceptance](docs/phase-2-review.md) · [Phase 3 review and verification](docs/phase-3-review.md)
+Phase 3 is complete. The owner formally approved it after the independent targeted re-review of `d7e3831` returned **APPROVED** with no remaining blocking issues. [Phase 3 review and verification](docs/phase-3-review.md)
+
+NEO Codex is developed primarily for the owner's personal writing workflow. Phase 4 will focus on local installation and practical use on macOS Apple Silicon and CachyOS Linux. Public release preparation is deferred. [Phase 4 roadmap](docs/roadmap.md#phase-4--local-installation-and-practical-use)
 
 ## Run and test
 
