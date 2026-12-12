@@ -332,7 +332,8 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
 
 function editCodex(item) {
   const { modal, close } = openWorkspaceModal(node, t(item ? 'renameStoryCodex' : 'newStoryCodex'));
-  const input = node('input');
+  const input = node('input', '', 'inline-text-input');
+  input.type = 'text';
   input.value = item?.title || '';
   input.maxLength = 512;
   input.setAttribute('aria-label', t('recordName'));

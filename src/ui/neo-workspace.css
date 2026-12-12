@@ -835,15 +835,21 @@ body.light .combobox-menu {
   min-width: 120px;
   font: inherit;
   font-size: 13.5px;
+  line-height: 1.45;
   color: var(--text-strong);
   background: var(--field-surface);
   border: 1px solid var(--edge-soft);
   border-radius: 6px;
-  padding: 4px 8px;
+  padding: 6px 10px;
+}
+.inline-text-input:hover {
+  border-color: var(--edge-hover);
 }
 .inline-text-input:focus {
-  outline: none;
   border-color: var(--accent);
+}
+.inline-text-input:focus:not(:focus-visible) {
+  outline: none;
 }
 
 .relation-composer {
@@ -1125,6 +1131,12 @@ body.light .codex-modal {
   color: var(--text-dim);
   line-height: 1.5;
   margin: 0;
+}
+.codex-modal > .inline-text-input {
+  flex: none;
+  width: 100%;
+  font-size: 14px;
+  padding: 8px 12px;
 }
 .codex-modal-actions {
   display: flex;
