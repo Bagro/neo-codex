@@ -1,14 +1,14 @@
 # NEO Codex
 
-NEO Codex is an independent, unofficial companion application. It is not affiliated with or endorsed by NEO.
+NEO Codex is an independent, unofficial application with optional [NEO](https://hughhowey.com/neo/) integration.
 
-NEO Codex is a local story bible for authors who write in [NEO](https://hughhowey.com/neo/). Open existing books with their titles and covers, track characters, locations and objects, and find their mentions in the manuscript. Record events and use the Timeline to check story chronology across books.
+Create a standalone story bible for a story, world or book series. Track characters, locations, objects and events, and check their chronology in the Timeline. Connect NEO at any time to associate manuscripts and find mentions.
 
 NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Library** holds portable authored data and library metadata in open, human-readable files suitable for Git. Machine settings and runtime files live in the OS per-user application data directory. The app runs offline and has Swedish and English interfaces. Linux, macOS and Windows are the target platforms. It requires no accounts, cloud services, subscriptions or AI, and provides no manuscript editing.
 
 ## Status
 
-Phase 2 is complete and formally accepted by the owner. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. Phase 3 is implemented and ready for owner evaluation. [Review, acceptance and open verification](docs/phase-2-review.md)
+Phase 2 is complete and formally accepted by the owner. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The Phase 3 architectural revision is at the owner evaluation gate. Dedicated visual refinement and independent technical review follow. [Review, acceptance and open verification](docs/phase-2-review.md)
 
 ## Run and test
 
@@ -27,27 +27,31 @@ The version check should print `v45.7.0`, the Electron pin in `package.json` and
 
 ### Open your libraries
 
-1. On first launch, select your existing **NEO Library**. Codex offers the standard location in your OS Documents folder when it is available.
-2. Confirm **NEO Codex Library** alongside the selected NEO Library, or choose another empty folder or an existing Codex Library. When reconnecting an existing Codex Library, select its saved source to retain the book bindings. The libraries must be in separate, non-nested folders.
-3. Pick a book to open its Codex workspace. Choose **Characters**, **Locations**, **Objects** or **Events**, select **+** to create a record with a name, optional aliases and a free-form description, and edit existing entries inline with automatic saving. Later launches open the bookshelf using your saved local configuration.
-4. To reuse a record in another book, open that book, switch the list from **This book** to **Whole library**, find the record, and select **+ Associate with this book** (or use **+ Link book** in the entry's **Associated books** section). Edit the same record from either book. Removing a book association removes only that link; deleting from the library is available under the entry's **⋯** menu.
-5. Under **Objects**, type directly in the **Category** combobox while creating or editing an object to select an existing category or create a new one. Use the sidebar category menu to filter the list or open **Manage categories** to rename or delete categories. Add a relationship with **+ Add** and follow the related name to open its details. Add or clear a description from either entity’s perspective. Expand **Manuscript mentions** by book, chapter and scene to reveal excerpts, select a mention to see its highlighted passage in the supporting manuscript reader, and use **Back to Codex** to return. Character mentions include the full name and automatically match a first name when the manuscript occurrence starts with an uppercase letter. Add an explicit alias for a surname used alone or a first name that should also match lowercase occurrences.
+1. Select an existing **NEO Codex Library** or accept the suggested location. When the standard NEO Library is present, the suggestion is its sibling. Otherwise the app uses the Documents directory.
+2. Select **New Codex**, give the story bible a name and open it. Its six views include **Characters**, **Locations**, **Objects**, **Events**, **Timeline** and **Books**. Use **+** to create a record and edit existing records inline. Object categories and relationship endpoints come from the open Codex. The default list includes standalone records, and the optional book filter narrows the list.
+3. To connect manuscripts, select **Open NEO Library…** in **Books** or in the native **File** menu. Keep the two libraries in separate, non-nested folders. Choose **Associate books** and select books from the NEO shelves. A book can be associated with one Codex at a time. Open a cover in **Books** to reach the chapter and scene structure.
+4. Use **Link book** in an entry to associate it with any member book. Expand manuscript mentions by book, chapter and scene, and open a mention to see its passage. Character mentions match derived first names when the manuscript occurrence begins with an uppercase letter. Add explicit aliases for other forms.
+5. The book card's **Remove book from Codex** action preserves inactive book links, dates and event references. Associating the same manuscript again restores them. The book chip's removal action removes just that entry's link.
 
-Use **View** to refresh the bookshelf, change between English and Svenska, or select Paper, Night or Light. Use **File → Libraries** to locate a moved source or Codex Library. For a renamed book folder, use **Relink book** on its saved tile. If the bookshelf reports a binding problem, follow the guidance for the named file and refresh after resolving it. If local settings are malformed, the recovery view shows their path. Confirming a reset saves the original settings in a local backup.
+Use **View** to refresh, switch between English and Svenska or select Paper, Night or Light. In **File → Libraries**, select a saved NEO source and use **Locate this NEO Library…** when restoring access to the same source. Existing books remain unavailable when another source is active. For a moved book folder within the active source, use **Relink book** from the association picker. If local settings are malformed, resetting them saves the original settings in a local backup. If the configured portable library has moved, use **File → Libraries → Choose Codex Library…**.
 
-When a record changes externally, **Review conflict** lets you keep local changes, accept the latest on-disk record or continue editing the unsaved draft. A deleted record can be explicitly replaced with a new record. Existing relationships retain their original reference. If a write succeeds and the catalog cannot be refreshed, use **Retry refresh** to resume saving.
+When a record changes externally, **Review conflict** allows keeping local changes, accepting the latest record or continuing to edit the draft. A deleted record can be explicitly replaced with a new UUID. Existing relationships keep their original reference. After a successful write with a failed catalog reload, use **Retry refresh** to resume saving.
 
-Choose fully local folders on a filesystem that supports hard links for the Codex Library. Recognized cloud-provider roots can be unavailable even when their files are downloaded. The compatibility target covers desktop novels. Screenplays and composed volumes are outside that target.
+Use fully local folders on a filesystem that supports hard links for the Codex Library. Recognized cloud-provider roots can be unavailable even when files are downloaded. The compatibility target covers desktop novels. Screenplays and composed volumes are outside that target.
+
+### Migrate a Phase 1–3 library
+
+Copy the portable library or commit it to Git, then open it in Codex. The migration screen can assign the collection to one named Codex. To split it, add the intended Codices, assign each book and explicitly resolve records with missing or ambiguous ownership. Keep linked categories, relationship endpoints and event manuscript references together. Review and confirm before publication. Migration keeps the original files and IDs and writes a recoverable copy of the old library metadata. Reopening after an interruption either offers migration again or shows the completed overview. [Storage, migration and recovery](docs/architecture.md#migration-and-recovery)
 
 ### Phase 3 owner evaluation
 
-Use disposable local libraries and launch the app with `npm start` after completing the setup above.
+Use disposable local libraries and launch with `npm start`. In an existing installation, select the disposable Codex Library through **File → Libraries** before running the evaluation. Use a fresh OS user profile to exercise first launch with no existing settings.
 
-1. Open a book. Under **Characters**, set a birth date and add a relationship with a description. Open the other endpoint and give it a different description, or leave it empty.
-2. Open **Timeline → Manuscript structure** and expand a chapter. Set a chapter date and time. Check that the scene rows inherit the date. Give one scene its own time and another an earlier explicit date to model a flashback.
-3. Create a standalone **Event** with its own date. Use **Link chapter or scene** to associate manuscript references across books. In **Manuscript structure**, use **New event** or **Link existing event** from a chapter or scene. Check that linking leaves the event's story date intact.
-4. In **Timeline**, select books and a character under **Filters**. Check story order, ages, the textual mention labels and **Undated**. Select an entry to open its record or manuscript reference.
-5. In a disposable source, edit an unoutlined scene's visible prose in NEO, then choose **View → Refresh** in Codex. Its previous reference can appear under **Unresolved manuscript references**. Use **Relink** to choose a uniquely identifiable scene while retaining the authored date and event links. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
+1. Set up without selecting NEO. Create two Codices, add a standalone character with a birth date and a dated event, and check the Timeline. Add categories and a two-way relationship with independent descriptions. Confirm the second Codex has its own lists and selections.
+2. Connect NEO from **Books**. Associate two books with the first Codex and one with the second. Check covers and shelf order. Attempt to add a book already assigned to the other Codex. Move one book between shelves in the disposable NEO Library and refresh.
+3. Open a book from **Books** and set a chapter date. Add a scene time and override another scene date. Link an event to more than one book, including a scene with a long excerpt, and verify that the dialog fits at a smaller window size.
+4. Filter the Timeline by books and a character. Check chronological order, ages, mentions and **Undated**. Remove and then reassociate a book. Check that book filtering and mentions respect active membership and that the dates and references return. Temporarily move the disposable NEO Library and confirm the independent views still work.
+5. In a separate copy of a pre-revision library, exercise migration into one Codex or a split. For manual relinking, edit an unoutlined scene in a disposable manuscript and use **View → Refresh** before relinking the unresolved reference. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
 
 ### Run checks
 
