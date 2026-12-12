@@ -115,12 +115,14 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function scope({ bindings = false } = {}) {
-    if (!currentCodex) throw fail('conflict');
+    const selection = currentCodex;
+    if (!selection) throw fail('conflict');
     const library = await store();
     const state = bindings ? await library.load({ tolerateDirectoryError: true }) : await library.loadMetadata();
-    if (state.data.id !== currentCodex.libraryId || !state.data.codices?.[currentCodex.id] ||
-      state.data.codices[currentCodex.id].deleted) throw fail('conflict');
-    return { library, state, id: currentCodex.id };
+    const codex = state.data.codices?.[selection.id];
+    if (selection !== currentCodex || state.data.id !== selection.libraryId ||
+      !codex || codex.deleted) throw fail('conflict');
+    return { library, state, id: selection.id, selection };
   }
 
   async function activeScan(library, state) {
@@ -182,10 +184,11 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function scopedBound(method, codexId, bindingId, ...args) {
-    const { library, state, id } = await scope({ bindings: true });
+    const { library, state, id, selection } = await scope({ bindings: true });
     if (codexId !== id) throw fail('conflict');
     if (!state.bindings.some(({ binding }) => binding.id === bindingId)) throw fail('missing');
     const binding = await library.boundSource(state.data.id, bindingId, id);
+    if (selection !== currentCodex) throw fail('conflict');
     if (binding.sourceId !== settings.active) throw fail('missing');
     return readSource(method, binding.folderId, ...args);
   }
@@ -338,9 +341,10 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function readSource(method, ...args) {
-    if (!source(settings.active)) throw fail('missing');
+    const location = source(settings.active);
+    if (!location) throw fail('missing');
     return limitSourceWait(canonical(codexLocation())
-      .then(codex => checkedSource(source(settings.active), codex))
+      .then(codex => checkedSource(location, codex))
       .then(root => method(root, ...args)));
   }
 
@@ -372,8 +376,11 @@ export async function workspace(profile, documents, { standalone = false } = {})
       return result;
     },
     storyCover: async (folderId, bindingId) => {
-      if (bindingId === undefined && pickerBooks?.has(folderId)) {
-        await scope();
+      if (bindingId === undefined) {
+        const choices = pickerBooks;
+        if (!choices?.has(folderId)) throw fail('conflict');
+        const { selection } = await scope();
+        if (selection !== currentCodex || choices !== pickerBooks) throw fail('conflict');
         return readSource(neo.readCover, folderId);
       }
       return scopedBound(neo.readCover, currentCodex?.id, bindingId);
