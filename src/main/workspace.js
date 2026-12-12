@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 import * as neo from './neo.js';
 import { openStore, replace, snapshot } from './store.js';
+import { workspacePreferences } from './workspace-preferences.js';
 
 const settingsFile = ['settings.json'];
 const languages = new Set(['en', 'sv']);
@@ -365,7 +366,15 @@ export async function workspace(profile, documents, { standalone = false } = {})
       if (typeof storyId !== 'string' || !Object.hasOwn(state.data.codices || {}, storyId) ||
         state.data.codices[storyId].deleted) throw fail('conflict');
       pickerBooks = undefined;
-      currentCodex = { id: storyId, libraryId: state.data.id };
+      const libraryId = state.data.id;
+      currentCodex = { id: storyId, libraryId };
+      return { libraryId, preferences: workspacePreferences(settings.workspaces?.[libraryId]?.[storyId]) };
+    },
+    saveWorkspace: async (libraryId, storyId, preferences) => {
+      if (!currentCodex || libraryId !== currentCodex.libraryId || storyId !== currentCodex.id) return;
+      const workspaces = { ...settings.workspaces };
+      workspaces[libraryId] = { ...workspaces[libraryId], [storyId]: workspacePreferences(preferences) };
+      await save({ ...settings, workspaces });
     },
     closeStory: () => { currentCodex = undefined; pickerBooks = undefined; },
     closeBookPicker: () => { pickerBooks = undefined; },

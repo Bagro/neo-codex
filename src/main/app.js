@@ -182,6 +182,21 @@ async function start() {
     'removeBook', 'changeCodex', 'migration', 'migrate']) {
     handle(name, (...args) => run(name, ...args));
   }
+  const workspaceWrites = new Set();
+  handle('saveWorkspace', async (...args) => {
+    const write = run('saveWorkspace', ...args);
+    workspaceWrites.add(write);
+    try {
+      await write;
+    } finally {
+      workspaceWrites.delete(write);
+    }
+  });
+  app.on('will-quit', event => {
+    if (!workspaceWrites.size) return;
+    event.preventDefault();
+    void Promise.allSettled(workspaceWrites).then(() => app.quit());
+  });
   handle('resetSettings', async () => {
     if (!(await run('shelf')).recovery?.canReset) return;
     const { response } = await confirmReset({

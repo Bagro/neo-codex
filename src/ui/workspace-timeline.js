@@ -15,58 +15,92 @@ export function storySelect(node, label, options, value, change) {
   return { field, select };
 }
 
+function filterMenu({ node, button, t, lang, id, label, options, chosen, changed }) {
+  const menu = node('details', '', 'story-filter');
+  menu.dataset.storyFilter = id;
+  const count = chosen.size ? ' · ' + new Intl.NumberFormat(lang()).format(chosen.size) : '';
+  const summary = node('summary', label + count);
+  summary.dataset.storyFocus = 'filter:' + id;
+  const choices = node('div', '', 'story-filter-choices');
+  choices.setAttribute('role', 'group');
+  choices.setAttribute('aria-label', label);
+  const all = button(t('allFilterOptions'), () => {
+    chosen.clear();
+    changed();
+  }, 'section-action');
+  all.setAttribute('aria-pressed', String(!chosen.size));
+  all.dataset.storyFocus = 'filter-all:' + id;
+  choices.append(all);
+  for (const [value, text] of options) {
+    const row = node('label');
+    const check = node('input');
+    check.type = 'checkbox';
+    check.dataset.storyFocus = 'filter-option:' + id + ':' + value;
+    check.checked = chosen.has(value);
+    check.addEventListener('change', () => {
+      if (check.checked) chosen.add(value);
+      else chosen.delete(value);
+      changed();
+    });
+    row.append(check, node('span', text));
+    choices.append(row);
+  }
+  menu.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !menu.open) return;
+    event.preventDefault();
+    menu.open = false;
+    summary.focus();
+  });
+  menu.addEventListener('focusout', event => {
+    if (!menu.contains(event.relatedTarget)) menu.open = false;
+  });
+  menu.append(summary, choices);
+  return menu;
+}
+
 export function renderTimeline({
   node, button, t, lang, catalog, indexes, references, busy, filters, labelForBook, labelForEntry,
-  showStructure, pick, redraw
+  showStructure, pick, redraw, persist
 }) {
   const panel = node('section', '', 'story-panel');
   const head = node('header', '', 'section-head');
   head.append(node('h2', t('timeline')));
   panel.append(head);
-  const controls = node('details', '', 'story-filters');
-  controls.open = filters.expanded;
-  controls.addEventListener('toggle', () => {
-    if (controls.isConnected) filters.expanded = controls.open;
-  });
-  const selected = catalog.entities.filter(entity => filters.entities[entity.type] === entity.id);
-  const filterCount = selected.length + Number(!!filters.kind) + Number(!!filters.bookIds.size);
-  controls.append(node('summary', t('timelineFilters') + (filterCount ? ' · ' + filterCount : '')));
-  const books = node('fieldset', '', 'story-books-filter');
-  books.append(node('legend', t('associatedBooks')));
-  const all = button(t('allTimelineBooks'), () => { filters.bookIds.clear(); redraw(); }, 'section-action');
-  all.setAttribute('aria-pressed', String(!filters.bookIds.size));
-  books.append(all);
+  const controls = node('div', '', 'story-filters');
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', t('timelineFilters'));
+
+  function changed() {
+    persist();
+    redraw();
+  }
   const known = new Set(catalog.books.map(book => book.id));
-  for (const id of known) {
-    const label = node('label');
-    const check = node('input');
-    check.type = 'checkbox';
-    check.dataset.storyFocus = 'filter-book:' + id;
-    check.checked = filters.bookIds.has(id);
-    check.addEventListener('change', () => {
-      if (check.checked) filters.bookIds.add(id);
-      else filters.bookIds.delete(id);
-      redraw();
-    });
-    label.append(check, node('span', labelForBook(id)));
-    books.append(label);
-  }
-  controls.append(books);
-  const choices = node('div', '', 'story-selects');
-  const entryType = storySelect(node, t('entryType'),
-    [['', t('allEntries')], ...timelineTypes.map(kind => [kind, t('timeline_' + kind)])],
-    filters.kind, kind => { filters.kind = kind; redraw(); });
-  entryType.select.dataset.storyFocus = 'filter-entry-type';
-  choices.append(entryType.field);
+  const dimensions = [
+    ['books', t('associatedBooks'), [...known].map(id => [id, labelForBook(id)]), filters.bookIds],
+    ['kinds', t('entryType'), timelineTypes.map(kind => [kind, t('timeline_' + kind)]), filters.kinds]
+  ];
   for (const type of ['character', 'location', 'object']) {
-    const matches = catalog.entities.filter(entity => entity.type === type)
-      .sort((a, b) => a.name.localeCompare(b.name, lang()));
-    const choice = storySelect(node, t(type), [['', t('anyEntity')], ...matches.map(item => [item.id, item.name])],
-      filters.entities[type] || '', id => { filters.entities[type] = id; redraw(); });
-    choice.select.dataset.storyFocus = 'filter-' + type;
-    choices.append(choice.field);
+    const options = catalog.entities.filter(entity => entity.type === type)
+      .sort((a, b) => a.name.localeCompare(b.name, lang())).map(entity => [entity.id, entity.name]);
+    dimensions.push([type, t(type + 's'), options, filters.entities[type]]);
   }
-  controls.append(choices);
+  for (const [id, label, options, chosen] of dimensions) {
+    const menu = filterMenu({ node, button, t, lang, id, label, options, chosen, changed });
+    menu.querySelector('summary').addEventListener('click', () => {
+      if (!menu.open) {
+        for (const other of controls.querySelectorAll('details[open]')) other.open = false;
+      }
+    });
+    controls.append(menu);
+  }
+  const reset = button(t('resetTimelineFilters'), () => {
+    for (const [, , , chosen] of dimensions) chosen.clear();
+    for (const menu of controls.querySelectorAll('details[open]')) menu.open = false;
+    changed();
+  }, 'section-action story-filter-reset');
+  reset.dataset.storyFocus = 'filter-reset';
+  reset.disabled = !dimensions.some(([, , , chosen]) => chosen.size);
+  controls.append(reset);
   panel.append(controls);
   if (busy) panel.append(node('p', t('loading'), 'story-secondary'));
   if ([...indexes.values()].some(index => index.incomplete)) {
@@ -76,8 +110,9 @@ export function renderTimeline({
   const entries = timelineEntries({ ...catalog,
     manuscript: catalog.manuscript.filter(record => known.has(record.target.bookId))
   }, indexes, references).map(entry => ({ ...entry, bookIds: entry.bookIds.filter(id => known.has(id)) }));
+  const selected = catalog.entities.filter(entity => filters.entities[entity.type]?.has(entity.id));
   const { dated, undated } = filterTimeline(entries, { ...filters, entities: selected });
-  const character = selected.find(entity => entity.type === 'character');
+  const selectedCharacters = selected.filter(entity => entity.type === 'character');
   const characters = catalog.entities.filter(entity => entity.type === 'character' && entity.birthDate);
   function entryRow(entry) {
     const row = node('li', '', 'story-timeline-entry');
@@ -99,7 +134,7 @@ export function renderTimeline({
     if (record?.sceneTime && !entry.moment) meta.push(t('sceneTimeWithoutDate', { time: record.sceneTime }));
     if (selected.length && chapter) meta.push(t('textualMentions'));
     body.append(node('span', meta.join(' · '), 'story-secondary'));
-    for (const { entity, age, birthday } of agesForEntry(entry, characters, character)) {
+    for (const { entity, age, birthday } of agesForEntry(entry, characters, selectedCharacters)) {
       const number = new Intl.NumberFormat(lang()).format(age);
       body.append(node('span', t(birthday ? 'ageBirthday' : 'ageAtEntry', { name: entity.name, age: number }),
         'story-secondary'));
@@ -126,7 +161,10 @@ export function renderTimeline({
     const group = node('details', '', 'story-undated');
     group.open = filters.undated;
     group.addEventListener('toggle', () => {
-      if (group.isConnected) filters.undated = group.open;
+      if (group.isConnected && filters.undated !== group.open) {
+        filters.undated = group.open;
+        persist();
+      }
     });
     group.append(node('summary', t('undatedEntries', { n: new Intl.NumberFormat(lang()).format(undated.length) })));
     const list = node('ul', '', 'story-timeline-list');

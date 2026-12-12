@@ -525,11 +525,11 @@ async function openStory(item) {
   if (working || !item) return;
   working = true;
   try {
-    await invoke('openStory', item.id);
+    const { libraryId, preferences } = await invoke('openStory', item.id);
     shelfScroll = $('bookshelf-view').scrollTop;
     currentStory = item;
     const view = createWorkspace({
-      codex: item, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader, drawBooks: showBooks,
+      codex: item, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader, drawBooks: showBooks,
       isVisible: () => codexView === view && !reader,
       refresh: render,
       setStatus: message => { if (codexView === view) status.textContent = message; }

@@ -117,6 +117,39 @@ try {
   await launch('migration', migrating);
   assert.deepEqual(await readFile(record), bytes);
 
+  const workspaceLibrary = path.join(root, 'Workspace Codex Library');
+  const workspaceProfile = path.join(root, 'workspace-profile');
+  const workspaces = await openStore(workspaceLibrary, () => [], { standalone: true });
+  const firstWorkspace = await workspaces.changeCodex(null, 'First workspace');
+  const secondWorkspace = await workspaces.changeCodex(null, 'Second workspace');
+  const workspaceLibraryId = (await workspaces.load()).data.id;
+  const addWorkspaceEntity = (codexId, type, name, extra = {}) => workspaces.changeRecord(
+    workspaceLibraryId, 'entities', null, null, { type, name, aliases: [], description: '', bookIds: [], ...extra },
+    { codexId }
+  );
+  for (let index = 1; index <= 36; index++) {
+    await addWorkspaceEntity(firstWorkspace, 'character', 'Keeper ' + String(index).padStart(2, '0'),
+      index === 1 ? { description: 'A long reference entry.\n'.repeat(90) } : {});
+  }
+  await addWorkspaceEntity(firstWorkspace, 'location', 'Harbour');
+  await addWorkspaceEntity(firstWorkspace, 'event', 'Standalone event', { moment: { date: '1931-03-01' }, manuscriptIds: [] });
+  await addWorkspaceEntity(secondWorkspace, 'character', 'Second keeper');
+  await mkdir(workspaceProfile);
+  await writeFile(path.join(workspaceProfile, 'settings.json'), JSON.stringify({
+    version: 1, codex: workspaceLibrary, paths: {}, language: 'en'
+  }));
+  const workspaceBefore = await tree(workspaceLibrary);
+  await launch('preferences-switching', workspaceProfile);
+  assert.deepEqual(await tree(workspaceLibrary), workspaceBefore);
+  await launch('preferences-returning', workspaceProfile);
+  assert.deepEqual(await tree(workspaceLibrary), workspaceBefore);
+  const selected = (await workspaces.records(firstWorkspace)).entities.find(entity => entity.name === 'Keeper 01');
+  await workspaces.changeRecord(workspaceLibraryId, 'entities', selected.id, selected.revision, null,
+    { codexId: firstWorkspace });
+  const afterDeletion = await tree(workspaceLibrary);
+  await launch('preferences-invalid', workspaceProfile);
+  assert.deepEqual(await tree(workspaceLibrary), afterDeletion);
+
 } finally {
   await rm(root, { force: true, recursive: true });
 }

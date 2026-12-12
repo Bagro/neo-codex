@@ -569,7 +569,8 @@ body.mac-bar .codex-topbar {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 100%;
+  inset-inline-start: 0;
+  min-width: 10rem;
   width: max-content;
   max-width: min(320px, 75vw);
   max-height: 220px;
@@ -1302,17 +1303,48 @@ body.light .story-date-field input {
 .story-secondary { display: block; overflow-wrap: anywhere; }
 .story-form-error { color: var(--danger, #df867a); }
 
-.story-books-filter,
-.story-selects,
+.story-filters,
 .story-row-actions {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .5rem 1rem;
+  gap: .5rem;
 }
 
-.story-selects, .story-books-filter { margin-top: .5rem; }
-.story-books-filter { padding: .25rem 0; border: 0; }
+.story-filters {
+  position: relative;
+}
+
+.story-filter > summary {
+  border: 1px solid var(--menu-edge);
+  border-radius: .25rem;
+  padding: .3rem .5rem;
+}
+
+.story-filter-choices {
+  position: absolute;
+  z-index: 1;
+  inset-inline-start: 0;
+  min-width: 10rem;
+  width: max-content;
+  max-width: min(17rem, 80vw);
+  max-height: 15rem;
+  overflow: auto;
+  padding: .45rem;
+  background: var(--menu-bg);
+  border: 1px solid var(--menu-edge);
+  border-radius: .25rem;
+}
+
+.story-filter-choices label {
+  display: flex;
+  align-items: baseline;
+  gap: .4rem;
+  padding: .25rem;
+  overflow-wrap: anywhere;
+}
+
+.story-filter-reset { margin-inline-start: .25rem; }
 
 .story-select {
   display: inline-flex;

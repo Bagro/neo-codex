@@ -21,6 +21,8 @@
 
 - The owner approved the Phase 3 architectural revision. A Codex is the primary story-bible container. Codices are independent within one active Codex Library. NEO integration is optional through one active NEO Library shared by all Codices. Shelves provide presentation only. Books are optional members of a Codex, and entity book associations are optional and scoped to their Codex. This supersedes book-centered navigation and library-wide entity ownership. [Architecture](../docs/architecture.md#codex-storage)
 
+- The owner confirmed successful hands-on migration and approved the Codex-centered direction. Final owner revisions request workspace preferences in the local profile, chronology where author-assigned dates and times take precedence, and persistent multi-selection Timeline filters. [Migration](../docs/architecture.md#migration-and-recovery) · [Workspace preferences](../docs/architecture.md#workspace-preferences) · [Timeline](../docs/architecture.md#timeline-workspace)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
@@ -28,5 +30,5 @@
 
 ## Pending owner decisions
 
-- Evaluate the Phase 3 functional workspace before authorizing visual refinement. [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
+- Complete final owner visual evaluation and authorize the dedicated UI/UX refinement assignment. Independent technical review and Phase 3 approval remain pending. [Roadmap](../docs/roadmap.md#phase-3--events-and-timeline)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

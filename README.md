@@ -8,7 +8,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
-Phase 2 is complete and formally accepted by the owner. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The Phase 3 architectural revision is at the owner evaluation gate. Dedicated visual refinement and independent technical review follow. [Review, acceptance and open verification](docs/phase-2-review.md)
+Phase 2 is complete and formally accepted by the owner. The independent targeted re-review of commit `8c179e5` returned **APPROVED** with no remaining blocking issues. The owner approved the Codex-centered architecture after successfully migrating an existing library. Phase 3 remains open for final visual evaluation and independent technical review. [Review, acceptance and open verification](docs/phase-2-review.md)
 
 ## Run and test
 
@@ -50,7 +50,7 @@ Use disposable local libraries and launch with `npm start`. In an existing insta
 1. Set up without selecting NEO. Create two Codices, add a standalone character with a birth date and a dated event, and check the Timeline. Add categories and a two-way relationship with independent descriptions. Confirm the second Codex has its own lists and selections.
 2. Connect NEO from **Books**. Associate two books with the first Codex and one with the second. Check covers and shelf order. Attempt to add a book already assigned to the other Codex. Move one book between shelves in the disposable NEO Library and refresh.
 3. Open a book from **Books** and set a chapter date. Add a scene time and override another scene date. Link an event to more than one book, including a scene with a long excerpt, and verify that the dialog fits at a smaller window size.
-4. Filter the Timeline by books and a character. Check chronological order, ages, mentions and **Undated**. Remove and then reassociate a book. Check that book filtering and mentions respect active membership and that the dates and references return. Temporarily move the disposable NEO Library and confirm the independent views still work.
+4. In the Timeline, select several books, entry types or entities. Check that Scenes and Events can appear together, and that standalone records remain eligible with Books set to **All**. Check chapter and mixed timed/untimed scene order, ages, mentions and **Undated**. Switch views and Codices, then restart and reopen the same Codex to check restoration. Use **Reset filters** to clear Timeline selections while retaining the entity views. Remove and then reassociate a book. Check that book filtering and mentions respect active membership and that the dates and references return. Temporarily move the disposable NEO Library and confirm the independent views still work.
 5. In a separate copy of a pre-revision library, exercise migration into one Codex or a split. For manual relinking, edit an unoutlined scene in a disposable manuscript and use **View → Refresh** before relinking the unresolved reference. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
 
 ### Run checks
@@ -61,7 +61,7 @@ npm run test:desktop
 npm run package
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover chapter and scene dates, independent event dates, relinking across a simulated manuscript edit, timeline filters and navigation. `npm run package` builds an unpacked development package for the host system under `dist/`.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, timeline filters and workspace restoration across view changes and restarts. The restoration scenarios compare the authored tree before and after the checks. `npm run package` builds an unpacked development package for the host system under `dist/`.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 

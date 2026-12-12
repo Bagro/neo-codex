@@ -5,6 +5,7 @@ import path from 'node:path';
 import { app, Menu } from 'electron';
 import { tree } from './fixture.js';
 import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
+import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
@@ -127,8 +128,13 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   const story = 'Natt över sjön';
   const openStory = async () => {
     await clickAria(story);
-    await until("document.querySelector('.codex-sidebar')");
+    await until("document.querySelector('.codex-tab')");
   };
+  if (scenario.startsWith('preferences-')) {
+    await checkPreferences({ scenario, evaluate, until, click, clickAria, run });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario === 'standalone') {
     await until("document.querySelector('.setup .location')");
     if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
@@ -153,6 +159,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await until("document.querySelector('.codex-cover .tile')");
     if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
     await openStory();
+    await click('Characters');
     const first = await run('records');
     const foreign = first.entities.find(entity => entity.type === 'character');
     const foreignBook = first.books.find(book => book.folderId === 'book-night');
@@ -171,7 +178,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await until("document.querySelector('.mentions-summary')?.textContent === 'No mentions found.'");
     await click('Timeline');
     await until("document.querySelector('.story-filters')");
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll('.story-books-filter label')]
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('[data-story-filter=books] label')]
       .some(label => label.textContent.includes('Natt över sjön'))`), false);
     await click('Books');
     await click('+ Associate books');
@@ -201,7 +208,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await reject('boundBook', [second.libraryId, foreignBook.id], 'missing');
     await click('Timeline');
     await until("document.querySelector('.story-filters')");
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.story-books-filter label')].map(el => el.textContent)"), []);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-story-filter=books] label')].map(el => el.textContent)"), []);
     await click('Books');
     await click('+ Associate books');
     await until("document.querySelector('.codex-books')?.textContent.includes('Associated with Natt över sjön')");
@@ -404,6 +411,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   const open = async title => {
     await until(`document.querySelector('.tile[aria-label="${title}"]')`);
     await evaluate(`document.querySelector('.tile[aria-label="${title}"]').click()`);
+    await click('Characters');
     await until("document.querySelector('.codex-sidebar')");
   };
   const setInput = (selector, value) => evaluate(`(() => {
@@ -428,8 +436,8 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   };
   const expandMentions = async bookTitle => {
     await until("document.querySelector('.mentions-toggle') && !document.querySelector('.mentions-toggle').textContent.includes('Looking for mentions') && !document.querySelector('.mentions-toggle').disabled");
-    assert.equal(await evaluate("document.querySelector('.occurrence-list')"), null);
     if (await evaluate("document.querySelector('.mentions-toggle').getAttribute('aria-expanded') === 'false'")) {
+      assert.equal(await evaluate("document.querySelector('.occurrence-list')"), null);
       await evaluate("document.querySelector('.mentions-toggle').click()");
     }
     await until("document.querySelector('.mention-book-toggle')");
@@ -444,10 +452,15 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
       await evaluate(`${bookScope}.querySelector('.mention-chapter-toggle').click()`);
     }
     await until(`${bookScope}?.querySelector('.mention-scene-toggle')`);
-    assert.equal(await evaluate(`${bookScope}.querySelector('.occurrence-list')`), null);
     const sceneButtons = await evaluate(`${bookScope}.querySelectorAll('.mention-scene-toggle').length`);
     for (let index = 0; index < sceneButtons; index++) {
-      await evaluate(`${bookScope}.querySelectorAll('.mention-scene-toggle')[${index}].click()`);
+      await evaluate(`(() => {
+        const scene = ${bookScope}.querySelectorAll('.mention-scene-toggle')[${index}];
+        if (scene.getAttribute('aria-expanded') === 'false') {
+          if (scene.closest('.mention-scene').querySelector('.occurrence-list')) throw new Error('Collapsed mentions are visible');
+          scene.click();
+        }
+      })()`);
     }
     await until(`${bookScope}?.querySelector('.occurrence-list li')`);
     assert.equal(await evaluate(`${bookScope}.querySelector('.occurrence-scene')`), null);
@@ -459,16 +472,16 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
     await click('Åsa Öberg');
     await selectedName('Åsa Öberg');
     assert.equal(await evaluate("document.querySelector('.entry-description').value"), 'Bär en blå anteckningsbok.');
-    assert.equal(await evaluate("document.querySelector('.mentions-toggle')?.getAttribute('aria-expanded')"), 'false');
     const { entities, categories, relationships } = await run('records');
     assert.equal(entities.length, 4);
     assert.deepEqual(categories.map(item => item.name), ['Sites']);
     assert.equal(relationships.length, 2);
     await click('Locations');
-    await click('North Harbour');
     await selectedName('North Harbour');
     assert.equal(await evaluate("document.querySelector('.entry-description').value"), 'Lights on the pier.');
-    assert.deepEqual(await expandMentions(), ['North Harbour', 'North Harbour’s']);
+    await until("document.querySelector('.occurrence-excerpt mark')");
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(el => el.textContent)"),
+      ['North Harbour', 'North Harbour’s']);
     const location = entities.find(item => item.type === 'location');
     assert.equal(location.bookIds.length, 2);
     assert.deepEqual(location.aliases, ['Old Port']);
@@ -772,9 +785,12 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
         await evaluate("document.querySelector('.mention-book-toggle').click()");
       }
       await until("document.querySelector('.mention-chapter-toggle')");
-      await evaluate("document.querySelector('.mention-chapter-toggle').click()");
+      if (!await evaluate("document.querySelector('.mention-scene-toggle')")) {
+        await evaluate("document.querySelector('.mention-chapter-toggle').click()");
+      }
       await until("document.querySelector('.mention-scene-toggle')");
-      await evaluate("document.querySelector('.mention-scene-toggle').click()");
+      const closed = "document.querySelector('.mention-scene-toggle[aria-expanded=false]')";
+      await evaluate(closed + "?.click()");
       await until("document.querySelector('.occurrence')");
     }
     await evaluate("document.querySelector('.occurrence').click()");

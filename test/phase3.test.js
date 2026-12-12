@@ -125,14 +125,66 @@ test('derived timeline orders historical mentions and events, keeping time and e
   assert.deepEqual(result.dated.map(entry => entry.kind), ['birth', 'event', 'scene', 'chapter', 'chapter']);
   assert.deepEqual(result.dated.map(entry => entry.moment.time), [undefined, '02:30', undefined, '21:00', undefined]);
   assert.deepEqual(result.undated.map(entry => entry.kind), ['chapter']);
-  assert.deepEqual(result.dated.flatMap(entry => agesForEntry(entry, [person], person)).map(item => [item.age, item.birthday]),
+  assert.deepEqual(result.dated.flatMap(entry => agesForEntry(entry, [person], [person])).map(item => [item.age, item.birthday]),
     [[17, true], [17, true], [76, false], [93, false]]);
   assert.deepEqual(agesForEntry(result.dated[2], [person]), []);
   assert.equal(agesForEntry(result.dated[1], [person])[0].age, 17);
-  assert.deepEqual(filterTimeline(entries, { bookIds: new Set([second]), kind: 'event', entities: [place] })
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set([second]), kinds: new Set(['event']), entities: [place] })
     .dated.map(entry => entry.entity.id), ['crossing']);
-  assert.deepEqual(filterTimeline(entries, { bookIds: new Set([first]), kind: 'scene', entities: [place, object] })
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set([first]), kinds: new Set(['scene']), entities: [place, object] })
     .dated.map(entry => entry.record.id), ['two']);
-  assert.deepEqual(filterTimeline(entries, { bookIds: new Set(), kind: 'event' }).undated.map(entry => entry.entity.id),
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set(), kinds: new Set(['event']) }).undated.map(entry => entry.entity.id),
     ['other']);
+});
+
+test('timeline places date-only chapters and untimed scenes around authored scene times', async () => {
+  const { filterTimeline } = await import('../src/ui/timeline.js');
+  const chapter = {};
+  const date = '1931-03-01';
+  const scene = (id, time, day = date) => ({ id, kind: 'scene', bookIds: ['night'], chapter,
+    moment: { date: day, ...(time ? { time } : {}) } });
+  const entries = [
+    { ...scene('chapter'), kind: 'chapter' },
+    scene('scene 1'),
+    scene('scene 2', '09:00'),
+    scene('scene 3'),
+    scene('scene 4'),
+    scene('flashback', '23:00', '1929-01-01'),
+    scene('scene 6', '08:00'),
+    scene('scene 7'),
+    { id: 'later event', kind: 'event', bookIds: [], moment: { date, time: '10:00' } }
+  ];
+  const expected = ['flashback', 'chapter', 'scene 6', 'scene 7', 'scene 1', 'scene 2', 'scene 3', 'scene 4', 'later event'];
+  const original = structuredClone(entries);
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set() }).dated.map(entry => entry.id), expected);
+  assert.deepEqual(filterTimeline(entries, { bookIds: new Set(), kinds: new Set(['scene', 'event']) }).dated.map(entry => entry.id),
+    expected.filter(id => id !== 'chapter'));
+  assert.deepEqual(entries, original);
+});
+
+test('timeline uses OR within every dimension and AND across dimensions', async () => {
+  const { filterTimeline } = await import('../src/ui/timeline.js');
+  const people = ['character', 'location', 'object'].flatMap(type => [1, 2].map(n => ({
+    type, id: type + n, name: type + n, aliases: [], bookIds: ['night', 'morning']
+  })));
+  const entry = (id, kind, bookIds, which) => {
+    const matches = people.filter(item => which.includes(item.id));
+    return { id, kind, bookIds, related: new Set(matches.map(item => item.id)),
+      blocks: [matches.map(item => item.name).join(' ')] };
+  };
+  const entries = [
+    entry('scene', 'scene', ['night'], ['character1', 'location2', 'object1']),
+    entry('event', 'event', ['morning'], ['character2', 'location1', 'object2']),
+    entry('standalone', 'event', [], ['character2', 'location2', 'object2']),
+    entry('missing object', 'scene', ['night'], ['character1', 'location1']),
+    entry('other book', 'event', ['afternoon'], ['character1', 'location1', 'object1']),
+    entry('wrong type', 'chapter', ['morning'], ['character1', 'location1', 'object1'])
+  ];
+  const kinds = new Set(['scene', 'event']);
+  const bookIds = new Set(['night', 'morning']);
+  const matching = filters => filterTimeline(entries, filters).undated.map(item => item.id);
+  assert.deepEqual(matching({ kinds, bookIds, entities: people }), ['scene', 'event']);
+  assert.deepEqual(matching({ kinds, bookIds: new Set(), entities: people }),
+    ['scene', 'event', 'standalone', 'other book']);
+  assert.deepEqual(matching({ bookIds: new Set() }), entries.map(item => item.id));
 });

@@ -52,36 +52,73 @@ export function timelineEntries(catalog, indexes, references) {
   return entries;
 }
 
-export function filterTimeline(entries, { bookIds, kind, entities = [] }) {
-  const matchers = entities.map(entity => [entity, entityMentionMatcher(entity)]);
-  const dated = [];
-  const undated = [];
+const compare = (a, b) => Number(a > b) - Number(a < b);
+
+function orderDated(entries) {
+  const chapters = new Map();
   for (const entry of entries) {
-    if (kind && kind !== entry.kind) continue;
-    if (bookIds.size && !entry.bookIds.some(id => bookIds.has(id))) continue;
-    const matches = matchers.every(([entity, find]) => {
-      if (entry.kind === 'event') return entry.related?.has(entity.id);
-      if (entry.kind === 'birth') return entry.entity.id === entity.id;
-      return entry.bookIds.some(id => entity.bookIds.includes(id)) && entry.blocks?.some(block => find(block).length);
-    });
-    if (!matches) continue;
-    (entry.moment ? dated : undated).push(entry);
+    if (!entry.chapter) continue;
+    if (!chapters.has(entry.chapter)) chapters.set(entry.chapter, new Map());
+    const days = chapters.get(entry.chapter);
+    const { date } = entry.moment;
+    if (!days.has(date)) days.set(date, []);
+    days.get(date).push(entry);
   }
-  // Sorting is stable. Known times are ordered within a day and date-only entries form a separate group.
-  const compare = (a, b) => Number(a > b) - Number(a < b);
-  dated.sort((a, b) => compare(a.moment.date, b.moment.date) ||
-    compare(a.moment.time || '\uffff', b.moment.time || '\uffff'));
-  return { dated, undated };
+
+  // These anchors only position untimed rows in the day. The displayed moments stay intact.
+  const anchors = new Map();
+  for (const days of chapters.values()) {
+    for (const day of days.values()) {
+      const times = day.filter(entry => entry.kind === 'scene' && entry.moment.time)
+        .map(entry => entry.moment.time);
+      if (!times.length) continue;
+      const earliest = times.reduce((a, b) => a < b ? a : b);
+      let preceding = times[0];
+      for (const entry of day) {
+        if (entry.moment.time) {
+          if (entry.kind === 'scene') preceding = entry.moment.time;
+        } else {
+          anchors.set(entry, entry.kind === 'chapter' ? earliest : preceding);
+        }
+      }
+    }
+  }
+
+  const timeForSort = entry => entry.moment.time || anchors.get(entry) || '\uffff';
+  return entries.sort((a, b) => compare(a.moment.date, b.moment.date) ||
+    compare(timeForSort(a), timeForSort(b)));
 }
 
-export function agesForEntry(entry, characters, selected) {
+function matchesEntity(entry, entity, find = entityMentionMatcher(entity)) {
+  if (entry.kind === 'event') return entry.related?.has(entity.id);
+  if (entry.kind === 'birth') return entry.entity.id === entity.id;
+  return entry.bookIds.some(id => entity.bookIds.includes(id)) && entry.blocks?.some(block => find(block).length);
+}
+
+export function filterTimeline(entries, { bookIds, kinds = new Set(), entities = [] }) {
+  const matchers = new Map();
+  for (const entity of entities) {
+    if (!matchers.has(entity.type)) matchers.set(entity.type, []);
+    matchers.get(entity.type).push([entity, entityMentionMatcher(entity)]);
+  }
+  function matches(entry) {
+    if (kinds.size && !kinds.has(entry.kind)) return false;
+    if (bookIds.size && !entry.bookIds.some(id => bookIds.has(id))) return false;
+    return [...matchers.values()].every(group => group.some(([entity, find]) => matchesEntity(entry, entity, find)));
+  }
+  return {
+    dated: orderDated(entries.filter(entry => entry.moment)).filter(matches),
+    undated: entries.filter(entry => !entry.moment && matches(entry))
+  };
+}
+
+export function agesForEntry(entry, characters, selected = []) {
   if (!entry.moment || entry.kind === 'birth') return [];
   let people;
   if (entry.kind === 'event') {
-    people = selected ? [selected].filter(entity => entry.related?.has(entity.id))
-      : characters.filter(entity => entry.related?.has(entity.id));
+    people = (selected.length ? selected : characters).filter(entity => entry.related?.has(entity.id));
   } else {
-    people = selected ? [selected] : [];
+    people = selected.filter(entity => matchesEntity(entry, entity));
   }
   return people.flatMap(entity => {
     const { date } = entry.moment;

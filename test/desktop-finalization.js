@@ -26,7 +26,9 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   menu('Visa', 'Gränssnittsspråk', 'English');
   await until("document.documentElement.lang === 'en'");
   await evaluate("document.querySelector('.tile[aria-label=\"Natt över sjön\"]').click()");
+  await click('Characters');
   await until("document.querySelector('.codex-sidebar')");
+  await edit('.sidebar-search', '');
   await click('Åsa Öberg');
 
   const { libraryId, entities, relationships } = await run('records');

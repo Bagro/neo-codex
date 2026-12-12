@@ -23,13 +23,13 @@ const emptyTypeLabels = {
   event: 'emptyEvents'
 };
 
-export function createWorkspace({ codex, node, button, selectBox, t, invoke, chapterLabel, drawBooks,
+export function createWorkspace({ codex, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, drawBooks,
   titleOf, isVisible, refresh, openReader, goHome, setStatus }) {
   let catalog;
   let loadError;
   let reloadAfterWrite = false;
   let reviewingConflict = false;
-  let type = 'character';
+  let type = preferences.activeView;
   let selected;
   let bookFilter = '';
   let bookShelf;
@@ -48,6 +48,102 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
   let expandedBooks = new Set();
   let expandedChapters = new Set();
   let expandedScenes = new Set();
+  let listScroll = 0;
+  let detailScroll = 0;
+  let restoreDetailScroll;
+  let captureScroll = [];
+  let lastSaved;
+  const entityViews = preferences.entities;
+
+  function rememberView() {
+    if (!Object.hasOwn(newRecordLabels, type)) return;
+    entityViews[type] = {
+      selected, query, bookFilter, categoryFilter, listScroll, detailScroll,
+      mentionsExpanded, expandedBooks: [...expandedBooks], expandedChapters: [...expandedChapters],
+      expandedScenes: [...expandedScenes]
+    };
+  }
+
+  function restoreView() {
+    const view = Object.hasOwn(newRecordLabels, type) ? entityViews[type] : undefined;
+    selected = view?.selected;
+    query = view?.query ?? '';
+    bookFilter = view?.bookFilter ?? '';
+    categoryFilter = view?.categoryFilter ?? 'all';
+    listScroll = view?.listScroll ?? 0;
+    detailScroll = view?.detailScroll ?? 0;
+    mentionsExpanded = view?.mentionsExpanded ?? false;
+    expandedBooks = new Set(view?.expandedBooks);
+    expandedChapters = new Set(view?.expandedChapters);
+    expandedScenes = new Set(view?.expandedScenes);
+  }
+  restoreView();
+
+  function persist() {
+    rememberView();
+    const next = { activeView: type, entities: entityViews, timeline: story.timelinePreferences() };
+    const serialized = JSON.stringify(next);
+    if (serialized === lastSaved) return;
+    lastSaved = serialized;
+    void invoke('saveWorkspace', libraryId, codex.id, next).catch(error => {
+      if (lastSaved === serialized) lastSaved = undefined;
+      if (isVisible()) setStatus(t(error.message));
+    });
+  }
+
+  function changeSelection(id) {
+    selected = id;
+    search = undefined;
+    relationships.reset();
+    detailScroll = 0;
+    mentionsExpanded = false;
+    expandedBooks.clear();
+    expandedChapters.clear();
+    expandedScenes.clear();
+  }
+
+  function validateView() {
+    if (!catalog) return;
+    if (!catalog.books.some(book => book.id === bookFilter)) bookFilter = '';
+    if (categoryFilter !== 'all' && categoryFilter !== '' &&
+      !catalog.categories.some(item => item.id === categoryFilter)) categoryFilter = 'all';
+    if (selected && !draft && !catalog.entities.some(item => item.id === selected && item.type === type) &&
+      !catalog.problems.some(problem => problem.file === 'entities' || problem.file === 'entities/' + selected + '.json')) {
+      changeSelection(undefined);
+    }
+  }
+
+  function switchView(next) {
+    if (next !== type) {
+      captureScroll.forEach(capture => capture());
+      rememberView();
+      type = next;
+      restoreView();
+    }
+    draft = search = undefined;
+    relationships.reset();
+    validateView();
+    story.enterTimeline();
+    if (type === 'books') void loadBooks();
+  }
+
+  function trackScroll(el, read, update) {
+    let applied;
+    const restore = () => {
+      el.scrollTop = read();
+      applied = el.scrollTop;
+    };
+    const capture = () => {
+      if (!el.isConnected || el.scrollTop === applied) return false;
+      applied = el.scrollTop;
+      update(applied);
+      return true;
+    };
+    captureScroll.push(capture);
+    el.addEventListener('scroll', () => { if (capture()) persist(); });
+    restore();
+    return restore;
+  }
   const { popMenu, openMenuAt } = createWorkspaceMenu(node);
   const confirmModal = options => confirmWorkspaceModal({ node, button, t, ...options });
 
@@ -78,12 +174,11 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       return binding ? labelForBook(binding) : missing(id);
     },
     confirmModal, redraw, writeReference, reload: () => saveQueue.run(() => loadCatalog()),
-    openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }), attachEvent,
+    preferences: preferences.timeline, persist, openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }), attachEvent,
     async showFromEntity(bookId, destination) {
       if (await ensureCanLeave()) {
-        type = 'timeline';
-        selected = search = undefined;
-        relationships.reset();
+        switchView('timeline');
+        persist();
         story.showStructure(bookId, destination);
       }
     }
@@ -166,11 +261,9 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     try {
       catalog = await invoke('records');
       loadError = undefined;
-      if (!catalog.books.some(book => book.id === bookFilter)) bookFilter = '';
       reloadAfterWrite = false;
-      if (categoryFilter !== 'all' && !catalog.categories.some(item => item.id === categoryFilter)) {
-        categoryFilter = 'all';
-      }
+      validateView();
+      story.validateFilters(catalog);
       if (draft?.id) {
         const latest = latestEntity(draft);
         if (!latest) flagConflict(draft, 'recordUnavailableDraft');
@@ -198,6 +291,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     }
     const restoreEntryFocus = document.activeElement?.closest('.entry-feedback');
     const loaded = await saveQueue.run(() => loadCatalog());
+    if (loaded && type === 'books' && !bookLoading && !bookShelf && !bookError) void loadBooks();
     redraw();
     if (restoreEntryFocus) {
       (document.querySelector('.entry-feedback button') || document.querySelector('.entry-name-input'))?.focus();
@@ -240,6 +334,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     }
     renderSidebarList();
     renderCategoryControls();
+    persist();
   }
 
   async function publishDraft(target, snapshot, fields, { id = target.id, revision = target.base?.revision,
@@ -272,7 +367,8 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       manuscriptIds: pending.manuscriptIds || [], id: receipt.id, base: receipt,
       dirty: !sameEntityFields(pending, committed), conflict: false, awaitingReload: true
     });
-    selected = receipt.id;
+    if (selected !== receipt.id) changeSelection(receipt.id);
+    persist();
     const loaded = await loadCatalog({ afterWrite: true });
     target.saving = false;
     setSaveState(target.dirty || target.conflict ? '' : 'saved');
@@ -399,6 +495,8 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
   }
 
   async function ensureCanLeave() {
+    captureScroll.forEach(capture => capture());
+    persist();
     await saveQueue.idle();
     const target = draft;
     while (draft === target && target?.id && target.dirty && !target.conflict && !loadError) {
@@ -490,19 +588,11 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     const proceed = () => {
       if (type === 'books' && nextType !== 'books' && picker) {
         ++bookRequest;
+        bookLoading = false;
         void invoke('closeBookPicker');
       }
-      type = nextType;
-      if (type === 'timeline' || type === 'books') story.enterTimeline();
-      if (type === 'books') void loadBooks();
-      selected = draft = search = undefined;
-      relationships.reset();
-      mentionsExpanded = false;
-      expandedBooks = new Set();
-      expandedChapters = new Set();
-      expandedScenes = new Set();
-      query = '';
-      categoryFilter = 'all';
+      switchView(nextType);
+      persist();
       setSaveState('');
       redraw();
     };
@@ -512,27 +602,24 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
   }
 
   function pick(entity, keepFilter = false) {
-    if (writing || entity.id === selected) return;
+    if (writing || (entity.id === selected && draft?.id !== null)) return;
     const proceed = () => {
       entity = catalog.entities.find(item => item.id === entity.id);
       if (!entity) return redraw();
-      type = entity.type;
-      selected = entity.id;
-      search = undefined;
-      relationships.reset();
-      mentionsExpanded = false;
-      expandedBooks = new Set();
-      expandedChapters = new Set();
-      expandedScenes = new Set();
+      if (type !== entity.type) switchView(entity.type);
+      else captureScroll.forEach(capture => capture());
+      if (selected !== entity.id) changeSelection(entity.id);
       if (bookFilter && !entity.bookIds.includes(bookFilter)) bookFilter = '';
       if (!keepFilter) {
-        query = '';
-        categoryFilter = 'all';
+        const needle = foldText(query);
+        if (needle && ![entity.name, ...entity.aliases].some(name => foldText(name).includes(needle))) query = '';
+        if (!matchesCategory(entity)) categoryFilter = 'all';
       }
+      persist();
       initDraft(entity);
       setSaveState('');
       redraw();
-      document.querySelector('.entry-name-input')?.focus();
+      document.querySelector('.entry-name-input')?.focus({ preventScroll: true });
     };
     if (needsLeaveCheck()) return ensureCanLeave().then(ok => { if (ok) proceed(); });
     clearTimeout(saveTimer);
@@ -542,25 +629,18 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
   function startNew(newEvent) {
     if (writing) return;
     const proceed = () => {
-      selected = search = undefined;
+      if (newEvent && type !== 'event') switchView('event');
+      search = undefined;
       relationships.reset();
-      mentionsExpanded = false;
-      expandedBooks = new Set();
-      expandedChapters = new Set();
-      expandedScenes = new Set();
-      if (newEvent) {
-        type = 'event';
-        query = '';
-      }
       initDraft(null);
       if (newEvent) {
         draft.bookIds = [newEvent.bookId];
         draft.manuscriptIds = [newEvent.manuscriptId];
-        if (newEvent.bookId !== bookFilter) bookFilter = '';
       }
+      persist();
       setSaveState('');
       redraw();
-      document.querySelector('.entry-name-input')?.focus();
+      document.querySelector('.entry-name-input')?.focus({ preventScroll: true });
     };
     if (needsLeaveCheck()) return ensureCanLeave().then(ok => { if (ok) proceed(); });
     clearTimeout(saveTimer);
@@ -596,6 +676,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       const chosen = await openMenuAt(event, items, t('filterCategory'));
       if (chosen !== null) {
         categoryFilter = chosen;
+        persist();
         renderCategoryControls();
         renderSidebarList();
       }
@@ -606,6 +687,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     if (categoryFilter !== 'all') {
       const clearBtn = button('×', () => {
         categoryFilter = 'all';
+        persist();
         renderCategoryControls();
         renderSidebarList();
       }, 'filter-clear');
@@ -636,7 +718,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
 
     for (const entity of sortBy(matches, item => item.name)) {
       const item = button('', () => { void pick(entity, true); }, 'entity-list-item');
-      if (entity.id === selected) item.setAttribute('aria-current', 'true');
+      if (entity.id === selected && draft?.id !== null) item.setAttribute('aria-current', 'true');
       const displayName = (draft && draft.id === entity.id && draft.name.trim()) ? draft.name.trim() : entity.name;
       item.append(node('span', displayName, 'entity-list-name'));
       let metaText = '';
@@ -673,6 +755,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     searchBox.setAttribute('aria-label', t('searchEntities'));
     searchBox.addEventListener('input', () => {
       query = searchBox.value;
+      persist();
       renderSidebarList();
     });
     const addBtn = button('+', () => { void startNew(); }, 'sidebar-add-btn');
@@ -687,6 +770,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       filter.value = bookFilter;
       filter.addEventListener('change', () => {
         bookFilter = filter.value;
+        persist();
         renderSidebarList();
       });
       controls.append(filter);
@@ -905,7 +989,10 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       if (!draft) return;
       draft.bookIds = [...new Set(nextIds)].sort();
       draft.dirty = true;
-      if (bookFilter && !draft.bookIds.includes(bookFilter)) bookFilter = '';
+      if (bookFilter && !draft.bookIds.includes(bookFilter)) {
+        bookFilter = '';
+        persist();
+      }
       await flushEntitySave();
       redraw();
     };
@@ -1025,6 +1112,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
         const grouped = groupMentions(search.results);
         if (grouped.length === 1) expandedBooks.add(grouped[0].id);
       }
+      persist();
       drawOccurrences();
     }, 'mentions-toggle');
     toggle.disabled = !hasDetails;
@@ -1049,6 +1137,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       const bookBtn = button('', () => {
         if (expandedBooks.has(bookGroup.id)) expandedBooks.delete(bookGroup.id);
         else expandedBooks.add(bookGroup.id);
+        persist();
         drawOccurrences();
       }, 'mention-book-toggle');
       bookBtn.setAttribute('aria-expanded', String(bookOpen));
@@ -1067,6 +1156,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
           const chBtn = button('', () => {
             if (expandedChapters.has(chGroup.key)) expandedChapters.delete(chGroup.key);
             else expandedChapters.add(chGroup.key);
+            persist();
             drawOccurrences();
           }, 'mention-chapter-toggle');
           chBtn.setAttribute('aria-expanded', String(chOpen));
@@ -1086,6 +1176,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
                 const sceneBtn = button('', () => {
                   if (expandedScenes.has(sceneGroup.key)) expandedScenes.delete(sceneGroup.key);
                   else expandedScenes.add(sceneGroup.key);
+                  persist();
                   drawOccurrences();
                 }, 'mention-scene-toggle');
                 sceneBtn.setAttribute('aria-expanded', String(sceneOpen));
@@ -1110,6 +1201,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
       body.append(bookEl);
     }
     occurrencesEl.append(body);
+    restoreDetailScroll?.();
   }
 
   async function findOccurrences(entity, job) {
@@ -1232,8 +1324,9 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
           });
           if (!confirmed) return;
           await changeOther('entities', original, null, () => {
-            selected = draft = search = undefined;
-            relationships.reset();
+            draft = undefined;
+            changeSelection(undefined);
+            persist();
             setSaveState('');
           });
         }
@@ -1312,7 +1405,11 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     });
     descWrap.append(descInput);
     panel.append(descWrap);
-    requestAnimationFrame(() => { if (descInput.isConnected) autoResize(descInput); });
+    requestAnimationFrame(() => {
+      if (!descInput.isConnected) return;
+      autoResize(descInput);
+      restoreDetailScroll?.();
+    });
 
     if (entity && draft.id) {
       panel.append(relationships.render(entity), associatedBooksSection(entity));
@@ -1329,6 +1426,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
   }
 
   function draw(container) {
+    captureScroll = [];
     const previousStory = story.remember(container);
     const focusedTab = container.contains(document.activeElement) &&
       document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.id : null;
@@ -1449,9 +1547,15 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
 
     const layout = node('div', '', 'codex-layout');
     layout.inert = writing;
-    const entity = selected ? catalog.entities.find(item => item.id === selected) : undefined;
-    layout.append(sidebar(), detail(entity));
+    const entity = selected && draft?.id !== null
+      ? catalog.entities.find(item => item.id === selected && item.type === type) : undefined;
+    const scroller = detail(entity);
+    layout.append(sidebar(), scroller);
     tabPanel.append(layout);
+    trackScroll(sidebarListEl, () => listScroll, value => { listScroll = value; });
+    restoreDetailScroll = entity && draft?.id !== null
+      ? trackScroll(scroller, () => detailScroll, value => { detailScroll = value; })
+      : undefined;
 
     if (entity && entity.type !== 'event' && draft?.id === entity.id) {
       const key = mentionKey(entity);
@@ -1464,7 +1568,9 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
   }
 
   let bookRequest = 0;
+  let bookLoading = false;
   async function loadBooks(selecting = false) {
+    bookLoading = true;
     const token = ++bookRequest;
     picker = selecting;
     bookError = undefined;
@@ -1476,6 +1582,7 @@ export function createWorkspace({ codex, node, button, selectBox, t, invoke, cha
     } catch (error) {
       if (token === bookRequest) bookError = error.message;
     }
+    if (token === bookRequest) bookLoading = false;
     redraw();
   }
 

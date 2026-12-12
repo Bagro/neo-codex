@@ -7,13 +7,20 @@ import { renderTimeline, storySelect } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
   node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
-  labelForBook, confirmModal, redraw, writeReference, reload, openReader, pick, startEvent, attachEvent, showFromEntity
+  labelForBook, confirmModal, redraw, writeReference, reload, preferences, persist, openReader, pick, startEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
   let requests = new Map();
   let view;
   let destination;
-  let filters;
+  const filters = {
+    bookIds: new Set(preferences.bookIds),
+    kinds: new Set(preferences.kinds),
+    entities: Object.fromEntries(['character', 'location', 'object'].map(type => [
+      type, new Set(preferences.entities[type])
+    ])),
+    undated: preferences.undated
+  };
   const expanded = new Set();
   const scroll = new Map();
 
@@ -457,29 +464,53 @@ export function createStoryWorkspace({
       if (!current) return;
       scroll.set(current.dataset.storyView, current.scrollTop);
       const focus = container.contains(document.activeElement) && document.activeElement?.dataset.storyFocus;
-      return { view: current.dataset.storyView, focus };
+      const openFilter = current.querySelector('.story-filter[open]');
+      return { view: current.dataset.storyView, focus, filter: openFilter?.dataset.storyFilter,
+        filterScroll: openFilter?.querySelector('.story-filter-choices').scrollTop };
     },
     restore(panel, previous) {
       const next = view || 'timeline';
       panel.dataset.storyView = next;
       panel.scrollTop = scroll.get(next) || 0;
-      if (previous?.view === next) restoreControl(previous.focus)?.focus({ preventScroll: true });
+      if (previous?.view !== next) return;
+      if (previous.filter) {
+        const menu = panel.querySelector('[data-story-filter="' + CSS.escape(previous.filter) + '"]');
+        if (menu) {
+          menu.open = true;
+          menu.querySelector('.story-filter-choices').scrollTop = previous.filterScroll;
+        }
+      }
+      const focus = restoreControl(previous.focus);
+      if (focus?.disabled && previous.focus === 'filter-reset') panel.querySelector('.story-filter summary')?.focus();
+      else focus?.focus({ preventScroll: true });
     },
     eventSection,
     showStructure,
     structureOpen: () => Boolean(view),
     enterTimeline() { view = destination = undefined; },
+    timelinePreferences() {
+      return {
+        bookIds: [...filters.bookIds], kinds: [...filters.kinds], undated: filters.undated,
+        entities: Object.fromEntries(Object.entries(filters.entities).map(([type, ids]) => [type, [...ids]]))
+      };
+    },
+    validateFilters(catalog) {
+      const knownBooks = new Set(catalog.books.map(book => book.id));
+      for (const id of filters.bookIds) if (!knownBooks.has(id)) filters.bookIds.delete(id);
+      for (const [type, ids] of Object.entries(filters.entities)) {
+        const known = new Set(catalog.entities.filter(entity => entity.type === type).map(entity => entity.id));
+        for (const id of ids) if (!known.has(id)) ids.delete(id);
+      }
+    },
     draw() {
       if (view) return drawStructure();
       const catalog = getCatalog();
-      filters ||= { bookIds: new Set(), entities: {}, kind: '', expanded: false, undated: false };
-      for (const id of filters.bookIds) if (!catalog.books.some(book => book.id === id)) filters.bookIds.delete(id);
       const bookIds = catalog.books.map(book => book.id).filter(id => !filters.bookIds.size || filters.bookIds.has(id));
       requestIndexes(bookIds);
       const indexes = new Map(bookIds.filter(id => cache.has(id)).map(id => [id, cache.get(id)]));
       return renderTimeline({ node, button, t, lang, catalog, indexes, references: references(),
         busy: bookIds.some(id => !cache.has(id)), filters, labelForBook, labelForEntry, showStructure,
-        pick, redraw });
+        pick, redraw, persist });
     }
   };
 }

@@ -27,6 +27,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
     await until("document.documentElement.lang === 'en'");
   }
   await press("[...document.querySelectorAll('.book-card')].find(item => item.textContent.includes('Natt över sjön'))?.querySelector('.tile')");
+  await click('Characters');
   await until("document.querySelector('.codex-sidebar')");
   await clickAria('New character');
   await typeValue('.entry-name-input', name, 'input');
@@ -179,9 +180,10 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   await click('Timeline');
   await until("document.querySelector('.story-day h3')");
   assert.match(await evaluate("document.querySelector('.story-day h3').textContent"), /1904/u);
-  await press("document.querySelector('.story-filters summary')");
-  const characterFilter = '.story-selects .story-select:nth-child(2) select';
-  await typeValue(characterFilter, character.id);
+  const openFilter = id => button('[data-story-filter="' + id + '"] summary');
+  const filterOption = (id, value) => button('[data-story-focus="filter-option:' + id + ':' + value + '"]');
+  await openFilter('character');
+  await filterOption('character', character.id);
   await until("document.querySelector('.story-timeline-list')?.textContent.includes('Nils Eriksson is born')");
   const chronology = await evaluate("[...document.querySelectorAll('.story-day')].map(item => item.textContent)");
   assert.match(chronology[1], /Crossing, remembered.*02:30|02:30.*Crossing, remembered/u);
@@ -191,12 +193,19 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   await click(event);
   await named(event);
   await click('Timeline');
-  await typeValue(characterFilter, '');
-  await press("[...document.querySelectorAll('.story-books-filter label')].find(item => item.textContent.includes('The Forest')).querySelector('input')");
-  await typeValue('.story-selects .story-select:nth-child(1) select', 'event');
+  await openFilter('character');
+  assert.equal(await evaluate('document.querySelector(' +
+    JSON.stringify('[data-story-focus="filter-option:character:' + character.id + '"]') + ').checked'), true);
+  await button('[data-story-focus="filter-all:character"]');
+  await openFilter('books');
+  await filterOption('books', second);
+  await openFilter('kinds');
+  await filterOption('kinds', 'event');
+  await filterOption('kinds', 'scene');
   assert.match(await evaluate("document.querySelector('.story-timeline-list').textContent"), /Crossing, remembered/u);
   assert.doesNotMatch(await evaluate("document.querySelector('.story-panel').textContent"), /On the pier/u);
-  await press("[...document.querySelectorAll('.story-books-filter label')].find(item => item.textContent.includes('Natt över sjön')).querySelector('input')");
+  await openFilter('books');
+  await filterOption('books', first);
   await press("document.querySelector('.story-undated summary')");
   assert.match(await evaluate("document.querySelector('.story-undated').textContent"), /On the pier/u);
   await click(event);
