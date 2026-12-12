@@ -30,19 +30,24 @@ Series management and automatic event extraction remain outside Phase 3.
 
 ## Phase 4 · Local installation and practical use
 
-**Implemented, awaiting owner evaluation.** Phase 4 provides an Apple Silicon app bundle and a local CachyOS or Arch Linux x86-64 package recipe. Both use the pinned Electron runtime, the same machine-local profile as development builds and a dedicated open-book icon. [Packaging and application identity](architecture.md#local-application-packages) · [Installation and updates](../README.md#install-locally)
+**macOS installation confirmed by the owner.** Phase 4 provides an Apple Silicon app bundle and a local CachyOS or Arch Linux x86-64 package recipe. Both use the pinned Electron runtime, the same machine-local profile as development builds and a dedicated open-book icon. [Packaging and application identity](architecture.md#local-application-packages) · [Installation and updates](../README.md#install-locally)
 
 - macOS arm64 passed all 51 unit tests and 16 pinned Electron desktop scenarios. The ad-hoc-signed bundle passed strict code-signature verification. LaunchServices opened a copied bundle from a disposable Applications folder and reopened it after replacing the bundle. With Chromium offline and external web traffic directed to an unavailable proxy, it reloaded the local interface, restored the saved profile and read a chapter from a read-only NEO fixture. Settings, workspace preferences, authored Codex files and the NEO tree matched the original snapshots.
 - On macOS, electron-builder assembled the Linux x86-64 payload with Electron 45.7.0. ELF architecture and library dependencies, archive metadata, fuse states, recipe and launcher syntax, and desktop entry paths were inspected. Native `makepkg`, Pacman installation, upgrade and removal, Rofi, Wayland and offline launch remain for CachyOS evaluation.
-- macOS Finder and Spotlight discovery in the owner's everyday environment remain part of hands-on evaluation. Native Windows verification remains deferred.
+- The owner successfully installed version 0.4.0 on macOS and approved continued feature development. Native CachyOS and Windows acceptance remain outstanding. The owner directed that these platform checks proceed independently of feature development.
 
 Defer GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, distribution signing and notarization, and Windows-specific packaging. Carry forward the documented packaging dependency findings, compatibility limits and performance observations. [Phase 3 open checks](phase-3-review.md#non-blocking-observations-and-open-checks)
+
+## Phase 5 · Visual relationship map
+
+**Implemented, awaiting owner evaluation.** The map presents the open entity and its direct relationships in a temporary workspace overlay. It supports Characters, Locations, Objects and Events in standalone and NEO-connected Codices. Relationship edits use the existing workspace. The deterministic layout uses native SVG connectors, HTML controls and plain JavaScript with no new dependencies. [Architecture and limits](architecture.md#relationship-map) · [Owner evaluation](../README.md#phase-5-owner-evaluation)
+
+Verification on macOS arm64 with Node 24.14.0 and Electron 45.7.0 passed 53 unit tests and 17 desktop scenarios. The desktop checks cover a standalone map with 31 links, a NEO-connected map, all entity types and themes, both locales, keyboard and pointer navigation, unresolved and foreign endpoints, draft safeguards, and workspace restoration. Disposable Codex and NEO fixture snapshots matched after map browsing. Native CachyOS and Windows checks remain open.
 
 ## Future priorities
 
 The owner's practical writing experience will guide when these features are developed.
 
-- **High priority** — Visual relationship maps.
 - **High priority** — Parallel timelines using shared story chronology.
 - **Future feature** — Optional local reference images.
 - **Future feature** — Markdown export.

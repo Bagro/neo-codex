@@ -28,6 +28,9 @@
 - The owner set Phase 4's direction to local installation and practical use on macOS Apple Silicon and CachyOS. Native acceptance continues through hands-on use. Windows compatibility remains an architectural objective. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 - Develop the opinionated, MIT-licensed app primarily for the owner's personal writing workflow. Let practical writing experience guide future priorities. Retain visual relationship maps, parallel timelines using shared chronology, optional local reference images, Markdown export and per-Codex fictional calendars driven by concrete author requirements. [Product vision](../docs/product-vision.md#product-boundaries) · [Future priorities](../docs/roadmap.md#future-priorities)
 
+- The owner confirmed successful hands-on installation of 0.4.0 on macOS and authorized Phase 5. Native CachyOS and Windows acceptance remain open. Platform acceptance does not gate continued feature development. Public release preparation remains deferred. [Roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
+- Phase 5 derives a read-only, one-hop map from the existing scoped catalog. Native SVG and HTML display the existing relationships with deterministic responsive layout. Graph history and zoom are temporary, and full record navigation uses the workspace’s existing save and discard checks. Stop for owner evaluation before the next feature. [Architecture](../docs/architecture.md#relationship-map)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)

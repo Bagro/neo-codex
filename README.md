@@ -10,7 +10,7 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 Phase 3 is complete. The owner formally approved it after the independent targeted re-review of `d7e3831` returned **APPROVED** with no remaining blocking issues. [Phase 3 review and verification](docs/phase-3-review.md)
 
-Phase 4 provides local builds for macOS Apple Silicon and CachyOS or Arch Linux x86-64. Owner evaluation is next. [Phase 4 roadmap](docs/roadmap.md#phase-4--local-installation-and-practical-use)
+The owner installed version 0.4.0 successfully on macOS and approved continued feature development. Native CachyOS and Windows verification remain open. The Phase 5 relationship map is ready for owner evaluation. [Roadmap](docs/roadmap.md#phase-5--visual-relationship-map)
 
 ## Install locally
 
@@ -93,6 +93,15 @@ Use disposable local libraries and launch with `npm start`. In an existing insta
 4. In the Timeline, select several books, entry types or entities. Check that Scenes and Events can appear together, and that standalone records remain eligible with Books set to **All**. Check chapter and mixed timed/untimed scene order, ages, mentions and **Undated**. Switch views and Codices, then restart and reopen the same Codex to check restoration. Use **Reset filters** to clear Timeline selections while retaining the entity views. Remove and then reassociate a book. Check that book filtering and mentions respect active membership and that the dates and references return. Temporarily move the disposable NEO Library and confirm the independent views still work.
 5. In a separate copy of a pre-revision library, exercise migration into one Codex or a split. If NEO adds a persistent ID to a uniquely matching fingerprint reference in its original chapter, refresh and choose **Use persistent scene ID** in Manuscript structure. For manual relinking, edit the prose of an unoutlined scene in a disposable manuscript and use **View → Refresh** before relinking the unresolved reference. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
 
+### Phase 5 owner evaluation
+
+Launch the current checkout using the commands under [Launch on macOS](#launch-on-macos). In a disposable Codex, create or reuse related characters, locations, objects and events. A standalone Codex works without connecting NEO.
+
+1. In any saved record, open **Relationships → View map**. Compare the direct connections with the textual list. Add two relationships to the same record in the workspace and leave one description blank. Check that the map draws both connections.
+2. Select a related node. Check its directional description, use **Back** to retrace your selections, and use **Open details** to open its full record. Use **Close** or **Escape** to return to the originating workspace. Tab to a node and press Enter to select it with the keyboard.
+3. Try a busy map and a long name. Scroll or drag the background to pan, use **−** and **+** to zoom, and use **Reset view** to restore the starting view. With the map viewport focused, the arrow keys pan. Resize the window and switch between Paper, Night and Light or between English and Svenska from the native **View** menu.
+4. To check draft preservation, clear a saved record’s name so its current edit cannot autosave. Open and explore the map, then close it and confirm the draft text, selection and filters are still present. Opening another record’s details uses the existing unsaved-changes confirmation.
+
 ### Run checks
 
 ```sh
@@ -100,7 +109,7 @@ npm test
 npm run test:desktop
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The restoration scenarios compare the authored tree before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship map checks direct and parallel links, unresolved endpoints, narrow-window layout, exploration and draft preservation. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 

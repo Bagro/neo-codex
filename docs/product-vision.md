@@ -6,6 +6,7 @@ NEO Codex is a standalone story bible. Each Codex holds the people, places, obje
 
 - **Open a Codex.** Choose a story bible from the NEO Codex Library. Browse Characters, Locations, Objects, Events, Timeline and Books.
 - **Record story details.** Create entities with names, aliases, free-form descriptions, optional object categories and relationships within the open Codex. Each relationship can have an independent description from either endpoint. Authors may associate a record with several books and continue editing the same record.
+- **Explore relationships.** Open a map of an entity’s direct connections, follow a related record and retrace the path without editing the relationships or maintaining a layout.
 - **Connect manuscripts.** Associate zero or more NEO books with each Codex. Use one optional active NEO Library across the app. Preserve NEO covers and shelf presentation in Books. Each book can be an active member of only one Codex. A Codex provides the grouping for a story or book series.
 - **Find manuscript mentions.** Match names and explicit aliases automatically, including the first word of character names and supported possessive forms. Show the book, chapter, scene when available and a short contextual excerpt. Open the supporting read-only manuscript reader for additional context. [Matching rules](architecture.md#phase-2-book-workspace)
 - **Track story time.** Record events independently of the manuscript and link them to the chapters and scenes where they appear, are remembered or are discussed. Assign dates in the manuscript structure and let scenes inherit the chapter date until they need an override.
@@ -13,7 +14,7 @@ NEO Codex is a standalone story bible. Each Codex holds the people, places, obje
 
 ## Product boundaries
 
-NEO Codex is an opinionated, MIT-licensed open-source story bible developed primarily for the owner's personal writing workflow. The owner's practical experience with the app guides future development priorities. Phase 4 focuses on local installation and practical use, with public release preparation deferred. [Roadmap](roadmap.md#phase-4--local-installation-and-practical-use)
+NEO Codex is an opinionated, MIT-licensed open-source story bible developed primarily for the owner's personal writing workflow. The owner's practical experience with the app guides future development priorities. Practical use continues alongside feature development. Public release preparation is deferred. [Roadmap](roadmap.md#phase-4--local-installation-and-practical-use)
 
 The NEO Library is strictly read-only. A separate NEO Codex Library holds portable authored data and library metadata. Authors can inspect and version their records with ordinary tools. Machine-specific preferences and runtime data live in the OS per-user application data directory. Codex runs offline on Linux, macOS and Windows and offers Swedish and English from the beginning.
 
