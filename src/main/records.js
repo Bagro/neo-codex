@@ -1,4 +1,4 @@
-import { isStoryMoment } from '../ui/story-date.js';
+import { isStoryDate, isStoryMoment } from '../ui/story-date.js';
 import { component, fail } from './paths.js';
 
 export const collections = ['entities', 'categories', 'relationships', 'manuscript'];
@@ -12,6 +12,11 @@ const line = value => typeof value === 'string' && value.trim().length > 0 &&
 const arrayOf = (value, accepts, limit) => Array.isArray(value) &&
   value.length <= limit && value.every(accepts);
 const sortedUnique = values => [...new Set(values)].sort();
+
+function storyMoment(value) {
+  if (!isStoryMoment(value)) throw fail('malformed');
+  return value.time ? { date: value.date, time: value.time } : { date: value.date };
+}
 
 export function parseVersioned(raw, latest = 1) {
   let value;
@@ -32,14 +37,25 @@ export function recordData(collection, fields, id) {
   const base = { version: 1, id };
   let record;
   if (collection === 'entities') {
-    const { type, name, aliases, description, bookIds, categoryId } = fields;
-    if (!['character', 'location', 'object'].includes(type) || !line(name) ||
+    const { type, name, aliases, description, bookIds, categoryId, birthDate, moment, manuscriptIds } = fields;
+    if (!['character', 'location', 'object', 'event'].includes(type) || !line(name) ||
       !arrayOf(aliases, line, 256) || typeof description !== 'string' || description.length > 250_000 ||
       !arrayOf(bookIds, bindingUuid, 8192) ||
       (Object.hasOwn(fields, 'categoryId') && (type !== 'object' || !uuid(categoryId)))) throw fail('malformed');
     record = { ...base, type, name: name.trim(), aliases: sortedUnique(aliases.map(alias => alias.trim())),
       description: description.replace(/\r\n?/gu, '\n'), bookIds: sortedUnique(bookIds) };
     if (categoryId !== undefined) record.categoryId = categoryId;
+    if (type === 'character' && Object.hasOwn(fields, 'birthDate')) {
+      if (!isStoryDate(birthDate)) throw fail('malformed');
+      record.version = 2;
+      record.birthDate = birthDate;
+    }
+    if (type === 'event') {
+      record.version = 2;
+      if (Object.hasOwn(fields, 'moment')) record.moment = storyMoment(moment);
+      if (!arrayOf(manuscriptIds, uuid, 8192)) throw fail('malformed');
+      record.manuscriptIds = sortedUnique(manuscriptIds);
+    }
   } else if (collection === 'categories') {
     if (!line(fields.name)) throw fail('malformed');
     record = { ...base, name: fields.name.trim() };
@@ -58,9 +74,7 @@ export function recordData(collection, fields, id) {
       } else throw fail('malformed');
     }
     if (Object.hasOwn(fields, 'moment')) {
-      if (!isStoryMoment(moment)) throw fail('malformed');
-      record.moment = { date: moment.date };
-      if (moment.time) record.moment.time = moment.time;
+      record.moment = storyMoment(moment);
     }
   } else {
     const { entityIds, descriptions } = fields;
@@ -83,7 +97,7 @@ export function recordData(collection, fields, id) {
 export function readRecord(collection, raw, id) {
   let value;
   try {
-    value = parseVersioned(raw, collection === 'relationships' ? 2 : 1);
+    value = parseVersioned(raw, ['entities', 'relationships'].includes(collection) ? 2 : 1);
   } catch (error) {
     if (error.code === 'malformed') {
       const text = raw.toString('utf8');
@@ -102,7 +116,9 @@ export function readRecord(collection, raw, id) {
       entityIds, descriptions: Object.fromEntries(entityIds.map(endpoint => [endpoint, label]))
     }, id);
   }
-  return recordData(collection, fields, id);
+  const record = recordData(collection, fields, id);
+  if (record.version !== version) throw fail('malformed');
+  return record;
 }
 
 export function validateReferences(collection, record, previous, catalog, bookIds) {
@@ -110,7 +126,8 @@ export function validateReferences(collection, record, previous, catalog, bookId
   if (collection === 'entities') {
     if (previous && record.type !== previous.type) throw fail('malformed');
     if (record.bookIds.some(id => !previous?.bookIds.includes(id) && !bookIds.has(id)) ||
-      (record.categoryId && record.categoryId !== previous?.categoryId && !known('categories', record.categoryId))) {
+      (record.categoryId && record.categoryId !== previous?.categoryId && !known('categories', record.categoryId)) ||
+      record.manuscriptIds?.some(id => !previous?.manuscriptIds?.includes(id) && !known('manuscript', id))) {
       throw fail('recordReference');
     }
   } else if (collection === 'manuscript' &&

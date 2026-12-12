@@ -196,5 +196,14 @@
   "mentionCount": "{n} omnämnande",
   "mentionsCount": "{n} omnämnanden",
   "noCategoriesYet": "Inga kategorier ännu.",
-  "close": "Stäng"
+  "close": "Stäng",
+  "events": "Händelser",
+  "event": "Händelse",
+  "newEvent": "Ny händelse",
+  "eventNamePlaceholder": "Händelsens namn",
+  "emptyEvents": "Inga händelser ännu.",
+  "birthDate": "Födelsedatum",
+  "storyDate": "Datum i berättelsen",
+  "storyTime": "Tid",
+  "invalidStoryDate": "Ange ett giltigt datum och en giltig tid."
 }

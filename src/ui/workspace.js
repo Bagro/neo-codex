@@ -1,3 +1,5 @@
+import { displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
+import { storyDateFields } from './story-date-fields.js';
 import { entityMentionMatcher, excerpt } from './occurrences.js';
 import { parseProse } from './prose.js';
 import { createWorkspaceMenu } from './workspace-menu.js';
@@ -5,16 +7,18 @@ import { categoryCombobox, entityCombobox } from './workspace-combobox.js';
 import { applyEntityEdits, createSaveQueue, entityFields, sameEntityFields } from './entity-draft.js';
 import { openWorkspaceModal, confirmWorkspaceModal } from './workspace-modal.js';
 
-const newRecordLabels = { character: 'newCharacter', location: 'newLocation', object: 'newObject' };
+const newRecordLabels = { character: 'newCharacter', location: 'newLocation', object: 'newObject', event: 'newEvent' };
 const namePlaceholders = {
   character: 'characterNamePlaceholder',
   location: 'locationNamePlaceholder',
-  object: 'objectNamePlaceholder'
+  object: 'objectNamePlaceholder',
+  event: 'eventNamePlaceholder'
 };
 const emptyTypeLabels = {
   character: 'emptyCharacters',
   location: 'emptyLocations',
-  object: 'emptyObjects'
+  object: 'emptyObjects',
+  event: 'emptyEvents'
 };
 
 export function createWorkspace({ book, shelf, node, button, t, invoke, chapterLabel,
@@ -180,7 +184,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       type, name: '', aliases: [], description: '', bookIds: [book.bindingId]
     };
     draft = {
-      ...fields, categoryId: fields.categoryId || '',
+      ...fields, categoryId: fields.categoryId || '', birthDate: fields.birthDate || '',
+      manuscriptIds: fields.manuscriptIds || [],
       id: entity?.id ?? null, base: entity, libraryId: catalog.libraryId,
       dirty: false, saving: false, error: null, conflict: false, invalidName: false
     };
@@ -189,8 +194,9 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
   function validateDraft(target) {
     target.invalidName = !target.name.trim();
     document.querySelector('.entry-name-input')?.classList.toggle('is-invalid', target.invalidName);
-    if (!target.invalidName) return true;
-    target.error = 'nameRequired';
+    if (!target.invalidName && (!target.birthDate || isStoryDate(target.birthDate)) &&
+      (!target.moment || isStoryMoment(target.moment))) return true;
+    target.error = target.invalidName ? 'nameRequired' : 'invalidStoryDate';
     updateFeedbackUI();
     return false;
   }
@@ -235,7 +241,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     const pending = applyEntityEdits(snapshot, entityFields(target), committed);
     const displayChanged = !sameEntityFields(pending, entityFields(target));
     Object.assign(target, pending, {
-      categoryId: pending.categoryId || '', id: receipt.id, base: receipt,
+      categoryId: pending.categoryId || '', birthDate: pending.birthDate || '', moment: pending.moment,
+      manuscriptIds: pending.manuscriptIds || [], id: receipt.id, base: receipt,
       dirty: !sameEntityFields(pending, committed), conflict: false, awaitingReload: true
     });
     selected = receipt.id;
@@ -295,6 +302,9 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
         if (latest.categoryId) {
           detail.append(node('p', catalog.categories.find(category => category.id === latest.categoryId)?.name
             || missing(latest.categoryId)));
+        }
+        if (latest.birthDate || latest.moment) {
+          detail.append(node('p', displayMoment(latest.moment || { date: latest.birthDate }, lang())));
         }
         if (latest.bookIds.length) {
           detail.append(node('p', latest.bookIds.map(id => {
@@ -357,7 +367,8 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     if (!draft) return false;
     if (draft.saving) return true;
     if (draft.id) return draft.dirty || draft.conflict || Boolean(draft.error);
-    return Boolean(draft.name.trim() || draft.aliases.length || draft.description.trim() || draft.categoryId);
+    return Boolean(draft.name.trim() || draft.aliases.length || draft.description.trim() || draft.categoryId ||
+      draft.birthDate || draft.moment || draft.manuscriptIds.length);
   }
 
   async function ensureCanLeave() {
@@ -1400,6 +1411,20 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
       }));
       meta.append(catRow);
     }
+    if (type === 'character' || type === 'event') {
+      const target = draft;
+      const birth = type === 'character';
+      meta.append(storyDateFields({
+        node, t, dateOnly: birth, moment: birth ? { date: target.birthDate } : target.moment,
+        onChange(value) {
+          if (draft !== target) return;
+          if (birth) target.birthDate = value?.date || '';
+          else target.moment = value;
+          target.dirty = true;
+          if (target.id) scheduleEntitySave();
+        }
+      }).element);
+    }
     meta.append(aliasesEditor());
     header.append(meta);
     panel.append(header);
@@ -1425,8 +1450,10 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
 
     if (entity && draft.id) {
       panel.append(relationshipsSection(entity), associatedBooksSection(entity));
-      occurrencesEl = node('section', '', 'entry-section mentions-section');
-      panel.append(occurrencesEl);
+      if (entity.type !== 'event') {
+        occurrencesEl = node('section', '', 'entry-section mentions-section');
+        panel.append(occurrencesEl);
+      }
     } else {
       occurrencesEl = undefined;
     }
@@ -1540,7 +1567,7 @@ export function createWorkspace({ book, shelf, node, button, t, invoke, chapterL
     layout.append(sidebar(), detail(entity));
     tabPanel.append(layout);
 
-    if (entity && draft?.id === entity.id) {
+    if (entity && entity.type !== 'event' && draft?.id === entity.id) {
       const key = mentionKey(entity);
       if (!search || search.key !== key) {
         search = { key, results: [], issues: [], running: true, limitByGroup: new Map() };

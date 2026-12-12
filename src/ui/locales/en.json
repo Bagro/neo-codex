@@ -196,5 +196,14 @@
   "mentionCount": "{n} mention",
   "mentionsCount": "{n} mentions",
   "noCategoriesYet": "No categories yet.",
-  "close": "Close"
+  "close": "Close",
+  "events": "Events",
+  "event": "Event",
+  "newEvent": "New event",
+  "eventNamePlaceholder": "Event name",
+  "emptyEvents": "No events yet.",
+  "birthDate": "Birth date",
+  "storyDate": "Story date",
+  "storyTime": "Time",
+  "invalidStoryDate": "Enter a valid story date and time."
 }

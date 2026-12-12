@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { workspace } from '../src/main/workspace.js';
+import { applyEntityEdits, entityFields } from '../src/ui/entity-draft.js';
+import { fixture, tree } from './fixture.js';
+
+test('events, directional relationships and dates persist independently of NEO with stable relinking', async t => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'neo-phase3-')));
+  t.after(() => rm(root, { force: true, recursive: true }));
+  const source = await fixture(path.join(root, 'NEO Library'));
+  const before = await tree(source);
+  const profile = await mkdtemp(path.join(root, 'profile-'));
+  const run = await workspace(profile, root);
+  const { codex } = await run('prepareSource');
+  await run('inspectCodex');
+  const shelf = await run('configure');
+  const first = shelf.books.find(book => book.id === 'book-night').bindingId;
+  const second = shelf.books.find(book => book.id === 'book-forest').bindingId;
+  const { libraryId } = await run('records');
+  const save = (collection, fields, old) =>
+    run('changeRecord', libraryId, collection, old?.id ?? null, old?.revision ?? null, fields);
+  const get = async (collection, id) => (await run('records'))[collection].find(item => item.id === id);
+  const entity = (type, name) => ({ type, name, aliases: [], description: '', bookIds: [] });
+  const a = await save('entities', entity('character', 'Nils'));
+  const b = await save('entities', { ...entity('character', 'Sanna'), birthDate: '1904-02-29' });
+  const location = await save('entities', entity('location', 'Harbour'));
+  const object = await save('entities', entity('object', 'Ledger'));
+  const legacyFile = path.join(codex, 'entities', a + '.json');
+  const initialBytes = await readFile(legacyFile);
+
+  const event = { ...entity('event', 'Crossing'), moment: { date: '1931-03-01', time: '02:30' }, manuscriptIds: [] };
+  const id = await save('entities', event);
+  assert.deepEqual(entityFields(await get('entities', id)), event);
+  const historical = await save('entities', { ...entity('event', 'Earlier crossing'), manuscriptIds: [] });
+  const c = await save('manuscript', { target: { bookId: first, chapterId: 'ch-a' }, moment: { date: '1980-11-19' } });
+  const s = await save('manuscript', {
+    target: { bookId: first, chapterId: 'ch-a', scene: { sectionId: 'sec-one' } }
+  });
+  const x = await save('manuscript', { target: { bookId: second, chapterId: 'future-chapter' } });
+  await save('entities', { ...event, bookIds: [first, second], manuscriptIds: [c, s, x] }, await get('entities', id));
+  const edgeId = await save('relationships', { entityIds: [id, b], descriptions: {} });
+  await save('relationships', { entityIds: [id, b], descriptions: { [id]: 'Participant' } },
+    await get('relationships', edgeId));
+  await save('relationships', { entityIds: [id, b], descriptions: { [id]: 'Participant', [b]: 'Witnessed' } },
+    await get('relationships', edgeId));
+  assert.deepEqual((await get('relationships', edgeId)).descriptions, { [id]: 'Participant', [b]: 'Witnessed' });
+  for (const other of [location, object, historical]) {
+    await save('relationships', { entityIds: [id, other], descriptions: { [id]: 'Involved' } });
+  }
+  await save('relationships', null, await get('relationships', edgeId));
+  assert.ok(!(await run('records')).relationships.some(edge => edge.entityIds.includes(b)));
+
+  const original = await get('manuscript', s);
+  const relink = { target: { ...original.target, chapterId: 'ch-b', scene: { fingerprint: 'a'.repeat(64) } },
+    moment: { date: '1974-01-03' } };
+  assert.equal(await save('manuscript', relink, original), s);
+  await assert.rejects(save('manuscript', { target: original.target }, original), { code: 'conflict' });
+  const reopened = await workspace(profile, root);
+  const catalog = await reopened('records');
+  assert.deepEqual(catalog.manuscript.find(item => item.id === s).target, relink.target);
+  const updated = catalog.entities.find(item => item.id === id);
+  assert.deepEqual(updated.manuscriptIds, [c, s, x].sort());
+  assert.deepEqual(updated.bookIds, [first, second].sort());
+  assert.deepEqual(updated.moment, event.moment);
+  assert.equal(catalog.entities.find(item => item.id === b).birthDate, '1904-02-29');
+  assert.equal(catalog.entities.filter(item => item.type === 'event').length, 2);
+  assert.deepEqual(await readFile(legacyFile), initialBytes);
+  await assert.rejects(save('entities', { ...event, manuscriptIds: [randomUUID()] }, updated), { code: 'recordReference' });
+
+  const conflictPath = path.join(codex, 'manuscript', s + '.json');
+  const conflict = '<<<<<<< HEAD\n{}\n=======\n{}\n>>>>>>> other\n';
+  await writeFile(conflictPath, conflict);
+  const isolated = await reopened('records');
+  assert.equal(isolated.problems.find(problem => problem.file.endsWith(s + '.json')).kind, 'recordConflict');
+  assert.deepEqual(isolated.entities.find(item => item.id === id).manuscriptIds, updated.manuscriptIds);
+  await save('entities', { ...entityFields(updated), description: 'Kept unresolved link' }, updated);
+  assert.equal(await readFile(conflictPath, 'utf8'), conflict);
+  assert.deepEqual(await tree(source), before);
+});
+
+test('event conflict merges preserve unrelated edits, removals and manuscript additions', () => {
+  const base = { type: 'event', name: 'Meeting', bookIds: ['a'], aliases: [], description: '', manuscriptIds: ['one'],
+    moment: { date: '1900-07-14' } };
+  const local = entityFields({ ...base, manuscriptIds: [], moment: undefined });
+  const latest = { ...base, manuscriptIds: ['one', 'two'], name: 'First meeting' };
+  const merged = applyEntityEdits(entityFields(base), local, entityFields(latest));
+  assert.equal(merged.name, latest.name);
+  assert.equal(merged.moment, undefined);
+  assert.deepEqual(merged.manuscriptIds, ['two']);
+});

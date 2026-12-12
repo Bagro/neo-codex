@@ -1218,3 +1218,28 @@ body.light .codex-modal {
 .codex-modal-actions {
   flex-wrap: wrap;
 }
+
+.story-date-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+}
+
+.story-date-field {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.story-date-field input {
+  color-scheme: dark;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  padding: .2rem;
+}
+
+body.light .story-date-field input {
+  color-scheme: light;
+}
