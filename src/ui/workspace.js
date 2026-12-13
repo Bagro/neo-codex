@@ -1,7 +1,7 @@
 import { createRelationshipOverview } from './workspace-relationship-overview.js';
 import { createRelationships } from './workspace-relationships.js';
 import { openRelationshipMap } from './relationship-map.js';
-import { timelineFields } from './timeline-membership.js';
+import { mainTimeline, timelineFields } from './timeline-membership.js';
 import { createStoryWorkspace } from './workspace-story.js';
 import { displayDate, displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
@@ -179,7 +179,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const binding = catalog.books.find(item => item.id === id);
       return binding ? labelForBook(binding) : missing(id);
     },
-    confirmModal, openMenuAt, redraw, writeReference, writeTimeline, reload: () => saveQueue.run(() => loadCatalog()),
+    confirmModal, openMenuAt, redraw, writeReference, writeTimeline, saveTimelineEvent, reload: () => saveQueue.run(() => loadCatalog()),
     preferences: preferences.timeline, persist, openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }),
     startTimelineEvent: timelineId => startNew({ timelineId }), attachEvent,
     async showFromEntity(bookId, destination) {
@@ -519,7 +519,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     }
   }
 
-  function needsLeaveCheck() {
+  function hasUnsavedEntityDraft() {
     if (!draft) return false;
     if (draft.saving) return true;
     if (draft.id) return draft.dirty || draft.conflict || Boolean(draft.error || draft.timelineError);
@@ -527,15 +527,20 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       draft.birthDate || draft.moment || draft.manuscriptIds.length);
   }
 
+  function needsLeaveCheck() {
+    return Boolean(story.hasUnsavedQuickEntry?.()) || hasUnsavedEntityDraft();
+  }
+
   async function ensureCanLeave() {
     captureScroll.forEach(capture => capture());
     persist();
     await saveQueue.idle();
+    if (story.hasUnsavedQuickEntry?.() && !(await story.confirmLeaveQuickEntry())) return false;
     const target = draft;
     while (draft === target && target?.id && target.dirty && !target.conflict && !loadError) {
       if (!await flushEntitySave()) break;
     }
-    if (needsLeaveCheck()) {
+    if (hasUnsavedEntityDraft()) {
       const onlyTimelineLink = draft.timelineError && !draft.dirty && !draft.conflict && !draft.error;
       const answer = await confirmModal({
         title: t('confirmDiscard'), message: t(onlyTimelineLink ? 'timelineLeaveUnlinked' : 'confirmDiscardDetail'),
@@ -598,17 +603,21 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     });
   }
 
+  async function linkTimelineEntry(libraryId, timelineId, entryId) {
+    const current = await invoke('records');
+    if (current.libraryId !== libraryId) throw new Error('conflict');
+    const timeline = current.timelines.find(item => item.id === timelineId);
+    if (!timeline) throw new Error('missing');
+    if (!timeline.entryIds.includes(entryId)) {
+      await invoke('changeRecord', libraryId, 'timelines', timeline.id, timeline.revision, {
+        ...timelineFields(timeline), entryIds: [...timeline.entryIds, entryId]
+      });
+    }
+  }
+
   async function linkCreatedEvent(target) {
     try {
-      const current = await invoke('records');
-      if (current.libraryId !== target.libraryId) throw new Error('conflict');
-      const timeline = current.timelines.find(item => item.id === target.timelineId);
-      if (!timeline) throw new Error('missing');
-      if (!timeline.entryIds.includes(target.id)) {
-        await invoke('changeRecord', target.libraryId, 'timelines', timeline.id, timeline.revision, {
-          ...timelineFields(timeline), entryIds: [...timeline.entryIds, target.id]
-        });
-      }
+      await linkTimelineEntry(target.libraryId, target.timelineId, target.id);
       delete target.timelineId;
       delete target.timelineError;
       return true;
@@ -616,6 +625,44 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       target.timelineError = 'timelineAssociationFailed';
       return false;
     }
+  }
+
+  function saveTimelineEvent({ name, moment, timelineId, eventId }) {
+    const libraryId = catalog.libraryId;
+    return saveQueue.run(async () => {
+      if (loadError) throw Object.assign(new Error(refreshError()), { stage: 'event' });
+      if (libraryId !== catalog.libraryId) throw Object.assign(new Error('conflict'), { stage: 'event' });
+      let savedId = eventId;
+      if (!savedId) {
+        const fields = {
+          type: 'event',
+          name,
+          aliases: [],
+          description: '',
+          bookIds: [],
+          manuscriptIds: [],
+          ...(moment ? { moment } : {})
+        };
+        try {
+          const receipt = await invoke('saveEntity', libraryId, null, null, fields, null);
+          savedId = receipt.id;
+        } catch (error) {
+          throw Object.assign(error, { stage: 'event' });
+        }
+      }
+      if (timelineId && timelineId !== mainTimeline) {
+        try {
+          await linkTimelineEntry(libraryId, timelineId, savedId);
+        } catch (error) {
+          await loadCatalog({ afterWrite: true });
+          throw Object.assign(error, { stage: 'membership', eventId: savedId });
+        }
+      }
+      const loaded = await loadCatalog({ afterWrite: true });
+      if (!loaded) throw Object.assign(new Error(refreshError()), { stage: 'reload', eventId: savedId });
+      setSaveState('saved');
+      return { id: savedId };
+    });
   }
 
   function retryTimelineLink() {

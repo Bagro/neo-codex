@@ -11,12 +11,14 @@ import { renderTimeline, storySelect } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
   node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
-  labelForBook, confirmModal, openMenuAt, redraw, writeReference, writeTimeline, reload, preferences, persist, openReader, pick, startEvent, startTimelineEvent, attachEvent, showFromEntity
+  labelForBook, confirmModal, openMenuAt, redraw, writeReference, writeTimeline, saveTimelineEvent, reload, preferences, persist, openReader, pick, startEvent, startTimelineEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
   let requests = new Map();
   let view;
   let destination;
+  let quick;
+  let quickFocus;
   const filters = {
     bookIds: new Set(preferences.bookIds),
     kinds: new Set(preferences.kinds),
@@ -45,9 +47,34 @@ export function createStoryWorkspace({
     return entry.entity?.name || labelForEntry(entry.chapter, entry.scene, entry.record);
   }
 
-  function openEntry(entry) {
+  async function openEntry(entry) {
+    if (!(await confirmLeaveQuickEntry())) return;
     if (entry.entity) return pick(entry.entity);
     if (entry.bookIds.length) return showStructure(entry.bookIds[0], entry);
+  }
+
+  const hasUnsavedQuickEntry = () => Boolean(quick && (
+    quick.saving || quick.pending || quick.title.trim() || quick.time || quick.date !== quick.retainedDate
+  ));
+
+  async function confirmLeaveQuickEntry() {
+    if (!quick) return true;
+    if (quick.saving) return false;
+    if (!hasUnsavedQuickEntry()) {
+      quick = undefined;
+      return true;
+    }
+    const onlyPending = Boolean(quick.pending && !quick.error &&
+      quick.title.trim() === quick.pending.name && !quick.time && quick.date === quick.pending.date);
+    const answer = await confirmModal({
+      title: t('confirmDiscard'),
+      message: t(onlyPending ? 'timelineLeaveUnlinked' : 'confirmDiscardDetail'),
+      confirmLabel: t(onlyPending ? 'timelineLeave' : 'discard'),
+      danger: true
+    });
+    if (!answer) return false;
+    quick = undefined;
+    return true;
   }
 
   function anchorEntry(libraryId, entry) {
@@ -593,6 +620,12 @@ export function createStoryWorkspace({
       const next = storyView();
       panel.dataset.storyView = next;
       panel.scrollTop = scroll.get(next) || 0;
+      if (quickFocus) {
+        const nextFocus = quickFocus;
+        quickFocus = undefined;
+        restoreControl(nextFocus)?.focus({ preventScroll: true });
+        return;
+      }
       if (previous?.view !== next) {
         if (previous?.focus && !view) {
           restoreControl(timelineState.parallel ? 'timelineBackToList' : 'timeline-select')?.focus({ preventScroll: true });
@@ -610,12 +643,14 @@ export function createStoryWorkspace({
       if (focus?.disabled && previous.focus === 'filter-reset') panel.querySelector('.story-filter summary')?.focus();
       else focus?.focus({ preventScroll: true });
     },
+    hasUnsavedQuickEntry,
+    confirmLeaveQuickEntry,
     eventSection,
     showStructure,
     canAddEvent: event => custom.canAdd({ kind: 'event', entity: event }),
     addEvent: event => custom.contextual({ kind: 'event', entity: event }),
     structureOpen: () => Boolean(view),
-    enterTimeline() { view = destination = undefined; },
+    enterTimeline() { view = destination = undefined; quick = undefined; },
     timelinePreferences() {
       return {
         selected: timelineState.selected, parallel: timelineState.parallel,
@@ -663,7 +698,39 @@ export function createStoryWorkspace({
         return source && available(chapter, scene, source) &&
           !(resolved.byTarget.get(scene || chapter)?.length > 1);
       }
-      const navigation = custom.navigation({ timeline, entries: chronology, startEvent: startTimelineEvent, busy });
+      const quickController = {
+        isOpen: () => Boolean(quick),
+        async toggle() {
+          if (quick) {
+            if (!(await confirmLeaveQuickEntry())) return;
+            quickFocus = 'quick-event-toggle';
+            redraw();
+            return;
+          }
+          quick = {
+            timelineId: timelineState.selected,
+            title: '',
+            date: '',
+            time: '',
+            retainedDate: '',
+            saving: false,
+            error: null,
+            pending: null,
+            lastAdded: null
+          };
+          quickFocus = 'quick-event-title';
+          redraw();
+        }
+      };
+      const navigation = custom.navigation({
+        timeline,
+        entries: chronology,
+        startEvent: startTimelineEvent,
+        busy,
+        quickEntry: quickController,
+        canLeave: confirmLeaveQuickEntry,
+        onTimelineChange: () => { quick = undefined; }
+      });
       if (timelineState.parallel) {
         const comparison = renderParallelTimeline({ node, button, t, lang, choices: custom.choices(), state: timelineState,
           entriesFor(id) {
@@ -684,19 +751,231 @@ export function createStoryWorkspace({
       }
       const projection = timeline && projectTimeline(timeline, chronology, catalog.entities);
       const entries = timeline ? [...chronology, ...[...projection.membership.keys()].filter(entry => entry.missingId)] : main;
-      const panel = renderTimeline({ node, button, t, lang, catalog, entries, membership: projection?.membership,
-        busy, incomplete, filters, labelForBook, entryTitle, openEntry, redraw, persist,
-        entryActions(body, entry, included) {
-          if (entry.kind === 'birth' || !custom.timelines().length) return;
-          const actions = node('div', '', 'story-row-actions timeline-row-actions');
-          const add = !entry.missingId && addAction(entry);
-          if (add) actions.append(add);
-          if (included?.manual) {
-            const remove = button(t('timelineRemoveEntry'), () => custom.removeEntry(timeline, entry), 'section-action');
-            remove.dataset.storyFocus = 'remove-from:' + chronologyKey(entry);
-            actions.append(remove);
+      function buildQuickEntry({ dated, undated, resetFilters }) {
+        if (!quick) return undefined;
+        const box = node('section', '', 'timeline-quick-entry');
+        const form = node('form', '', 'timeline-quick-form');
+        const row = node('div', '', 'timeline-quick-main');
+        const titleInput = node('input', '', 'timeline-quick-title');
+        titleInput.type = 'text';
+        titleInput.maxLength = 512;
+        titleInput.value = quick.title;
+        titleInput.placeholder = t('eventNamePlaceholder');
+        titleInput.setAttribute('aria-label', t('eventNamePlaceholder'));
+        titleInput.dataset.storyFocus = 'quick-event-title';
+        titleInput.disabled = quick.saving;
+
+        const dateFields = storyDateFields({
+          node,
+          button,
+          t,
+          showClear: true,
+          moment: quick.date ? { date: quick.date, ...(quick.time ? { time: quick.time } : {}) } : undefined,
+          onChange: syncQuick
+        });
+        dateFields.date.dataset.storyFocus = 'quick-event-date';
+        dateFields.time.dataset.storyFocus = 'quick-event-time';
+        if (quick.saving) {
+          dateFields.date.disabled = true;
+          dateFields.time.disabled = true;
+        }
+
+        const addBtn = button(t('add'), () => {}, 'btn-gold compact timeline-quick-submit');
+        addBtn.type = 'submit';
+        addBtn.dataset.storyFocus = 'quick-event-add';
+        const closeQuick = async () => {
+          if (!(await confirmLeaveQuickEntry())) return;
+          quickFocus = 'quick-event-toggle';
+          redraw();
+        };
+        const closeBtn = button('×', () => { void closeQuick(); }, 'timeline-row-menu-btn timeline-quick-close');
+        closeBtn.setAttribute('aria-label', t('close'));
+        closeBtn.title = t('close');
+        closeBtn.disabled = quick.saving;
+
+        function syncQuick() {
+          if (!quick) return;
+          quick.title = titleInput.value;
+          quick.date = dateFields.date.value;
+          quick.time = dateFields.time.value;
+          if (quick.title.trim()) quick.lastAdded = null;
+          quick.error = null;
+          syncButtons();
+        }
+        function syncButtons() {
+          addBtn.disabled = Boolean(
+            !quick || quick.saving || quick.pending || !titleInput.value.trim() ||
+            !dateFields.date.validity.valid || !dateFields.time.validity.valid
+          );
+        }
+        titleInput.addEventListener('input', syncQuick);
+        dateFields.date.addEventListener('input', syncQuick);
+        dateFields.time.addEventListener('input', syncQuick);
+        syncButtons();
+
+        async function submitQuick(retrying = false) {
+          if (!quick || quick.saving) return;
+          if (!retrying) {
+            if (quick.pending) return;
+            const name = titleInput.value.trim();
+            if (!name || !dateFields.date.validity.valid || !dateFields.time.validity.valid) return;
           }
-          if (actions.childElementCount) body.append(actions);
+          const targetTimelineId = retrying ? quick.pending.timelineId : timelineState.selected;
+          const name = retrying ? quick.pending.name : titleInput.value.trim();
+          const moment = retrying ? quick.pending.moment : dateFields.value();
+          quick.saving = true;
+          quick.error = null;
+          for (const control of [titleInput, dateFields.date, dateFields.time, addBtn, closeBtn]) {
+            control.disabled = true;
+          }
+          try {
+            const receipt = await saveTimelineEvent({
+              name,
+              moment,
+              timelineId: targetTimelineId,
+              eventId: retrying ? quick.pending.eventId : undefined
+            });
+            if (!quick) return;
+            const retainedDate = moment?.date || '';
+            quick.title = '';
+            quick.date = retainedDate;
+            quick.retainedDate = retainedDate;
+            quick.time = '';
+            quick.pending = null;
+            quick.error = null;
+            quick.lastAdded = { id: receipt.id, name };
+            quick.saving = false;
+            quickFocus = 'quick-event-title';
+            redraw();
+          } catch (problem) {
+            if (!quick) return;
+            quick.saving = false;
+            if (problem.stage === 'membership' && problem.eventId) {
+              quick.pending = {
+                eventId: problem.eventId,
+                name,
+                moment,
+                date: dateFields.date.value,
+                timelineId: targetTimelineId
+              };
+              quick.error = null;
+              quick.lastAdded = null;
+              quickFocus = 'quick-event-retry';
+            } else {
+              quick.error = problem.message || 'unreadable';
+              quick.lastAdded = null;
+              quickFocus = 'quick-event-title';
+            }
+            redraw();
+          }
+        }
+
+        form.addEventListener('submit', event => {
+          event.preventDefault();
+          void submitQuick(false);
+        });
+        form.addEventListener('keydown', event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            void closeQuick();
+          } else if (event.key === 'Enter' && [titleInput, dateFields.date, dateFields.time].includes(event.target)) {
+            event.preventDefault();
+            void submitQuick(false);
+          }
+        });
+        row.append(titleInput, dateFields.element, addBtn, closeBtn);
+        form.append(row);
+        box.append(form);
+
+        if (quick.pending) {
+          const feedback = node('div', '', 'timeline-quick-feedback is-error');
+          feedback.setAttribute('role', 'alert');
+          const retryBtn = button(t('timelineRetryAssociation'), () => { void submitQuick(true); }, 'section-action');
+          retryBtn.dataset.storyFocus = 'quick-event-retry';
+          const leaveBtn = button(t('timelineLeave'), () => {
+            if (!quick) return;
+            const retainedDate = quick.pending.moment?.date || '';
+            quick.pending = null;
+            quick.title = '';
+            quick.date = retainedDate;
+            quick.retainedDate = retainedDate;
+            quick.time = '';
+            quick.error = null;
+            quickFocus = 'quick-event-title';
+            redraw();
+          }, 'section-action');
+          feedback.append(node('span', t('timelineAssociationFailed')), retryBtn, leaveBtn);
+          box.append(feedback);
+        } else if (quick.error) {
+          const feedback = node('div', '', 'timeline-quick-feedback is-error');
+          feedback.setAttribute('role', 'alert');
+          feedback.append(node('span', t(quick.error)));
+          box.append(feedback);
+        } else if (quick.lastAdded) {
+          const added = quick.lastAdded;
+          const inDated = dated.some(item => item.entity?.id === added.id);
+          const inUndated = undated.some(item => item.entity?.id === added.id);
+          const feedback = node('div', '', 'timeline-quick-feedback is-status');
+          feedback.setAttribute('role', 'status');
+          feedback.setAttribute('aria-live', 'polite');
+          if (!inDated && !inUndated) {
+            feedback.append(
+              node('span', t('timelineQuickAddedHidden', { name: added.name })),
+              button(t('resetTimelineFilters'), () => {
+                quickFocus = 'quick-event-title';
+                resetFilters();
+              }, 'section-action')
+            );
+          } else if (inUndated && !filters.undated) {
+            feedback.append(
+              node('span', t('timelineQuickAddedUndated', { name: added.name })),
+              button(t('timelineShowUndated'), () => {
+                filters.undated = true;
+                quickFocus = 'quick-event-title';
+                persist();
+                redraw();
+              }, 'section-action')
+            );
+          } else {
+            feedback.append(node('span', t(inUndated ? 'timelineQuickAddedUndated' : 'timelineQuickAdded', { name: added.name })));
+          }
+          box.append(feedback);
+        }
+        return box;
+      }
+
+      const panel = renderTimeline({ node, button, t, lang, catalog, entries, membership: projection?.membership,
+        showMembershipOrigin: timeline?.mode === 'entity',
+        busy, incomplete, filters, labelForBook, entryTitle, openEntry, redraw, persist,
+        renderQuickEntry: buildQuickEntry,
+        entryActions(row, _body, entry, included) {
+          if (entry.kind === 'birth' || !custom.timelines().length) return;
+          const canAdd = !entry.missingId && custom.canAdd(entry);
+          const canRemove = Boolean(timeline && included?.manual);
+          if (!canAdd && !canRemove) return;
+          const title = entryTitle(entry);
+          const openActions = async event => {
+            const items = [
+              ...(canAdd ? [{ label: t('timelineAddTo'), value: 'add' }] : []),
+              ...(canRemove ? [{ label: t('timelineRemoveEntry'), value: 'remove', danger: true }] : [])
+            ];
+            moreBtn.setAttribute('aria-expanded', 'true');
+            const chosen = await openMenuAt(event, items, title);
+            if (moreBtn.isConnected) moreBtn.removeAttribute('aria-expanded');
+            if (chosen === 'add') custom.contextual(entry);
+            else if (chosen === 'remove') custom.removeEntry(timeline, entry);
+          };
+          const moreBtn = button('⋯', openActions, 'timeline-row-menu-btn');
+          moreBtn.setAttribute('aria-label', t('timelineRowMenu', { name: title }));
+          moreBtn.setAttribute('aria-haspopup', 'menu');
+          moreBtn.title = t('moreActions');
+          moreBtn.dataset.storyFocus = 'row-menu:' + chronologyKey(entry);
+          row.addEventListener('contextmenu', event => {
+            if (event.target.closest('.timeline-row-menu-btn')) return;
+            void openActions(event);
+          });
+          row.append(moreBtn);
         }
       });
       if (timeline?.mode === 'entity') {

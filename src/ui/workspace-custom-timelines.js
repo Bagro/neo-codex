@@ -182,46 +182,87 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
     } });
   }
 
-  function navigation({ timeline, entries, startEvent, busy }) {
+  function navigation({ timeline, entries, startEvent, busy, quickEntry, canLeave = async () => true, onTimelineChange }) {
     const head = node('header', '', 'section-head story-panel-head custom-timeline-head');
     const actions = node('div', '', 'custom-timeline-actions');
     head.append(node('h2', t(state.parallel ? 'parallelTimelineHeading' : 'timeline')));
     if (!state.parallel) {
-      const selector = storySelect(node, t('timeline'), choices(), state.selected, select);
+      const selector = storySelect(node, t('timeline'), choices(), state.selected, async id => {
+        if (!(await canLeave())) {
+          selector.select.value = state.selected;
+          return;
+        }
+        onTimelineChange?.();
+        select(id);
+      });
       selector.select.dataset.storyFocus = 'timeline-select';
       selector.field.firstChild.classList.add('timeline-select-label');
       head.append(selector.field);
     }
     head.append(actions);
-    const addAction = (key, action, disabled = false) => {
-      const item = button(t(key), action, 'section-action');
+    const addAction = (labelKey, action, { prefix = '', focusKey = labelKey, className = 'section-action', disabled = false } = {}) => {
+      const item = button(prefix + t(labelKey), action, className);
       item.disabled = disabled;
-      item.dataset.storyFocus = key;
+      item.dataset.storyFocus = focusKey;
       actions.append(item);
       return item;
     };
-    addAction('timelineNew', () => definition());
-    addAction(state.parallel ? 'timelineBackToList' : 'timelineCompare', () => {
-      state.parallel = !state.parallel;
+    if (state.parallel) {
+      addAction('timelineNew', () => definition());
+      addAction('timelineBackToList', () => {
+        state.parallel = false;
+        persist();
+        redraw();
+      });
+      return head;
+    }
+
+    const toggleQuick = addAction('timelineAddEvent', () => quickEntry.toggle(), {
+      prefix: '+ ',
+      focusKey: 'quick-event-toggle',
+      className: 'section-action timeline-quick-trigger' + (quickEntry.isOpen() ? ' is-active' : '')
+    });
+    toggleQuick.setAttribute('aria-expanded', String(Boolean(quickEntry.isOpen())));
+    addAction('timelineCompare', async () => {
+      if (!(await canLeave())) return;
+      onTimelineChange?.();
+      state.parallel = true;
       persist();
       redraw();
     });
-    if (state.parallel) return head;
-    addAction('newEvent', () => startEvent(timeline?.id));
-    if (!timeline) return head;
-    addAction('timelineAddEntries', () => addFromWorkspace(timeline, entries), busy);
-    const more = addAction('moreActions', async event => {
+
+    const more = button('⋯', async event => {
       const list = timelines();
-      const up = movedTimelineOrder(list, timeline.id, -1);
-      const down = movedTimelineOrder(list, timeline.id, 1);
-      const action = await openMenuAt(event, [
+      const up = timeline ? movedTimelineOrder(list, timeline.id, -1) : undefined;
+      const down = timeline ? movedTimelineOrder(list, timeline.id, 1) : undefined;
+      const menuItems = timeline ? [
+        { label: t('timelineAddEntries'), value: 'addExisting', disabled: busy },
+        { label: t('newEvent'), value: 'newEvent' },
+        '-',
+        { label: t('timelineNew'), value: 'newTimeline' },
         { label: t('timelineEdit'), value: 'edit' },
         ...(up === undefined ? [] : [{ label: t('timelineMoveUp'), value: { order: up } }]),
         ...(down === undefined ? [] : [{ label: t('timelineMoveDown'), value: { order: down } }]),
         { label: t('timelineDelete'), value: 'delete', danger: true }
-      ], timeline.name);
+      ] : [
+        { label: t('newEvent'), value: 'newEvent' },
+        { label: t('timelineNew'), value: 'newTimeline' }
+      ];
+      more.setAttribute('aria-expanded', 'true');
+      const action = await openMenuAt(event, menuItems, timeline?.name || t('mainTimeline'));
+      if (more.isConnected) more.removeAttribute('aria-expanded');
+      if (action === 'addExisting') { addFromWorkspace(timeline, entries); return; }
+      if (action === 'newEvent') {
+        if (await canLeave()) startEvent(timeline?.id);
+        return;
+      }
+      if (action === 'newTimeline') {
+        if (await canLeave()) definition();
+        return;
+      }
       if (action === 'edit') { definition(timeline); return; }
       if (action !== 'delete' && !action?.order) return;
+      if (action === 'delete' && !(await canLeave())) return;
       const libraryId = getCatalog().libraryId;
       const deleting = action === 'delete';
       actionModal(t(deleting ? 'timelineDelete' : 'timelineReorder'), ({ form }) => {
@@ -229,10 +270,17 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
         return () => deleting ? null : { ...timelineFields(timeline), order: action.order };
       }, async fields => {
         await writeTimeline(libraryId, timeline, fields);
-        if (deleting) return () => select(mainTimeline);
+        if (deleting) {
+          onTimelineChange?.();
+          return () => select(mainTimeline);
+        }
       }, { label: t(deleting ? 'delete' : 'saveRecord') });
-    });
+    }, 'entry-menu-btn');
+    more.setAttribute('aria-label', t('moreActions'));
     more.setAttribute('aria-haspopup', 'menu');
+    more.title = t('moreActions');
+    more.dataset.storyFocus = 'moreActions';
+    actions.append(more);
     return head;
   }
 

@@ -8,30 +8,38 @@
   flex-wrap: wrap;
   gap: 6px 12px;
 }
-.custom-timeline-head { justify-content: flex-start; }
-.custom-timeline-actions { margin-inline-start: auto; }
+.custom-timeline-head { justify-content: flex-start; gap: 8px 14px; }
+.custom-timeline-actions { margin-inline-start: auto; gap: 4px 10px; }
 .custom-timeline-head .timeline-select-label { position: absolute; clip-path: inset(50%); }
 .custom-timeline-head .story-select { margin: 0; min-width: 0; }
 .custom-timeline-head .story-select select { max-width: min(275px, 60vw); }
-.timeline-row-actions { margin-top: 4px; }
+.timeline-quick-trigger { color: var(--accent); }
+.timeline-quick-trigger.is-active { color: var(--text-strong); }
 .timeline-choice { display: flex; align-items: baseline; gap: 8px; overflow-wrap: anywhere; }
 .story-form > .story-select[hidden] { display: none; }
 .story-form > input, .story-form > .story-select > input,
 .parallel-seek input, .parallel-find input {
   min-width: 0;
   padding: 5px 8px;
-  color: var(--text);
-  background: var(--chip-bg);
+  color: var(--text-strong);
+  background: var(--field-surface);
   border: 1px solid var(--edge-soft);
-  border-radius: 4px;
+  border-radius: 6px;
   font: inherit;
+  font-size: 13px;
+}
+.parallel-seek input { color-scheme: dark; }
+body.light .parallel-seek input { color-scheme: light; }
+.parallel-seek input:focus, .parallel-find input:focus {
+  outline: none;
+  border-color: var(--accent);
 }
 .parallel-timeline { padding-inline: clamp(14px, 3vw, 36px); }
 .parallel-timeline > * { max-width: 83rem; }
 .parallel-timeline summary { font-size: 13px; }
-.parallel-timeline :focus-visible, .custom-timeline-head :focus-visible, .timeline-row-actions :focus-visible {
+.parallel-timeline :focus-visible, .custom-timeline-head :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: 2px;
 }
 .parallel-track-picker, .parallel-controls { margin-block: 10px; }
 .parallel-track-picker {
@@ -172,5 +180,5 @@
   padding: 8px;
 }
 .parallel-precision { margin-block: 4px 8px; }
-.custom-timeline-actions :is(.section-action), .parallel-controls :is(.section-action) { color: var(--text-dim); }
+.custom-timeline-actions > .section-action:not(.timeline-quick-trigger), .parallel-controls :is(.section-action) { color: var(--text-dim); }
 .parallel-controls [aria-disabled="true"] { opacity: 0.6; }

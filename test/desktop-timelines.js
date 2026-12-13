@@ -99,8 +99,16 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await dialogAction(label);
     await until(`!${dialog}`);
   };
+  const headerMenu = async label => {
+    const more = "[...document.querySelectorAll('.custom-timeline-head .entry-menu-btn')][0]";
+    if (await evaluate(`Boolean(${more})`)) {
+      await evaluate(`(${more}).click()`);
+      await until("document.querySelector('.pop-menu')");
+    }
+    await click(label);
+  };
   const create = async (name, entityId) => {
-    await click('New timeline');
+    await headerMenu('New timeline');
     await withModal('Save', async () => {
       await set('[data-timeline-name]', name);
       if (entityId) {
@@ -113,7 +121,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     return definition.id;
   };
   const addEntry = async name => {
-    await click('Add existing entry');
+    await headerMenu('Add existing entry');
     await until(`${dialog}?.querySelector('select option[value]:not([value=""])')`);
     const value = await evaluate(`[...${dialog}.querySelectorAll('option')]
       .find(option => option.value && option.textContent.includes(${JSON.stringify(name)}))?.value`);
@@ -207,6 +215,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     assert.deepEqual(await tree(codexPath), before);
     await evaluate("document.querySelector('.story-undated').open = true");
     await capture('manual-timeline.png');
+    assert.doesNotMatch(await evaluate(panel + '.textContent'), /Remove explicit membership|Manually added/u);
     const pilot = (await run('records')).entities.find(entity => entity.name === 'Sanna');
     const entityBased = await create('Sanna’s chronology', pilot.id);
     await until(`${panel}.textContent.includes('Based on Sanna')`);
@@ -218,16 +227,19 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     assert.deepEqual(await tree(codexPath), before);
     await addEntry('Rescue at dusk');
     await capture('entity-timeline.png');
+    assert.match(await evaluate(panel + '.textContent'), /Manually added/u);
+    await evaluate(`[...document.querySelectorAll('.story-timeline-entry')]
+      .find(row => row.textContent.includes('Rescue at dusk'))
+      .querySelector('.timeline-row-menu-btn').click()`);
+    await until("document.querySelector('.pop-menu')");
     await click('Remove explicit membership');
     await withModal('Remove');
     assert.deepEqual((await timeline('Sanna’s chronology')).entryIds, []);
     assert.match(await evaluate(panel + '.textContent'), /Rescue at dusk/u);
     await selectTimeline(manual);
-    await openButton('.custom-timeline-actions button', 'More actions');
-    await click('Edit timeline');
+    await headerMenu('Edit timeline');
     await withModal('Save', () => set('[data-timeline-name]', 'Harbour notes revised'));
-    await openButton('.custom-timeline-actions button', 'More actions');
-    await click('Move down');
+    await headerMenu('Move down');
     await withModal('Save');
     assert.deepEqual(await evaluate(`[...${select}.options].map(option => option.value)`), ['main', entityBased, manual]);
 
@@ -242,8 +254,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     assert.equal((await timeline('Sanna’s chronology')).entryIds.length, 1);
     await click('Back to Timeline');
     await selectTimeline(manual);
-    await openButton('.custom-timeline-actions button', 'More actions');
-    await click('Delete timeline');
+    await headerMenu('Delete timeline');
     await withModal('Delete');
     assert.equal(await timeline('Harbour notes revised'), undefined);
     assert.ok((await run('records')).manuscript.some(item => item.id === first.id));
@@ -304,7 +315,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   window.hide();
   await selectTimeline('main');
   await capture('main-timeline.png');
-  await click('New event');
+  await headerMenu('New event');
   await until("document.activeElement?.classList.contains('entry-name-input')");
   await set('.entry-name-input', 'Map commissioned');
   await set('.entry-description', 'A survey commissioned before the manuscript is drafted.');
@@ -322,7 +333,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await click('Timeline');
   await selectTimeline((await timeline('Foundations')).id);
 
-  await click('New event');
+  await headerMenu('New event');
   await until("document.activeElement?.classList.contains('entry-name-input')");
   await set('.entry-name-input', 'The archive opens');
   await set('.entry-description', 'Establish the archive before outlining the first book.');
@@ -350,6 +361,169 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   setDispatch(undefined);
   await click('Timeline');
   await until(`${panel}.textContent.includes('The archive opens')`);
+
+  // Inline quick entry across Main, manual and entity-based timelines, sequential flow, failures and filters.
+  const qTitle = '.timeline-quick-title';
+  const qDate = '.timeline-quick-entry input[type=date]';
+  const qTime = '.timeline-quick-entry input[type=time]';
+  const enterQuick = () => evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', {
+    key: 'Enter', code: 'Enter', bubbles: true, cancelable: true
+  }))`);
+  const typeQuick = value => evaluate(`(() => {
+    const input = ${query(qTitle)};
+    input.focus({ preventScroll: true });
+    input.value = ${JSON.stringify(value)};
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+
+  // 1. Main Timeline sequential quick entry (timed, retained date + cleared time -> date-only, undated)
+  window.showInactive();
+  await selectTimeline('main');
+  await click('+ Add event');
+  await until(`document.activeElement === ${query(qTitle)}`);
+  await typeQuick('Meridian convoy departs');
+  await set(qDate, '2020-12-08', 'change');
+  await set(qTime, '14:30', 'change');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('Added “Meridian convoy departs”')`);
+  assert.equal(await evaluate(`document.activeElement === ${query(qTitle)}`), true);
+  assert.equal(await evaluate(`${query(qTitle)}.value`), '');
+  assert.equal(await evaluate(`${query(qDate)}.value`), '2020-12-08');
+  assert.equal(await evaluate(`${query(qTime)}.value`), '');
+
+  await typeQuick('Harbour gate closes');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('Added “Harbour gate closes”')`);
+  const convoy = (await run('records')).entities.find(item => item.name === 'Meridian convoy departs');
+  const gate = (await run('records')).entities.find(item => item.name === 'Harbour gate closes');
+  assert.deepEqual(convoy.moment, { date: '2020-12-08', time: '14:30' });
+  assert.deepEqual(gate.moment, { date: '2020-12-08' });
+
+  await evaluate(`${query('.timeline-quick-entry .story-date-clear')}.click()`);
+  assert.equal(await evaluate(`${query(qDate)}.value`), '');
+  await typeQuick('Undated rumour');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('to Undated')`);
+  const rumour = (await run('records')).entities.find(item => item.name === 'Undated rumour');
+  assert.equal(rumour.moment, undefined);
+  assert.deepEqual(rumour.bookIds, []);
+  await click('Show undated');
+  await until(`${panel}.querySelector('.story-undated[open]')?.textContent.includes('Undated rumour')`);
+
+  // Scroll position is preserved when adding an event inline.
+  await evaluate(`${panel}.scrollTop = 120`);
+  await typeQuick('Scroll check beat');
+  await set(qDate, '2020-12-09', 'change');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('Added “Scroll check beat”')`);
+  assert.equal(await evaluate(`${panel}.scrollTop`), 120);
+  await capture('quick-entry-timeline.png');
+
+  // 2. Manual & entity-based custom timelines + duplicate submission prevention + scroll/Events check
+  await selectTimeline(filterProbe);
+  await click('+ Add event');
+  await until(query(qTitle));
+  const delayed = Promise.withResolvers();
+  let eventWrites = 0;
+  setDispatch(async (name, dispatch) => {
+    if (name === 'saveEntity') {
+      ++eventWrites;
+      await delayed.promise;
+    }
+    return dispatch();
+  });
+  await typeQuick('Manual timeline beat');
+  await set(qDate, '1924-06-01', 'change');
+  await enterQuick();
+  await evaluate(`${query('.timeline-quick-submit')}.click()`);
+  await delay(50);
+  assert.equal(eventWrites, 1);
+  delayed.resolve();
+  setDispatch(undefined);
+  await until(`${panel}.textContent.includes('Added “Manual timeline beat”')`);
+  const manualBeat = (await run('records')).entities.find(item => item.name === 'Manual timeline beat');
+  assert.ok((await timeline('Planning notes')).entryIds.includes(manualBeat.id));
+
+  await selectTimeline(keeperTimeline);
+  await click('+ Add event');
+  await until(query(qTitle));
+  await typeQuick('Keeper private note');
+  await set(qDate, '1925-07-02', 'change');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('Added “Keeper private note”')`);
+  const keeperNote = (await run('records')).entities.find(item => item.name === 'Keeper private note');
+  assert.ok((await timeline('Keeper’s chronology')).entryIds.includes(keeperNote.id));
+
+  // Verify quick-created events appear in Events and Main Timeline.
+  await click('Events');
+  await until("document.querySelector('.entity-list').textContent.includes('Meridian convoy departs')");
+  await click('Timeline');
+  await selectTimeline('main');
+  await until(`${panel}.textContent.includes('Manual timeline beat') && ${panel}.textContent.includes('Keeper private note')`);
+
+  // 3. Failed event write keeps input intact and does not report success.
+  await selectTimeline((await timeline('Foundations')).id);
+  await click('+ Add event');
+  await until(query(qTitle));
+  setDispatch(name => {
+    if (name === 'saveEntity') throw Object.assign(new Error('Synthetic quick event write failure'), { code: 'conflict' });
+  });
+  await typeQuick('Failed beat');
+  await set(qDate, '1930-01-05', 'change');
+  await enterQuick();
+  await until(`${panel}.querySelector('.timeline-quick-feedback.is-error')`);
+  assert.equal(await evaluate(`${query(qTitle)}.value`), 'Failed beat');
+  assert.equal(await evaluate(`${query(qDate)}.value`), '1930-01-05');
+  assert.doesNotMatch(await evaluate(panel + '.textContent'), /Added “Failed beat”/u);
+  setDispatch(undefined);
+  await typeQuick('Failed beat');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('Added “Failed beat”')`);
+
+  // 4. Failed membership write saves event once, preserves input, and recovers cleanly on retry.
+  let failMembership = true;
+  setDispatch((name, dispatch) => {
+    if (name === 'changeRecord' && failMembership) {
+      failMembership = false;
+      throw Object.assign(new Error('Synthetic quick membership failure'), { code: 'conflict' });
+    }
+    return dispatch();
+  });
+  await typeQuick('Recovered beat');
+  await set(qDate, '1931-02-03', 'change');
+  await enterQuick();
+  await until(`${panel}.querySelector('.timeline-quick-feedback.is-error')?.textContent.includes('timeline membership could not be saved')`);
+  assert.equal(await evaluate(`${query(qTitle)}.value`), 'Recovered beat');
+  const recovered = (await run('records')).entities.find(item => item.name === 'Recovered beat');
+  assert.ok(recovered);
+  assert.ok(!(await timeline('Foundations')).entryIds.includes(recovered.id));
+  setDispatch(undefined);
+  await click('Retry timeline membership');
+  await until(`${panel}.textContent.includes('Added “Recovered beat”')`);
+  assert.ok((await timeline('Foundations')).entryIds.includes(recovered.id));
+  assert.equal((await run('records')).entities.filter(item => item.name === 'Recovered beat').length, 1);
+
+  // 5. Active filters hiding new entry make it discoverable and offer Reset filters.
+  await selectFilter('kinds', 'chapter');
+  await typeQuick('Hidden by filter');
+  await enterQuick();
+  await until(`${panel}.textContent.includes('hidden by active filters')`);
+  await evaluate(`${query('.timeline-quick-feedback button')}.click()`);
+  await until(`${panel}.textContent.includes('Hidden by filter') && ${query(reset)}?.disabled`);
+
+  // 6. Unsaved quick-entry input prompts before navigation and preserves text on Cancel.
+  await typeQuick('Unsaved quick text');
+  await selectTimeline('main');
+  await until(dialog);
+  await dialogAction('Cancel');
+  await until(`!${dialog}`);
+  assert.equal(await evaluate(`${select}.value`), (await timeline('Foundations')).id);
+  assert.equal(await evaluate(`${query(qTitle)}.value`), 'Unsaved quick text');
+  await selectTimeline('main');
+  await withModal('Discard');
+  await until(`${select}?.value === 'main' && !${query(qTitle)}`);
+
+  await selectTimeline((await timeline('Foundations')).id);
   await capture('world-history-planning.png');
 
   window.showInactive();

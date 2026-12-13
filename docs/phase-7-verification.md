@@ -1,12 +1,12 @@
 # Phase 7 verification and owner evaluation
 
-The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13eff0`. Phase 7 supports planning before a manuscript exists and using the same events as references while writing. The implementation is ready for hands-on owner evaluation. [Architecture](architecture.md#custom-and-parallel-timelines)
+The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13eff0`. Phase 7 supports planning before a manuscript exists and using the same events as references while writing. Following the filter fix in `26e1b0b`, the Timeline workspace was refined for streamlined inline chronological outlining and uncluttered navigation, and is ready for hands-on owner evaluation. [Architecture](architecture.md#custom-and-parallel-timelines)
 
 ## Try it locally
 
-1. Open a disposable standalone Codex and choose **Timeline**. Create a dated historical event and an undated planning note with **New event**. Open **Events** and check that both use the same event editor. Add optional books and manuscript links later when the manuscript exists.
-2. Create a manual timeline and an event from it. Check the event in Main and Events. Use **Add existing entry** to add the same event to a second timeline. Edit the date in Events and revisit both tracks. Rename, move or delete the first timeline through **More actions**. The event stays in Main.
-3. In a Codex using a disposable manuscript, create an entity-based timeline for a character, location or object with recognized manuscript mentions. Check the mention labels and its explicitly related events. Add an automatic entry manually and remove the explicit membership. The automatic entry remains. From manuscript structure, try **Add to timeline** on a chapter or scene.
+1. Open a disposable standalone Codex and choose **Timeline**. Click **+ Add event**, enter a sequence of dated (`2020-12-08`), timed and undated planning notes directly in the inline row, and press **Enter** after each note. Check that the title and time clear while the date stays ready for the next beat and focus returns to the title field. Open **Events** and check that each quick-created item is an ordinary event editable in the full event editor.
+2. Open the header `⋯` menu and create a manual timeline, then add quick events directly inside it. Check that the events appear in Main Timeline and Events. Use `⋯ → Add existing entry` to add an entry to a second timeline, edit the date in Events and revisit both tracks. Hover or focus an entry row and use its `⋯` menu (or right-click) to add to another timeline or remove explicit membership.
+3. In a Codex using a disposable manuscript, create an entity-based timeline for a character, location or object with recognized manuscript mentions. Check the mention labels, `Automatic` / `Manually added` origin markers and explicitly related events. Add an automatic entry manually and remove the explicit membership from its row `⋯` menu. From manuscript structure, try **Add to timeline** on a chapter or scene.
 4. Choose **Compare timelines** and select two tracks. Move one up, switch Main on and off, and compare a shared entry with independent entries at the same recorded time. Try the date field, **Find entry**, zoom, horizontal scroll and the pan slider. Focus the chart and use the Left and Right arrow keys. Open a cluster and follow an entry into its details. Return to Timeline and check the tracks and viewport.
 5. Try one day with several exact times and a date-only entry. Then compare a range that spans several millennia. Check **Undated** below the tracks, the date-only shading and the chronological list alternative. Try Paper, Night and Light in English and Swedish. Restart and reopen the same Codex to check the local view settings.
 
@@ -32,7 +32,7 @@ Dismissal on focus loss now requires a known focus target outside the disclosure
 
 The desktop regression exercises every available book, entry type, character, location and object option, along with per-menu clearing, multi-selection and global reset. It covers newly created empty and populated manual and entity-based timelines in both standalone and NEO-connected Codices. It also checks switches through Main and comparison, dated and undated comparison content, restart restoration, and byte-for-byte preservation of disposable authored and source files during browsing. The owner's libraries and app profile were outside the test runs.
 
-After the correction, the complete suites passed **69 unit tests** and **23 desktop scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. The desktop run captured zero unexpected JavaScript exceptions or renderer exits.
+After the filter correction and UI/UX refinement, the complete suites passed **69 unit tests** and **23 desktop scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. The desktop run includes focused regression checks for inline event quick entry in Main, manual, entity-based and standalone timelines; date-only/undated creation; sequential entry with retained date, cleared time and preserved scroll; Enter-key submission and focus restoration; duplicate submission blocking; failed event writes; failed membership writes and same-ID recovery; unsaved input confirmation on navigation; discoverability when hidden by active filters or collapsed undated disclosures; appearance in Events and Main; and zero unexpected JavaScript exceptions or renderer exits.
 
 ## Measurements
 
@@ -51,6 +51,7 @@ All views use disposable Electron libraries and profiles.
 | View | Capture |
 | --- | --- |
 | Main Timeline | [Main Timeline](phase-7-screenshots/main-timeline.png) |
+| Inline quick entry | [Inline quick entry](phase-7-screenshots/quick-entry-timeline.png) |
 | Custom lists | [Manual](phase-7-screenshots/manual-timeline.png) · [Entity-based](phase-7-screenshots/entity-timeline.png) |
 | Before the manuscript | [Standalone world-history planning](phase-7-screenshots/world-history-planning.png) |
 | Shared axis | [Within a day](phase-7-screenshots/parallel-day.png) · [Across millennia](phase-7-screenshots/parallel-millennia.png) |
