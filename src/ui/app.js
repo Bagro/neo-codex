@@ -22,6 +22,7 @@ let manuscript;
 let chapterError;
 let request = 0;
 let working = false;
+let closing = false;
 let shelfScroll = 0;
 
 function t(key, args = {}) {
@@ -781,6 +782,7 @@ async function goHome() {
 $('home').addEventListener('click', goHome);
 $('close-libraries').addEventListener('click', () => { $('library-panel').hidden = true; });
 window.codex.onMenu(async (action, value) => {
+  if (closing) return;
   if (action === 'home') await goHome();
   if (action === 'shelf') await update('shelf');
   if (action === 'chooseSource' && shelf?.hasCodex && !shelf.needsMigration) await update('chooseSource');
@@ -798,6 +800,26 @@ window.codex.onMenu(async (action, value) => {
       status.textContent = t(error.message);
     } finally {
       render();
+    }
+  }
+});
+await window.codex.onCloseRequest(async () => {
+  closing = true;
+  const focused = document.activeElement;
+  const background = [...document.body.children].filter(element =>
+    !element.inert && !element.classList.contains('modal-backdrop'));
+  for (const element of background) element.inert = true;
+  // Commit blur-driven edits (such as an alias) before checking the draft.
+  if (!focused?.closest('.modal-backdrop')) focused?.blur();
+  let accepted = false;
+  try {
+    accepted = !codexView || await codexView.prepareClose();
+    return accepted;
+  } finally {
+    if (!accepted) {
+      for (const element of background) element.inert = false;
+      focused?.focus({ preventScroll: true });
+      closing = false;
     }
   }
 });

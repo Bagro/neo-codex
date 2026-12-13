@@ -113,7 +113,7 @@ The [Phase 5 review record](docs/phase-5-review.md) includes layout measurements
 ### Try the Codex-wide relationship overview
 
 1. Open a Codex and select **Relationships** between **Events** and **Timeline**. Try a Codex with two disconnected networks, a standalone record and a pair linked more than once.
-2. Check both ends of a labeled relationship. If Bengt calls Sanna “Fru” and Sanna calls Bengt “Make”, “Fru” belongs next to Sanna and “Make” next to Bengt. Hover a long label to read it in full. Open **Relationships → View map** in an entity detail to check the same link in the radial map.
+2. Check both ends of a labeled relationship. If Ivo calls Mira “Mentor” and Mira calls Ivo “Rival”, “Mentor” belongs next to Mira and “Rival” next to Ivo. Hover a long label to read it in full. Open **Relationships → View map** in an entity detail to check the same link in the radial map.
 3. Filter entity types, toggle descriptions and show entities without relationships. A card whose links were filtered out says **Relationships hidden by filters**. **Reset filters** restores the defaults.
 4. Search the visible network by name or alias. Choose a result with the pointer or press Enter to center on the first match. Drag the canvas or use the arrow keys while the viewport is focused. Use **−**, **+** and **Reset view** to change the zoom.
 5. Select a card to highlight its direct connections. Press Escape in the graph or use **Clear selection**. Double-click the card, activate **Open details**, or press Enter on the selected card to open its existing detail. Return to **Relationships** to check the selection and viewport. Reopen the Codex to check that its filters were saved.

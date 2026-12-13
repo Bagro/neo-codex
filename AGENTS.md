@@ -2,6 +2,7 @@
 
 - Phase 0 is documentation only. Obtain explicit owner approval before starting Phase 1.
 - Keep the NEO Library strictly read-only. Never create probes, locks, caches, migrations or repairs there. Use synthetic fixtures for tests and temporary libraries for upstream experiments. Leave the upstream repository and existing NEO libraries untouched.
+- Use synthetic story data in tests, fixtures, examples and screenshots. Keep private manuscript excerpts, unpublished story details, credentials and personal library data out of committed files. Use disposable libraries and application profiles for automated testing.
 - Keep portable authored data and library metadata in the separate NEO Codex Library. Keep machine-specific settings, absolute paths, logs, caches and Electron runtime data in the OS per-user application data directory. Keep authoritative data open, human-readable and easy to diff in Git. Never nest the libraries or let a write follow a link into the source.
 - Preserve offline use, Swedish and English parity, and Linux, macOS and Windows support. Keep the product free of manuscript editing, mandatory accounts, cloud dependencies, subscriptions and AI dependencies.
 - Keep filesystem access behind small, purpose-specific interfaces. Treat manuscript markup and metadata as external data. Pin upstream references and add a focused fixture when compatibility behavior changes.

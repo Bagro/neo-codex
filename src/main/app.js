@@ -14,7 +14,7 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'workspace-combobox.js', 'workspace-relationships.js', 'workspace-menu.js', 'workspace-modal.js',
   'relationship-map.js', 'relationship-map-layout.js', 'relationship-map.css', 'relationship-graph.js', 'relationship-geometry.js',
   'relationship-map-elements.js', 'relationship-overview-layout.js', 'workspace-relationship-overview.js',
-  'timeline-membership.js', 'timeline-axis.js', 'workspace-custom-timelines.js', 'workspace-parallel-timeline.js',
+  'timeline-membership.js', 'timeline-axis.js', 'workspace-custom-timelines.js', 'workspace-quick-entry.js', 'workspace-parallel-timeline.js',
   'parallel-timeline.css', 'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
@@ -144,6 +144,37 @@ async function start() {
   }
   setMenu();
 
+  const pendingWrites = new Set();
+  let rendererReady;
+  let closeRequest;
+  let nextCloseId = 0;
+  let allowClose = false;
+
+  async function finishClose(request) {
+    request.accepted = true;
+    await Promise.allSettled(pendingWrites);
+    if (closeRequest !== request || !window) return;
+    allowClose = true;
+    if (request.quit) app.quit();
+    else window.close();
+  }
+
+  function requestClose(quit = false) {
+    if (closeRequest) {
+      closeRequest.quit ||= quit;
+      return;
+    }
+    const request = closeRequest = { id: ++nextCloseId, quit, accepted: false };
+    if (rendererReady && !window.webContents.isCrashed()) window.webContents.send('codex:prepareClose', request.id);
+    else void finishClose(request);
+  }
+
+  app.on('before-quit', event => {
+    if (!window || allowClose) return;
+    event.preventDefault();
+    requestClose(true);
+  });
+
   function show() {
     window = new BrowserWindow({
       width: 1060, height: 760, minWidth: 400, minHeight: 470, show: false,
@@ -156,6 +187,21 @@ async function start() {
         sandbox: true, nodeIntegration: false, contextIsolation: true, spellcheck: false
       }
     });
+    window.on('close', event => {
+      if (allowClose) return;
+      event.preventDefault();
+      requestClose();
+    });
+    window.once('closed', () => {
+      window = undefined;
+      rendererReady = false;
+      closeRequest = undefined;
+      allowClose = false;
+    });
+    window.webContents.on('render-process-gone', () => {
+      rendererReady = false;
+      if (closeRequest && !closeRequest.accepted) void finishClose(closeRequest);
+    });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-attach-webview', event => event.preventDefault());
@@ -165,13 +211,20 @@ async function start() {
     }
   }
   let testDispatch;
-  function handle(name, handler) {
+  function handle(name, handler, writes = false) {
     ipcMain.handle('codex:' + name, async (event, ...args) => {
       if (event.sender !== window?.webContents || event.senderFrame !== window.webContents.mainFrame ||
         event.senderFrame.url !== homePage) return { error: 'unsafe' };
       try {
+        if (writes && closeRequest?.accepted) return { error: 'unsafe' };
         const dispatch = () => handler(...args);
-        return { value: await (testDispatch ? testDispatch(name, dispatch) : dispatch()) };
+        const job = Promise.resolve(testDispatch ? testDispatch(name, dispatch, args) : dispatch());
+        if (writes) pendingWrites.add(job);
+        try {
+          return { value: await job };
+        } finally {
+          if (writes) pendingWrites.delete(job);
+        }
       } catch (error) {
         if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
         const code = publicErrors.has(error.code) ? error.code : issue(error);
@@ -179,32 +232,26 @@ async function start() {
       }
     });
   }
+  handle('closeReady', () => { rendererReady = true; });
+  handle('finishClose', (id, accepted) => {
+    if (closeRequest?.id !== id || closeRequest.accepted || typeof accepted !== 'boolean') return;
+    if (accepted) void finishClose(closeRequest);
+    else closeRequest = undefined;
+  });
   let pickDirectory = options => dialog.showOpenDialog(window, options);
   let confirmReset = options => dialog.showMessageBox(window, options);
   const choose = async (title, defaultPath) => {
     const result = await pickDirectory({ title: label(title), defaultPath, properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
   };
-  for (const name of ['shelf', 'relink', 'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter',
-    'setupDefault', 'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'addBook',
-    'removeBook', 'changeCodex', 'migration', 'migrate']) {
+  for (const name of ['shelf', 'records', 'boundBook', 'boundChapter', 'openStory', 'closeStory',
+    'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration']) {
     handle(name, (...args) => run(name, ...args));
   }
-  const workspaceWrites = new Set();
-  handle('saveWorkspace', async (...args) => {
-    const write = run('saveWorkspace', ...args);
-    workspaceWrites.add(write);
-    try {
-      await write;
-    } finally {
-      workspaceWrites.delete(write);
-    }
-  });
-  app.on('will-quit', event => {
-    if (!workspaceWrites.size) return;
-    event.preventDefault();
-    void Promise.allSettled(workspaceWrites).then(() => app.quit());
-  });
+  for (const name of ['relink', 'changeRecord', 'saveEntity', 'setupDefault', 'addBook', 'removeBook',
+    'changeCodex', 'migrate', 'saveWorkspace']) {
+    handle(name, (...args) => run(name, ...args), true);
+  }
   handle('resetSettings', async () => {
     if (!(await run('shelf')).recovery?.canReset) return;
     const { response } = await confirmReset({
@@ -212,7 +259,7 @@ async function start() {
       buttons: [label('cancel'), label('resetSettings')], defaultId: 0, cancelId: 0
     });
     if (response === 1) return run('resetSettings');
-  });
+  }, true);
   for (const name of ['language', 'theme']) {
     handle(name, async value => {
       await run(name, value);
@@ -222,25 +269,32 @@ async function start() {
         window.setBackgroundColor(theme === 'light' ? '#efede8' : '#191919');
       }
       setMenu();
-    });
+    }, true);
   }
   handle('chooseCodex', async () => {
     const location = await choose('chooseCodex', await run('setupLocation'));
     if (location) return run('chooseCodex', location);
-  });
+  }, true);
   handle('chooseSource', async existingId => {
     const location = await choose('chooseSource', documents);
     if (location) return run('selectSource', location, existingId);
-  });
+  }, true);
   show();
 
   if (testing) {
     const { smoke } = await import('../../test/desktop-smoke.js');
+    const keepAlive = event => event.preventDefault();
+    app.on('will-quit', keepAlive);
     await smoke(window, () => window.loadURL(homePage), run,
       picker => { pickDirectory = picker; }, confirm => { confirmReset = confirm; },
       dispatch => { testDispatch = dispatch; });
     console.log(`Electron ${process.versions.electron}`);
-    app.exit(0);
+    app.removeListener('will-quit', keepAlive);
+    if (!window) app.quit();
+    else {
+      await Promise.allSettled(pendingWrites);
+      app.exit(0);
+    }
   }
   app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) show(); });
 }

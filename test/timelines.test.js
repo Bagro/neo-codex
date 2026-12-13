@@ -38,7 +38,7 @@ test('timeline records use additive schema, deterministic bytes, ownership and a
   const read = async (collection, id) => (await primary.records(a))[collection].find(item => item.id === id);
   const event = await save('entities', eventFields('Founding'));
   const otherEvent = await save('entities', eventFields('Foreign'), undefined, b);
-  const character = await save('entities', { name: 'Fjord Pilot', type: 'character', aliases: [], description: '', bookIds: [] });
+  const character = await save('entities', { name: 'Channel Cartographer', type: 'character', aliases: [], description: '', bookIds: [] });
   const id = await save('timelines', manual('My history'));
   const other = await save('timelines', manual('Next', [event], '4'));
   assert.deepEqual((await read('timelines', id)).entryIds, []);
@@ -112,9 +112,9 @@ test('explicit manuscript and event memberships survive association, relink, and
 
 test('projection uses live aliases, event associations, manual additions and stable identities', () => {
   const bookId = 'book';
-  const character = { id: 'pilot', type: 'character', name: 'Åsa Berg', aliases: ['Fjord Pilot'], bookIds: [] };
+  const character = { id: 'pilot', type: 'character', name: 'Åsa Berg', aliases: ['Channel Cartographer'], bookIds: [] };
   const unrelated = { id: 'harbour', type: 'location', name: 'Harbour', aliases: [], bookIds: [bookId] };
-  const scene = { blocks: ['The Fjord Pilot’s log was on the desk.'], position: 0, sectionIds: ['one'] };
+  const scene = { blocks: ['The Channel Cartographer’s log was on the desk.'], position: 0, sectionIds: ['one'] };
   const chapter = { chapter: { id: 'ch' }, blocks: scene.blocks, scenes: [scene] };
   const index = indexScenes({ bookId, chapters: [chapter] });
   const indexes = new Map([[bookId, index]]);

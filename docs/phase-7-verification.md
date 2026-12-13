@@ -1,6 +1,26 @@
 # Phase 7 verification and owner evaluation
 
-The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13eff0`. Phase 7 supports planning before a manuscript exists and using the same events as references while writing. Following the filter fix in `26e1b0b`, the Timeline workspace was refined for streamlined inline chronological outlining and uncluttered navigation, and is ready for hands-on owner evaluation. [Architecture](architecture.md#custom-and-parallel-timelines)
+The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13eff0`. Phase 7 supports planning before a manuscript exists and using the same events as references while writing. Following the filter fix in `26e1b0b`, the Timeline workspace was refined for streamlined inline chronological outlining and uncluttered navigation, and the owner approved the Timeline UI and interaction design. Final technical closure awaits targeted independent re-review and final owner approval. [Architecture](architecture.md#custom-and-parallel-timelines)
+
+## Independent technical review
+
+The independent review of `896b046` returned **REVISION REQUIRED**. It reproduced a Relationships filter renderer crash and identified a duplicate-event path after a catalog reload failure. It also found that normal closure bypassed draft safeguards and reported one failed manuscript restore out of four desktop runs. The review passed all 69 unit tests and reported 11 moderate development dependency findings and zero production findings.
+
+### Relationships filter and search
+
+The new Chromium pointer test on the original Relationships handler opened the disclosure and pressed checkbox label text. The renderer exited with `reason: 'crashed', exitCode: 5`. As in `26e1b0b`, a label press could blur the summary without a new focus target. Closing the disclosure during that transition removed the hit target while Chromium was processing the press. The corrected handler closes on focus moving to a known outside target. Outside clicks dismiss after the press and Escape returns focus to the summary. Native pointer toggles also exposed stale connector paths after relayout. Redrawing now replaces the previous paths.
+
+A separate pre-fix run reached the Relationships search and showed the original handler dismissing the no-results message when its nonfocusable text was pressed. The search now uses the same focus-loss rule and post-press outside dismissal. The regression covers pressing the no-results text, selecting a result with a real pointer and using the existing keyboard search path. The other focus-loss handlers were checked. Timeline already uses guarded disclosure dismissal, the workspace tabs only update their tab indices, comboboxes retain focus when pressing an option and defer other blur cleanup, and record field blur schedules or starts saves.
+
+### Quick-entry recovery
+
+The event write, membership write and catalog refresh are separate stages. A failed event write retains the draft. A membership failure retains the saved event ID and only retries the membership and subsequent refresh. After both writes succeed, a failed refresh retains the same ID and offers a reload-only retry. The saved title, date and time remain visible during recovery. The injected-failure test fails the refresh twice after successful writes and asserts one event write, one membership write, the original UUID and exactly one occurrence of that UUID in the target timeline.
+
+### Shutdown and preferences
+
+Ordinary window closure and application quit wait for queued authored writes and reuse the workspace draft checks. A submission that writes several records in sequence can finish all its writes before closing. The author can cancel and resume an unsaved entity or quick-entry draft. Leaving a pending membership after confirmation keeps the event in Main Timeline and Events. The macOS window-close test checks that closing the window leaves the process available, and the application-quit tests exercise cancellation and confirmed exit separately. The app captures current machine-local preferences before allowing closure and waits for accepted mutation requests. See the [close and quit lifecycle](architecture.md#orderly-window-close-and-application-quit).
+
+The original parallel viewport could lose a last zoom or pan if quit occurred before its scheduled animation-frame callback submitted the preference. A scratch run of `896b046` held that frame and used ordinary Electron quit. The saved span stayed at about 392.4 minutes after a second zoom. The regression with the fix uses the same held frame and checks the smaller span on disk immediately after closure. The manuscript regression also holds the final selection and filter IPC write across the quit request, then verifies its publication and restores the same selection and filter in a new Electron process. The review's specific intermittent manuscript restart failure was not independently isolated to the frame-scheduling gap. The manuscript test also waits for the actual loading status to clear before pressing filters.
 
 ## Try it locally
 
@@ -13,6 +33,7 @@ The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13e
 ## Verification
 
 - `npm test` passed **69 unit tests**. Coverage includes additive persistence, ownership, revision conflicts, failed publication, missing references, deletion preserving authorship, manuscript relinking, mention aliases and event associations, precision and viewport calculations, and stable ordering, including independently created positions that tie.
+- Finalization retained all **23 baseline desktop scenarios** and added **3 shutdown scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. All **26 scenarios** passed in two complete finalization runs, including real-pointer and keyboard coverage, failure injection, orderly close and quit, preference restoration and the existing authored-data and NEO source integrity checks. Each run used disposable libraries and application profiles.
 - The initial desktop sweep passed **22 Electron scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. It covered timeline authoring, membership, standalone event planning, write-failure recovery, comparison controls, keyboard focus, Chromium accessibility-tree semantics, themes, languages and restart restoration. The filter-label regression below escaped that sweep.
 - `npm audit` reported 11 moderate development-only packaging dependency findings. `npm audit --omit=dev` reported zero vulnerabilities. The dependency and packaging configurations are unchanged.
 
@@ -36,7 +57,7 @@ After the filter correction and UI/UX refinement, the complete suites passed **6
 
 ## Measurements
 
-The renderer benchmark in `test/desktop-timeline-measure.js` uses production chart code and synthetic chronology. It times opening through the next animation frame and layout read, then times a keyboard pan one frame after zooming. Five samples per case follow three warm-up runs. Entry counts are unique before track overlap. The samples include long titles and undated entries. Timings include animation-frame scheduling and exclude filesystem I/O, manuscript indexing and initial record loading.
+The renderer benchmark in `test/desktop-timeline-measure.js` uses production chart code and synthetic chronology. It times opening through the next animation frame and layout read, then times a keyboard pan one frame after zooming. Five samples per case follow three warm-up runs. Entry counts are unique before track overlap. The samples include long titles and undated entries. Timings include animation-frame scheduling and exclude filesystem I/O, manuscript indexing, manuscript projection and mention matching, and initial record loading.
 
 | Synthetic chronology | Tracks | Fit markers | Open median / max | Pan median / max |
 | --- | ---: | ---: | ---: | ---: |
@@ -46,7 +67,7 @@ The renderer benchmark in `test/desktop-timeline-measure.js` uses production cha
 
 ## Screenshots
 
-All views use disposable Electron libraries and profiles.
+All ten views were checked for public repository use. They use synthetic story data, disposable Electron libraries and disposable profiles. The connected Timeline and Relationships captures were regenerated after sanitizing their shared fixture.
 
 | View | Capture |
 | --- | --- |
@@ -62,6 +83,8 @@ All views use disposable Electron libraries and profiles.
 
 - The Gregorian range is **0001-01-01 through 9999-12-31**, with optional **HH:mm** wall-clock precision. BCE, year zero, five-digit years and fictional calendars are outside the current date model. Date-only shading indicates possible placement within a day. There are no durations.
 - Extremely dense or coincident entries still cluster at maximum zoom. Click a cluster for paginated details with full titles. The chart draws connectors for shared visible single markers. Labels can truncate in tight space. Find results show the first 50 matches and accept a more specific query.
-- Parallel plotting bounds the number of visible marker controls using clusters and zoom, but still indexes selected tracks in memory. Individual chronological lists use the existing full list rendering. Manuscript mentions depend on availability and the existing index refresh behavior. Refresh the workspace after external manuscript changes.
-- A custom-timeline event save writes the event first and membership second. A failed membership write leaves the event saved and offers a retry for the same ID. If the process exits between writes, the event remains in Main and Events for later addition.
+- Concurrent Git edits to the same timeline's sorted `entryIds` can merge or require ordinary Git conflict resolution. Conflict markers are reported as a record conflict, while unrelated records remain usable.
+- Entity-based timeline membership searches the available manuscripts in the whole Codex. The list's entity filter respects the entity's book associations and can exclude a mention that qualifies for timeline membership.
+- Parallel plotting bounds visible marker controls with clusters and zoom and indexes selected tracks in memory. The independent review's separate synthetic Node projection test used 3,000 scenes of 30 blocks each. Mention matching took about 22 ms for one track, 75 ms for four and 136 ms for eight. The chart benchmark excludes that projection cost. Individual lists still render their full chronology. Manuscript mentions depend on source availability and index refresh. Refresh the workspace after external manuscript changes.
+- Event and membership writes are sequential. If the process is interrupted between those writes, the saved event remains in Main Timeline and Events for later addition. Orderly closure waits for an in-progress save. Forced termination, operating-system crashes and power loss are outside that protection.
 - Native CachyOS and Windows acceptance and manual screen-reader testing remain open. Local macOS and CachyOS packaging are carried forward without a Phase 7 packaging change.

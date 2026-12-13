@@ -8,5 +8,12 @@ const operations = [
 ];
 contextBridge.exposeInMainWorld('codex', {
   ...Object.fromEntries(operations.map(name => [name, (...args) => ipcRenderer.invoke('codex:' + name, ...args)])),
-  onMenu: handler => { ipcRenderer.on('codex:menu', (_event, name, value) => handler(name, value)); }
+  onMenu: handler => { ipcRenderer.on('codex:menu', (_event, name, value) => handler(name, value)); },
+  onCloseRequest: handler => {
+    ipcRenderer.on('codex:prepareClose', async (_event, id) => {
+      const accepted = await Promise.resolve().then(handler).catch(() => false);
+      await ipcRenderer.invoke('codex:finishClose', id, accepted === true);
+    });
+    return ipcRenderer.invoke('codex:closeReady');
+  }
 });

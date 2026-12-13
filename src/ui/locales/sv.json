@@ -261,6 +261,8 @@
   "timelineReorder": "Flytta tidslinje",
   "timelineDelete": "Ta bort tidslinje",
   "timelineConfirmDelete": "Ta bort ”{name}”? Händelser, manuskriptreferenser och datum behålls.",
+  "dismiss": "Stäng",
+  "timelineQuickReloadFailed": "Händelsen sparades. Arbetsytan kunde inte uppdateras.",
   "timelineAssociationFailed": "Händelsen sparades. Det gick inte att lägga till den i tidslinjen.",
   "timelineRetryAssociation": "Försök lägga till i tidslinjen igen",
   "timelineLeaveUnlinked": "Händelsen sparades. Du kan försöka igen nu eller lägga till den i en tidslinje senare från Händelser.",

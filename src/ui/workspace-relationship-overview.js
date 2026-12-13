@@ -61,7 +61,8 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       summary.focus();
     });
     menu.addEventListener('focusout', event => {
-      if (!menu.contains(event.relatedTarget)) menu.open = false;
+      // A label press can blur the summary without a new focus target.
+      if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
     });
 
     function checkbox(parent, label, changed) {
@@ -104,7 +105,7 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
     results.hidden = true;
     searchBox.append(search, results);
     searchBox.addEventListener('focusout', event => {
-      if (!searchBox.contains(event.relatedTarget)) results.hidden = true;
+      if (event.relatedTarget && !searchBox.contains(event.relatedTarget)) results.hidden = true;
     });
     search.addEventListener('focus', () => { results.hidden = !foldText(query); });
     search.addEventListener('input', () => {
@@ -284,6 +285,7 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       controls.hidden = viewport.hidden = !cards.size;
       empty.hidden = Boolean(cards.size);
       empty.textContent = t(graph.nodes.length ? 'mapNoVisibleEntities' : 'mapEmptyCodex');
+      lines.replaceChildren();
       scene.replaceChildren(lines, ...renderedEdges.flatMap(edge => edge.elements.filter(Boolean)), ...elements);
       scene.style.zoom = '1';
       layout = layoutRelationshipOverview(
@@ -355,6 +357,10 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       title.focus({ preventScroll: true });
     }
 
+    function dismissOutside(event) {
+      if (!menu.contains(event.target)) menu.open = false;
+      if (!searchBox.contains(event.target)) results.hidden = true;
+    }
     panel.addEventListener('keydown', event => {
       if (event.key === 'Escape' && cards.has(selected)) {
         select(undefined);
@@ -404,11 +410,13 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
     return {
       panel,
       capture() {
+        document.removeEventListener('click', dismissOutside, true);
         resize.disconnect();
         if (!viewport.isConnected || viewport.hidden) return;
         view = fitted ? undefined : { zoom, left: viewport.scrollLeft, top: viewport.scrollTop };
       },
       restore() {
+        document.addEventListener('click', dismissOutside, true);
         resize.observe(viewport);
         if (!layout) render();
         if (!view) fit();
@@ -418,7 +426,10 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
           viewport.scrollTo(view.left, view.top);
         }
       },
-      dispose() { resize.disconnect(); }
+      dispose() {
+        document.removeEventListener('click', dismissOutside, true);
+        resize.disconnect();
+      }
     };
   }
 

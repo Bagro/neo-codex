@@ -8,6 +8,7 @@ import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
 import { checkRelationshipOverview } from './desktop-relationship-overview.js';
+import { checkShutdown } from './desktop-shutdown.js';
 import { checkTimelines } from './desktop-timelines.js';
 import { checkRelationshipMap } from './desktop-relationship-map.js';
 
@@ -58,7 +59,7 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
     assert.deepEqual(unexpectedErrors, []);
     assert.deepEqual(exceptions, []);
   } catch (error) {
-    const observed = rendererExit || await evaluate(`({
+    const observed = rendererExit || await Promise.resolve().then(() => evaluate(`({
       url: location.href,
       readyState: document.readyState,
       heading: document.querySelector('.codex-book-title, h1')?.textContent,
@@ -74,11 +75,11 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
       decodedImages: [...document.images].filter(image => image.naturalWidth).length,
       canvases: document.querySelectorAll('canvas').length,
       scenes: document.querySelectorAll('.scene').length
-    })`).catch(error => ({ unavailable: error.message }));
+    })`)).catch(error => ({ unavailable: error.message }));
     throw new Error(`${error.message}\nObserved desktop state:\n` +
       JSON.stringify({ observed, messages, exceptions, remoteRequests }, null, 2), { cause: error });
   } finally {
-    if (debuggerApi.isAttached()) debuggerApi.detach();
+    if (!contents.isDestroyed() && debuggerApi.isAttached()) debuggerApi.detach();
   }
 }
 
@@ -145,6 +146,11 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await clickAria(story);
     await until("document.querySelector('.codex-tab')");
   };
+  if (scenario.startsWith('shutdown-')) {
+    await checkShutdown({ scenario, evaluate, until, click, clickAria, run, window, setDispatch });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario.startsWith('phase7-')) {
     await checkTimelines({ scenario, evaluate, until, click, clickAria, menu, run, window, setDispatch });
     assert.deepEqual(remoteRequests, []);

@@ -26,7 +26,7 @@ test('events, directional relationships and dates persist independently of NEO w
   const get = async (collection, id) => (await run('records'))[collection].find(item => item.id === id);
   const entity = (type, name) => ({ type, name, aliases: [], description: '', bookIds: [] });
   const a = await save('entities', entity('character', 'Nils'));
-  const b = await save('entities', { ...entity('character', 'Sanna'), birthDate: '1904-02-29' });
+  const b = await save('entities', { ...entity('character', 'Mira'), birthDate: '1904-02-29' });
   const location = await save('entities', entity('location', 'Harbour'));
   const object = await save('entities', entity('object', 'Ledger'));
   const legacyFile = path.join(codex, 'entities', a + '.json');

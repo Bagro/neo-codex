@@ -96,6 +96,18 @@ try {
   const planningAfter = await tree(planningLibrary);
   await launch('phase7-returning', planningProfile, async () => assert.deepEqual(await tree(planningLibrary), planningAfter));
 
+  const shutdownLibrary = path.join(root, 'Shutdown Codex Library');
+  await cp(planningLibrary, shutdownLibrary, { recursive: true });
+  for (const scenario of ['shutdown-window', 'shutdown-timeline-writes', 'shutdown-quit']) {
+    const shutdownProfile = path.join(root, scenario);
+    await mkdir(shutdownProfile);
+    await writeFile(path.join(shutdownProfile, 'settings.json'), JSON.stringify({
+      version: 1, codex: shutdownLibrary, paths: {}, language: 'en', theme: 'paper'
+    }));
+    await launch(scenario, shutdownProfile);
+  }
+  assert.deepEqual(await tree(planningLibrary), planningAfter);
+
   await launch('standalone', path.join(root, 'standalone-profile'));
   await rm(path.join(documents, 'NEO Codex Library'), { recursive: true });
   await fixture(path.join(documents, 'NEO Library'));
@@ -284,7 +296,7 @@ try {
   await mkdir(overviewProfile);
   const overviewRun = await workspace(overviewProfile, overviewDocuments, { standalone: true });
   await overviewRun('setupDefault');
-  const overviewId = await overviewRun('changeCodex', null, 'East Sound');
+  const overviewId = await overviewRun('changeCodex', null, 'Copper Inlet');
   const outsideId = await overviewRun('changeCodex', null, 'Outside story');
   await overviewRun('changeCodex', null, 'Empty story');
   await overviewRun('openStory', outsideId);
@@ -298,12 +310,12 @@ try {
   await overviewRun('addBook', 'book-forest');
   const [bookA, bookB] = (await overviewRun('records')).books.map(({ id }) => id);
   const addOverview = (type, name, extra) => overviewEntity(overviewId, type, name, extra);
-  const bengt = await addOverview('character', 'Bengt', { bookIds: [bookA] });
-  const sanna = await addOverview('character', 'Sanna', { bookIds: [bookB], aliases: ['Fjord Pilot'] });
-  const harbor = await addOverview('location', 'East Sound Harbour');
+  const ivo = await addOverview('character', 'Ivo', { bookIds: [bookA] });
+  const mira = await addOverview('character', 'Mira', { bookIds: [bookB], aliases: ['Channel Cartographer'] });
+  const harbor = await addOverview('location', 'Copper Inlet Harbour');
   const compass = await addOverview('object', 'Brass compass');
   const rescue = await addOverview('event', 'Rescue at dusk', { manuscriptIds: [] });
-  const visitor = await addOverview('character', 'Astrid');
+  const visitor = await addOverview('character', 'Tavi');
   const tower = await addOverview('location', 'Signal tower');
   const notebook = await addOverview('object', 'Signal log');
   await addOverview('event', 'Solitary entry', { manuscriptIds: [] });
@@ -311,16 +323,16 @@ try {
   const unavailableOverview = await addOverview('object', 'Unavailable object');
   const relate = (a, b, descriptions = {}) => overviewRun('changeRecord', overviewId, 'relationships', null, null,
     { entityIds: [a, b], descriptions });
-  await relate(bengt, sanna, { [bengt]: 'Fru', [sanna]: 'Make' });
-  await relate(bengt, sanna, { [bengt]: 'Navigator', [sanna]: 'Captain' });
-  await relate(bengt, sanna);
-  await relate(bengt, harbor, { [bengt]: 'Home port' });
-  await relate(bengt, compass, { [compass]: 'Owner' });
-  await relate(sanna, rescue, { [rescue]: 'Witness' });
+  await relate(ivo, mira, { [ivo]: 'Mentor', [mira]: 'Rival' });
+  await relate(ivo, mira, { [ivo]: 'Navigator', [mira]: 'Captain' });
+  await relate(ivo, mira);
+  await relate(ivo, harbor, { [ivo]: 'Home port' });
+  await relate(ivo, compass, { [compass]: 'Owner' });
+  await relate(mira, rescue, { [rescue]: 'Witness' });
   await relate(harbor, rescue, { [harbor]: 'Scene of the rescue' });
   await relate(visitor, tower, { [visitor]: 'Lookout' });
   await relate(tower, notebook, { [notebook]: 'Stored here' });
-  await relate(sanna, missingOverview, { [sanna]: 'Last sighting' });
+  await relate(mira, missingOverview, { [mira]: 'Last sighting' });
   await relate(notebook, unavailableOverview);
   await unlink(path.join(overviewLibrary, 'entities', missingOverview + '.json'));
   const unavailableFile = path.join(overviewLibrary, 'entities', unavailableOverview + '.json');
@@ -336,7 +348,7 @@ try {
 
   await writeFile(unavailableFile, validOverviewRecord);
   const timelineChapter = path.join(path.dirname(night), 'ch-b.html');
-  await writeFile(timelineChapter, (await readFile(timelineChapter, 'utf8')) + '<p>The Fjord Pilot’s report reached the harbour.</p>');
+  await writeFile(timelineChapter, (await readFile(timelineChapter, 'utf8')) + '<p>The Channel Cartographer’s report reached the harbour.</p>');
   await launch('phase7-manuscript', overviewProfile);
   const timelinesAfter = await tree(overviewLibrary);
   await launch('phase7-manuscript-returning', overviewProfile, async () => {

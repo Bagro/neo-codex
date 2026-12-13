@@ -53,7 +53,7 @@ The new checks cover edge length and direction, parallel curves, long descriptio
 
 ## Screenshots
 
-Set `NEO_CODEX_TEST_SCREENSHOTS` to an output directory when running `npm run test:desktop` to regenerate the captures. The original Phase 6 captures use the disposable East Sound fixture, which shows relationships across two member books, a separate network, and missing and unavailable endpoints.
+Set `NEO_CODEX_TEST_SCREENSHOTS` to an output directory when running `npm run test:desktop` to regenerate the captures. The Phase 6 captures were regenerated from the disposable Copper Inlet fixture. It shows relationships across two member books, a separate network, and missing and unavailable endpoints.
 
 - [Overview in Paper](phase-6-screenshots/overview-paper.png)
 - [Search result and selection in Paper](phase-6-screenshots/overview-paper-selection.png)

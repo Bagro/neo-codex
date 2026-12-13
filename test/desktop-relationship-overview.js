@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pressPointer } from './desktop-pointer.js';
 import { measureRelationshipOverview } from './desktop-relationship-overview-measure.js';
 
 export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, run, window }) {
@@ -35,7 +36,7 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   const inspectSelection = () => evaluate(`[...${cards}].find(el => el.classList.contains('is-selected'))
     ?.querySelector('button').firstChild.textContent`);
 
-  await clickAria('East Sound');
+  await clickAria('Copper Inlet');
   await until("document.querySelector('.codex-tab:not(:disabled)')");
   if (scenario.endsWith('returning')) {
     await until(panel);
@@ -55,7 +56,7 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   }
 
   await command('Emulation.setFocusEmulationEnabled', { enabled: true });
-  await click('Bengt');
+  await click('Ivo');
   assert.equal((await run('records')).books.length, 2);
   await evaluate(`(() => {
     const input = document.querySelector('.entry-name-input');
@@ -71,6 +72,20 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   await evaluate("document.querySelector('.modal-backdrop .btn-danger').click()");
   await until(panel);
 
+  const pointer = selector => pressPointer(evaluate, command, '.relationship-overview ' + selector);
+  await pointer('.story-filter summary');
+  await until(`${panel}.querySelector('.story-filter[open]')`);
+  await pointer('.story-filter label:last-child span');
+  await until(`${panel}.querySelector('.story-filter[open] label:last-child input:not(:checked)')`);
+  await pointer('.story-filter label:last-child span');
+  await until(`${panel}.querySelector('.story-filter[open] label:last-child input:checked')`);
+  await key('Escape', 27);
+  await until(`!${panel}.querySelector('.story-filter[open]')`);
+  assert.equal(await evaluate(`document.activeElement === ${panel}.querySelector('summary')`), true);
+  await pointer('.story-filter summary');
+  await pressPointer(evaluate, command, '.codex-book-title');
+  await until(`!${panel}.querySelector('.story-filter[open]')`);
+
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].slice(3, 6).map(el => el.textContent)"),
     ['Events', 'Relationships', 'Timeline']);
   assert.equal(await evaluate(`${cards}.length`), 10);
@@ -79,9 +94,9 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   const ids = await evaluate(`[...${cards}].map(card => [card.querySelector('.relationship-map-name').firstChild.textContent, card.dataset.entityId])`);
   const byName = new Map(ids);
   assert.deepEqual(await evaluate(`[...${scene}.querySelectorAll('.relationship-map-edge-label')]
-    .filter(label => ['Fru', 'Make'].includes(label.textContent))
+    .filter(label => ['Mentor', 'Rival'].includes(label.textContent))
     .map(label => [label.textContent, label.dataset.endpointId]).sort()`),
-    [['Fru', byName.get('Sanna')], ['Make', byName.get('Bengt')]]);
+    [['Mentor', byName.get('Mira')], ['Rival', byName.get('Ivo')]]);
 
   const endpointGap = await evaluate(`(() => {
     const label = [...${scene}.querySelectorAll('.relationship-map-edge-label')]
@@ -96,18 +111,18 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   const inspectAX = async () => {
     const { root } = await command('DOM.getDocument');
     const { nodeId } = await command('DOM.querySelector', { nodeId: root.nodeId,
-      selector: `.relationship-overview [data-entity-id="${byName.get('Bengt')}"] button` });
+      selector: `.relationship-overview [data-entity-id="${byName.get('Ivo')}"] button` });
     const { nodes: [item] } = await command('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
     return item.description.value;
   };
-  assert.match(await inspectAX(), /Bengt describes Sanna as “Fru”\./u);
-  assert.match(await inspectAX(), /Sanna describes Bengt as “Make”\./u);
+  assert.match(await inspectAX(), /Ivo describes Mira as “Mentor”\./u);
+  assert.match(await inspectAX(), /Mira describes Ivo as “Rival”\./u);
   assert.match(await inspectAX(), /Relationship without a description/u);
   await capture('overview-paper.png');
 
   const baseline = await geometry();
-  await evaluate(graphButton('Bengt') + '.click()');
-  assert.equal(await inspectSelection(), 'Bengt');
+  await evaluate(graphButton('Ivo') + '.click()');
+  assert.equal(await inspectSelection(), 'Ivo');
   assert.ok(await evaluate(`${cards}.length > ${scene}.querySelectorAll('.relationship-map-card:not(.is-muted)').length`));
   assert.equal(await evaluate(`${scene}.querySelectorAll('path.is-incident').length`), 5);
   await click('Clear selection');
@@ -116,23 +131,33 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   await check('.overview-filters', 'Show descriptions');
   assert.equal(await evaluate(`getComputedStyle(${scene}.querySelector('.relationship-map-edge-label')).visibility`), 'hidden');
   assert.deepEqual(await geometry(), baseline);
-  assert.match(await inspectAX(), /“Fru”/u);
+  assert.match(await inspectAX(), /“Mentor”/u);
   await check('.overview-filters', 'Show descriptions');
 
   await query('never matches');
   assert.match(await evaluate(`${panel}.querySelector('.overview-results').textContent`), /No visible entities/u);
-  await query('fjord pilot');
-  assert.equal(await evaluate(`${scene}.querySelector('.is-match button').firstChild.textContent`), 'Sanna');
+  await pointer('.overview-results p');
+  await until(`${panel}.querySelector('.overview-results:not([hidden]) p')`);
+  await pointer('.overview-filters > label span');
+  await until(`${panel}.querySelector('.overview-results[hidden]')`);
+  await check('.overview-filters', 'Show descriptions');
+
+  await query('channel cartographer');
+  await pointer('.overview-results button');
+  assert.equal(await inspectSelection(), 'Mira');
+  await click('Clear selection');
+  await query('channel cartographer');
+  assert.equal(await evaluate(`${scene}.querySelector('.is-match button').firstChild.textContent`), 'Mira');
   await key('ArrowDown', 40);
   await key('Enter', 13);
-  assert.equal(await inspectSelection(), 'Sanna');
-  assert.equal(await evaluate(`document.activeElement === ${graphButton('Sanna')}`), true);
+  assert.equal(await inspectSelection(), 'Mira');
+  assert.equal(await evaluate(`document.activeElement === ${graphButton('Mira')}`), true);
   assert.equal(await evaluate("getComputedStyle(document.activeElement).outlineStyle !== 'none'"), true);
   assert.deepEqual(await geometry(), baseline);
   assert.equal(await evaluate(`(() => {
     const view = ${viewport};
     const area = view.getBoundingClientRect();
-    const card = ${graphButton('Sanna')}.closest('article').getBoundingClientRect();
+    const card = ${graphButton('Mira')}.closest('article').getBoundingClientRect();
     return Math.abs(area.left + view.clientWidth / 2 - card.left - card.width / 2) <= 2 &&
       Math.abs(area.top + view.clientHeight / 2 - card.top - card.height / 2) <= 2;
   })()`), true);
@@ -140,10 +165,10 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   const state = () => evaluate(`[${scene}.style.zoom, ${viewport}.scrollLeft, ${viewport}.scrollTop]`);
   const before = await state();
   await key('Enter', 13);
-  await until("document.querySelector('.entry-name-input')?.value === 'Sanna'");
+  await until("document.querySelector('.entry-name-input')?.value === 'Mira'");
   assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), false);
   await click('Relationships');
-  assert.equal(await inspectSelection(), 'Sanna');
+  assert.equal(await inspectSelection(), 'Mira');
   assert.deepEqual(await state(), before);
   await click('Clear selection');
   await query('');
@@ -186,13 +211,13 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   assert.deepEqual(await geometry(), baseline);
   menu('View', 'Interface language', 'Svenska');
   await until("document.querySelector('#codex-tab-relationships').textContent === 'Relationer'");
-  assert.match(await inspectAX(), /Bengt beskriver Sanna som ”Fru”\./u);
+  assert.match(await inspectAX(), /Ivo beskriver Mira som ”Mentor”\./u);
   await capture('overview-light-sv.png');
   menu('Visa', 'Gränssnittsspråk', 'English');
   await until("document.documentElement.lang === 'en'");
 
-  await evaluate(graphButton('Sanna') + ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))");
-  await until("document.querySelector('.entry-name-input')?.value === 'Sanna'");
+  await evaluate(graphButton('Mira') + ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))");
+  await until("document.querySelector('.entry-name-input')?.value === 'Mira'");
   assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), false);
   await click('View map');
   await until("document.querySelector('.relationship-map .relationship-map-edge-label')");

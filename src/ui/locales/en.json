@@ -261,6 +261,8 @@
   "timelineReorder": "Move timeline",
   "timelineDelete": "Delete timeline",
   "timelineConfirmDelete": "Delete “{name}”? Its events, manuscript references and dates are kept.",
+  "dismiss": "Dismiss",
+  "timelineQuickReloadFailed": "The event was saved. The workspace could not be refreshed.",
   "timelineAssociationFailed": "The event was saved. Its timeline membership could not be saved.",
   "timelineRetryAssociation": "Retry timeline membership",
   "timelineLeaveUnlinked": "The event was saved. You can retry now or add it to a timeline later from Events.",

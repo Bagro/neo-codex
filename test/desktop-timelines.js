@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { app } from 'electron';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
+import { pressPointer } from './desktop-pointer.js';
 import { tree } from './fixture.js';
 import { measureTimeline } from './desktop-timeline-measure.js';
 
@@ -14,19 +17,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   const readSettings = async () => JSON.parse(await readFile(settingsPath, 'utf8'));
   const command = (method, params) => window.webContents.debugger.sendCommand(method, params);
   await command('Emulation.setFocusEmulationEnabled', { enabled: true });
-  const pointer = async selector => {
-    const { x, y, hit } = await evaluate(`(() => {
-      const target = document.querySelector(${JSON.stringify(selector)});
-      target.scrollIntoView({ block: 'nearest' });
-      const rect = target.getBoundingClientRect();
-      const x = Math.round(rect.left + rect.width / 2);
-      const y = Math.round(rect.top + rect.height / 2);
-      return { x, y, hit: target.contains(document.elementFromPoint(x, y)) };
-    })()`);
-    assert.ok(hit, selector);
-    await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x, y });
-    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x, y });
-  };
+  const pointer = selector => pressPointer(evaluate, command, selector);
   const filter = (dimension, open = false) => `[data-story-filter="${dimension}"]${open ? '[open]' : ''}`;
   const option = (dimension, value) => `[data-story-focus="filter-option:${dimension}:${value}"]`;
   const reset = '[data-story-focus="filter-reset"]';
@@ -41,7 +32,8 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await until(`${query(filter(dimension, true) + '.is-filtered')} && ${query(option(dimension, value))}?.checked`);
   };
   const exerciseFilters = async (id, hasEntries, connected) => {
-    await until(`${select}?.value === ${JSON.stringify(id)}`);
+    await until(`${select}?.value === ${JSON.stringify(id)} &&
+      ![...${panel}.children].some(el => el.matches('p.story-secondary') && el.textContent === 'Reading library…')`);
     const kinds = () => evaluate("[...document.querySelectorAll('.story-kind-tag')].map(tag => tag.dataset.kind)");
     const original = await kinds();
     assert.equal(original.length > 0, hasEntries);
@@ -163,12 +155,14 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await until(`${select}?.value === ${JSON.stringify(entity)} && ${query(option('kinds', 'event'))}?.checked`);
     await pointer(reset);
   };
+  const hasSavedFilter = async (id, kinds) => {
+    const { workspaces } = await readSettings();
+    return Object.values(workspaces ?? {}).flatMap(Object.values)
+      .some(({ timeline }) => timeline.selected === id && JSON.stringify(timeline.kinds) === JSON.stringify(kinds));
+  };
   const assertSavedFilter = async (id, kinds) => {
     for (let attempt = 0; attempt < 120; attempt++) {
-      const { workspaces } = await readSettings();
-      const match = Object.values(workspaces ?? {}).flatMap(Object.values)
-        .some(({ timeline }) => timeline.selected === id && JSON.stringify(timeline.kinds) === JSON.stringify(kinds));
-      if (match) return;
+      if (await hasSavedFilter(id, kinds)) return;
       await delay(50);
     }
     assert.fail('Expected timeline selection and filters in disposable settings');
@@ -194,9 +188,9 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   };
 
   if (scenario === 'phase7-manuscript') {
-    await start('East Sound');
+    await start('Copper Inlet');
     await click('Timeline');
-    await until(`${select}?.value === 'main' && !document.querySelector('.story-panel .story-secondary')?.textContent.includes('Loading')`);
+    await until(`${select}?.value === 'main' && !document.querySelector('.story-panel .story-secondary')?.textContent.includes('Reading library…')`);
     assert.deepEqual((await run('records')).timelines, []);
     const manual = await create('Harbour notes');
     assert.deepEqual((await timeline('Harbour notes')).entryIds, []);
@@ -216,14 +210,14 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await evaluate("document.querySelector('.story-undated').open = true");
     await capture('manual-timeline.png');
     assert.doesNotMatch(await evaluate(panel + '.textContent'), /Remove explicit membership|Manually added/u);
-    const pilot = (await run('records')).entities.find(entity => entity.name === 'Sanna');
-    const entityBased = await create('Sanna’s chronology', pilot.id);
-    await until(`${panel}.textContent.includes('Based on Sanna')`);
+    const pilot = (await run('records')).entities.find(entity => entity.name === 'Mira');
+    const entityBased = await create('Mira’s chronology', pilot.id);
+    await until(`${panel}.textContent.includes('Based on Mira')`);
     assert.match(await evaluate(panel + '.textContent'), /Rescue at dusk/u);
     assert.match(await evaluate(panel + '.textContent'), /textual mentions|Textual mentions/u);
     before = await tree(codexPath);
     await exerciseFilters(entityBased, true, true);
-    await browseComparison(manual, entityBased, ['Main Timeline', 'Harbour notes', 'Sanna’s chronology'], false);
+    await browseComparison(manual, entityBased, ['Main Timeline', 'Harbour notes', 'Mira’s chronology'], false);
     assert.deepEqual(await tree(codexPath), before);
     await addEntry('Rescue at dusk');
     await capture('entity-timeline.png');
@@ -234,7 +228,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await until("document.querySelector('.pop-menu')");
     await click('Remove explicit membership');
     await withModal('Remove');
-    assert.deepEqual((await timeline('Sanna’s chronology')).entryIds, []);
+    assert.deepEqual((await timeline('Mira’s chronology')).entryIds, []);
     assert.match(await evaluate(panel + '.textContent'), /Rescue at dusk/u);
     await selectTimeline(manual);
     await headerMenu('Edit timeline');
@@ -250,27 +244,56 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await until(`${panel}.querySelector('h2')?.textContent === 'Manuscript structure'`);
     await openButton('.story-structure-row button', 'Add to timeline');
     await withModal('Add', () => evaluate(`[...${dialog}.querySelectorAll('label')]
-      .find(label => label.textContent === 'Sanna’s chronology').querySelector('input').click()`));
-    assert.equal((await timeline('Sanna’s chronology')).entryIds.length, 1);
+      .find(label => label.textContent === 'Mira’s chronology').querySelector('input').click()`));
+    assert.equal((await timeline('Mira’s chronology')).entryIds.length, 1);
     await click('Back to Timeline');
     await selectTimeline(manual);
     await headerMenu('Delete timeline');
     await withModal('Delete');
     assert.equal(await timeline('Harbour notes revised'), undefined);
     assert.ok((await run('records')).manuscript.some(item => item.id === first.id));
-    const emptyBasis = (await run('records')).entities.find(entity => entity.name === 'Astrid');
-    const emptyEntity = await create('Astrid’s chronology', emptyBasis.id);
+    const emptyBasis = (await run('records')).entities.find(entity => entity.name === 'Tavi');
+    const emptyEntity = await create('Tavi’s chronology', emptyBasis.id);
     before = await tree(codexPath);
     await exerciseFilters(emptyEntity, false, true);
-    await selectFilter('kinds', 'event');
-    await assertSavedFilter(emptyEntity, ['event']);
-    assert.deepEqual(await tree(codexPath), before);
+    const preferenceStarted = Promise.withResolvers();
+    const publishPreference = Promise.withResolvers();
+    let preferencePublished = false;
+    setDispatch(async (name, dispatch, args) => {
+      if (name === 'saveWorkspace' && args[2].timeline.selected === emptyEntity &&
+        args[2].timeline.kinds.join() === 'event') {
+        preferenceStarted.resolve();
+        await publishPreference.promise;
+        const result = await dispatch();
+        preferencePublished = true;
+        return result;
+      }
+      return dispatch();
+    });
+    try {
+      await selectFilter('kinds', 'event');
+      await preferenceStarted.promise;
+      const closed = new Promise(resolve => window.once('closed', () => resolve(preferencePublished)));
+      const quitting = once(app, 'will-quit');
+      app.quit();
+      await until("document.getElementById('bookshelf-view').inert");
+      assert.equal(window.isDestroyed(), false);
+      assert.equal(await hasSavedFilter(emptyEntity, ['event']), false);
+      publishPreference.resolve();
+      assert.equal(await closed, true);
+      await quitting;
+      assert.equal(await hasSavedFilter(emptyEntity, ['event']), true);
+      assert.deepEqual(await tree(codexPath), before);
+    } finally {
+      publishPreference.resolve();
+      setDispatch(undefined);
+    }
     return;
   }
 
   if (scenario === 'phase7-manuscript-returning') {
-    await start('East Sound');
-    const empty = await timeline('Astrid’s chronology');
+    await start('Copper Inlet');
+    const empty = await timeline('Tavi’s chronology');
     await until(`${select}?.value === ${JSON.stringify(empty.id)} && ${query(option('kinds', 'event'))}?.checked`);
     return;
   }
@@ -465,8 +488,9 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await selectTimeline((await timeline('Foundations')).id);
   await click('+ Add event');
   await until(query(qTitle));
-  setDispatch(name => {
+  setDispatch((name, dispatch) => {
     if (name === 'saveEntity') throw Object.assign(new Error('Synthetic quick event write failure'), { code: 'conflict' });
+    return dispatch();
   });
   await typeQuick('Failed beat');
   await set(qDate, '1930-01-05', 'change');
@@ -503,11 +527,56 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   assert.ok((await timeline('Foundations')).entryIds.includes(recovered.id));
   assert.equal((await run('records')).entities.filter(item => item.name === 'Recovered beat').length, 1);
 
+  // The event and membership both reach disk, then the catalog reload fails twice.
+  let savedEvents = 0;
+  let savedMemberships = 0;
+  let reloadFailures = 0;
+  setDispatch(async (name, dispatch, args) => {
+    if (name === 'saveEntity') ++savedEvents;
+    if (name === 'changeRecord' && args[1] === 'timelines') {
+      const result = await dispatch();
+      ++savedMemberships;
+      return result;
+    }
+    if (name === 'records' && savedMemberships && reloadFailures < 2) {
+      ++reloadFailures;
+      throw Object.assign(new Error('Synthetic quick catalog reload failure'), { code: 'conflict' });
+    }
+    return dispatch();
+  });
+  const reloadBeat = 'Reload recovery beat';
+  try {
+    await typeQuick(reloadBeat);
+    await set(qDate, '1931-03-04', 'change');
+    await set(qTime, '07:15', 'change');
+    await enterQuick();
+    const recovery = query('.timeline-quick-feedback.is-error');
+    await until(`${recovery}?.textContent.includes('The event was saved. The workspace could not be refreshed.')`);
+    assert.deepEqual(await evaluate(`[${query(qTitle)}.value, ${query(qDate)}.value, ${query(qTime)}.value]`),
+      [reloadBeat, '1931-03-04', '07:15']);
+    assert.equal(await evaluate(`${query('.timeline-quick-submit')}.disabled`), true);
+    const persisted = (await run('records')).entities.find(item => item.name === reloadBeat);
+    assert.deepEqual(persisted.moment, { date: '1931-03-04', time: '07:15' });
+    await click('Retry refresh');
+    await until(`${recovery}?.querySelector('button')?.disabled === false`);
+    assert.equal(reloadFailures, 2);
+    await click('Retry refresh');
+    await until(`${panel}.textContent.includes('Added “${reloadBeat}”')`);
+    assert.deepEqual((await run('records')).entities.filter(item => item.name === reloadBeat).map(item => item.id),
+      [persisted.id]);
+    assert.deepEqual((await timeline('Foundations')).entryIds.filter(id => id === persisted.id), [persisted.id]);
+    assert.deepEqual([savedEvents, savedMemberships], [1, 1]);
+  } finally {
+    setDispatch(undefined);
+  }
+
   // 5. Active filters hiding new entry make it discoverable and offer Reset filters.
   await selectFilter('kinds', 'chapter');
   await typeQuick('Hidden by filter');
   await enterQuick();
-  await until(`${panel}.textContent.includes('hidden by active filters')`);
+  await until(`${query('.timeline-quick-feedback')}?.textContent.includes('Hidden by filter') &&
+    ${query('.timeline-quick-feedback button')}?.disabled === false`);
+  assert.match(await evaluate(`${query('.timeline-quick-feedback')}.textContent`), /hidden by active filters/u);
   await evaluate(`${query('.timeline-quick-feedback button')}.click()`);
   await until(`${panel}.textContent.includes('Hidden by filter') && ${query(reset)}?.disabled`);
 
@@ -619,8 +688,38 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await capture('parallel-light-sv.png');
   menu('Visa', 'Gränssnittsspråk', 'English');
   await until("document.documentElement.lang === 'en'");
+  const firstZoomSaved = Promise.withResolvers();
+  setDispatch(async (name, dispatch) => {
+    const result = await dispatch();
+    if (name === 'saveWorkspace') firstZoomSaved.resolve();
+    return result;
+  });
   await click('Zoom in');
   await until("!document.querySelector('.parallel-pan').disabled");
+  await firstZoomSaved.promise;
+  setDispatch(undefined);
   if (process.env.NEO_CODEX_TEST_TIMELINE_MEASURE === '1') await measureTimeline(evaluate);
+  const savedSpan = async () => Object.values((await readSettings()).workspaces).flatMap(Object.values)[0].timeline.span;
+  const beforeCloseZoom = await savedSpan();
+  assert.ok(Number.isFinite(beforeCloseZoom));
+  // Quit before the viewport's frame-scheduled preference save can run.
+  const scheduled = await evaluate(`(() => {
+    const requestFrame = window.requestAnimationFrame;
+    let frames = 0;
+    window.requestAnimationFrame = () => ++frames;
+    try {
+      document.querySelector('[data-story-focus="parallel-in"]').click();
+    } finally {
+      window.requestAnimationFrame = requestFrame;
+    }
+    return frames;
+  })()`);
+  assert.ok(scheduled > 0);
+  assert.equal(await savedSpan(), beforeCloseZoom);
+  const closed = once(window, 'closed');
+  const quitting = once(app, 'will-quit');
+  app.quit();
+  await Promise.all([closed, quitting]);
+  assert.ok(await savedSpan() < beforeCloseZoom);
   assert.deepEqual(await tree(settings.codex), authored);
 }

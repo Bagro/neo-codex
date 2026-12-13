@@ -56,6 +56,8 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   let restoreDetailScroll;
   let captureScroll = [];
   let lastSaved;
+  let preferenceWrite;
+  let leaveCheck;
   let relationshipMap;
   const entityViews = preferences.entities;
 
@@ -88,12 +90,14 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const next = { activeView: type, entities: entityViews, timeline: story.timelinePreferences(),
       relationships: overview.preferences() };
     const serialized = JSON.stringify(next);
-    if (serialized === lastSaved) return;
+    if (serialized === lastSaved) return preferenceWrite;
     lastSaved = serialized;
-    void invoke('saveWorkspace', libraryId, codex.id, next).catch(error => {
-      if (lastSaved === serialized) lastSaved = undefined;
+    const write = invoke('saveWorkspace', libraryId, codex.id, next).catch(error => {
+      if (preferenceWrite === write) lastSaved = undefined;
       if (isVisible()) setStatus(t(error.message));
     });
+    preferenceWrite = write;
+    return write;
   }
 
   function changeSelection(id) {
@@ -531,7 +535,12 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     return Boolean(story.hasUnsavedQuickEntry?.()) || hasUnsavedEntityDraft();
   }
 
-  async function ensureCanLeave() {
+  function ensureCanLeave() {
+    leaveCheck ??= checkDrafts().finally(() => { leaveCheck = undefined; });
+    return leaveCheck;
+  }
+
+  async function checkDrafts() {
     captureScroll.forEach(capture => capture());
     persist();
     await saveQueue.idle();
@@ -627,13 +636,14 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     }
   }
 
-  function saveTimelineEvent({ name, moment, timelineId, eventId }) {
+  function saveTimelineEvent({ name, moment, timelineId, eventId, stage }) {
     const libraryId = catalog.libraryId;
     return saveQueue.run(async () => {
-      if (loadError) throw Object.assign(new Error(refreshError()), { stage: 'event' });
-      if (libraryId !== catalog.libraryId) throw Object.assign(new Error('conflict'), { stage: 'event' });
+      const failure = (error, stage, id = eventId) => Object.assign(error, { stage, eventId: id });
+      if (libraryId !== catalog.libraryId) throw failure(new Error('conflict'), stage || 'event');
       let savedId = eventId;
       if (!savedId) {
+        if (loadError) throw failure(new Error(refreshError()), 'event');
         const fields = {
           type: 'event',
           name,
@@ -647,19 +657,19 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
           const receipt = await invoke('saveEntity', libraryId, null, null, fields, null);
           savedId = receipt.id;
         } catch (error) {
-          throw Object.assign(error, { stage: 'event' });
+          throw failure(error, 'event');
         }
       }
-      if (timelineId && timelineId !== mainTimeline) {
+      if (stage !== 'reload' && timelineId && timelineId !== mainTimeline) {
         try {
           await linkTimelineEntry(libraryId, timelineId, savedId);
         } catch (error) {
           await loadCatalog({ afterWrite: true });
-          throw Object.assign(error, { stage: 'membership', eventId: savedId });
+          throw failure(error, 'membership', savedId);
         }
       }
       const loaded = await loadCatalog({ afterWrite: true });
-      if (!loaded) throw Object.assign(new Error(refreshError()), { stage: 'reload', eventId: savedId });
+      if (!loaded) throw failure(new Error(refreshError()), 'reload', savedId);
       setSaveState('saved');
       return { id: savedId };
     });
@@ -1637,7 +1647,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       tab.tabIndex = 0;
       tab.focus({ preventScroll: true });
     }
-    if (loadError && !draft) {
+    if (loadError && !draft && !story.quickEntryAwaitingReload()) {
       const warning = node('div', '', 'codex-notice');
       warning.setAttribute('role', 'status');
       warning.append(node('p', t(refreshError())),
@@ -1744,6 +1754,13 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     canLeave() {
       relationshipMap?.close();
       return relationshipMap ? false : ensureCanLeave();
+    },
+    async prepareClose() {
+      if (!(await story.finishWrites()) || !(await ensureCanLeave())) return false;
+      story.capturePreferences();
+      // Capture changes whose scroll event or animation frame has not run yet.
+      await persist();
+      return true;
     },
     pause() {
       overview.capture();

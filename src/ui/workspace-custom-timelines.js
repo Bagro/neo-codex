@@ -182,7 +182,7 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
     } });
   }
 
-  function navigation({ timeline, entries, startEvent, busy, quickEntry, canLeave = async () => true, onTimelineChange }) {
+  function navigation({ timeline, entries, startEvent, busy, quickEntry, canLeave = async () => true }) {
     const head = node('header', '', 'section-head story-panel-head custom-timeline-head');
     const actions = node('div', '', 'custom-timeline-actions');
     head.append(node('h2', t(state.parallel ? 'parallelTimelineHeading' : 'timeline')));
@@ -192,7 +192,6 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
           selector.select.value = state.selected;
           return;
         }
-        onTimelineChange?.();
         select(id);
       });
       selector.select.dataset.storyFocus = 'timeline-select';
@@ -225,7 +224,6 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
     toggleQuick.setAttribute('aria-expanded', String(Boolean(quickEntry.isOpen())));
     addAction('timelineCompare', async () => {
       if (!(await canLeave())) return;
-      onTimelineChange?.();
       state.parallel = true;
       persist();
       redraw();
@@ -271,8 +269,7 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
       }, async fields => {
         await writeTimeline(libraryId, timeline, fields);
         if (deleting) {
-          onTimelineChange?.();
-          return () => select(mainTimeline);
+            return () => select(mainTimeline);
         }
       }, { label: t(deleting ? 'delete' : 'saveRecord') });
     }, 'entry-menu-btn');

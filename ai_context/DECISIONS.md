@@ -38,6 +38,8 @@
 
 - The owner authorized Phase 7 after Phase 6 closure in `a13eff0`. Planning before manuscript creation is a core product principle. Authors explicitly create custom timelines and select comparison tracks. The permanent Main Timeline and entity-based membership are derived. [Architecture](../docs/architecture.md#custom-and-parallel-timelines)
 
+- The owner approved the Phase 7 Timeline design and authorized the final corrections after the independent review of `896b046` returned **REVISION REQUIRED**. Final closure requires targeted independent re-review and owner approval. The repository is public and committed examples, fixtures and screenshots use synthetic data. [Phase 7 verification](../docs/phase-7-verification.md) · [Repository rules](../AGENTS.md)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)

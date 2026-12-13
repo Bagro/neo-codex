@@ -284,16 +284,16 @@ test('Unicode-aware mentions handle Swedish, English, aliases, word boundaries a
 const spans = (match, text) => match(text).map(({ start, end }) => text.slice(start, end));
 
 test('characters derive first names and match genitives and possessives without surname inference', () => {
-  const entity = { ...fields('Bengt Johansson'), aliases: ['Zero Cool'] };
-  const text = "Bengt Johansson, Bengt, Zero Cool, Johanssons, Bengts, Bengt Johanssons, Zero Cools, " +
-    "Bengt's, Bengt Johansson’s, Zero Cool’s, Bengtsson, Bengt'side, Zero Coolsville, Johansson.";
+  const entity = { ...fields('Ivo Sund'), aliases: ['Zero Cool'] };
+  const text = "Ivo Sund, Ivo, Zero Cool, Sunds, Ivos, Ivo Sunds, Zero Cools, " +
+    "Ivo's, Ivo Sund’s, Zero Cool’s, Ivosson, Ivo'side, Zero Coolsville, Sund.";
   assert.deepEqual(spans(entityMentionMatcher(entity), text), [
-    'Bengt Johansson', 'Bengt', 'Zero Cool', 'Bengts', 'Bengt Johanssons', 'Zero Cools',
-    "Bengt's", 'Bengt Johansson’s', 'Zero Cool’s'
+    'Ivo Sund', 'Ivo', 'Zero Cool', 'Ivos', 'Ivo Sunds', 'Zero Cools',
+    "Ivo's", 'Ivo Sund’s', 'Zero Cool’s'
   ]);
   assert.deepEqual(entity.aliases, ['Zero Cool']);
-  assert.deepEqual(spans(entityMentionMatcher({ ...entity, aliases: ['Johansson'] }),
-    'Johansson Bengt Johansson Johanssons Johansson’s'), ['Johansson', 'Bengt Johansson', 'Johanssons', 'Johansson’s']);
+  assert.deepEqual(spans(entityMentionMatcher({ ...entity, aliases: ['Sund'] }),
+    'Sund Ivo Sund Sunds Sund’s'), ['Sund', 'Ivo Sund', 'Sunds', 'Sund’s']);
 });
 
 test('shared, single-word and Unicode character names respect word boundaries', () => {
@@ -307,8 +307,8 @@ test('shared, single-word and Unicode character names respect word boundaries', 
 });
 
 test('overlapping mentions prefer the longest span including matches starting inside an alias', () => {
-  assert.deepEqual(spans(mentionMatcher(['Bengt', 'Bengt Johansson', 'Mr. Bengt']),
-    'Mr. Bengt Johansson met Bengt.'), ['Bengt Johansson', 'Bengt']);
+  assert.deepEqual(spans(mentionMatcher(['Ivo', 'Ivo Sund', 'Mr. Ivo']),
+    'Mr. Ivo Sund met Ivo.'), ['Ivo Sund', 'Ivo']);
 });
 
 test('location and object mentions use whole names and explicit aliases', () => {
