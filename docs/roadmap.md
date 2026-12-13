@@ -40,9 +40,13 @@ Defer GitHub Actions, public GitHub Releases, public distribution infrastructure
 
 ## Phase 5 · Visual relationship map
 
-**Refined visually, awaiting owner evaluation.** The map presents the open entity in a compact, entity-centered radial network showing its direct relationships in a temporary workspace overlay. It supports Characters, Locations, Objects and Events in standalone and NEO-connected Codices with subtle theme-compatible type distinctions, a gold-accented selected hub, directional edge labels placed along straight or curved connectors, and automatic fitting with readable text scaling. Relationship edits use the existing workspace. The deterministic layout uses native SVG connectors, HTML controls and plain JavaScript with no new dependencies. [Architecture and limits](architecture.md#relationship-map) · [Owner evaluation](../README.md#phase-5-owner-evaluation)
+**Visual direction approved. Targeted independent re-review and final owner approval pending.** The independent technical review of `8a5acb6` returned **APPROVED WITH MINOR CHANGES** with no blocking defects. The entity-centered radial overlay shows direct relationships in the current Codex. Phase 5 finalization associates directional labels with accessible neighbor nodes, extracts the layout math and stabilizes relayout. The owner will continue evaluating dense networks during practical use. [Review, corrections and measurements](phase-5-review.md) · [Architecture](architecture.md#relationship-map)
 
-Verification on macOS arm64 with Node 24.14.0 and Electron 45.7.0 passed 53 unit tests and 17 desktop scenarios, supplemented by rendered screenshot checks across empty, 1, 4, parallel/unresolved, 18 and 30-neighbor graphs, narrow/wide windows, both locales and all three themes. The desktop checks cover a standalone map with 31 links, a NEO-connected map, all entity types and themes, both locales, keyboard and pointer navigation, unresolved and foreign endpoints, draft safeguards, and workspace restoration. Disposable Codex and NEO fixture snapshots matched after map browsing. Native CachyOS and Windows checks remain open.
+Finalization verification uses disposable Codex libraries, NEO fixtures and Electron profiles. It covers the accessibility tree, responsive layout and resize round trips, both locales, all themes, pointer and keyboard navigation, unresolved and foreign endpoints, draft safeguards and workspace restoration. Native CachyOS and Windows acceptance remain deferred and proceed independently of feature development. [Verification results](phase-5-review.md#finalization-verification)
+
+## Phase 6 · Codex-wide relationship overview
+
+**Next planned phase, pending Phase 5 approval and separate authorization.** The owner wants an overview that visualizes relationships across the current Codex and can filter by entity type. Keep the existing entity-centered map available. This overview precedes parallel timelines.
 
 ## Future priorities
 

@@ -102,6 +102,8 @@ Launch the current checkout using the commands under [Launch on macOS](#launch-o
 3. Try a busy map and a long name. Scroll or drag the background to pan, use **−** and **+** to zoom, and use **Reset view** to restore the starting view. With the map viewport focused, the arrow keys pan. Resize the window and switch between Paper, Night and Light or between English and Svenska from the native **View** menu.
 4. To check draft preservation, clear a saved record’s name so its current edit cannot autosave. Open and explore the map, then close it and confirm the draft text, selection and filters are still present. Opening another record’s details uses the existing unsaved-changes confirmation.
 
+The [Phase 5 review record](docs/phase-5-review.md) includes layout measurements and remaining collisions for synthetic neighborhoods up to 160 neighbors.
+
 ### Run checks
 
 ```sh

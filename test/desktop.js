@@ -205,6 +205,7 @@ try {
   const event = await add('event', 'Crossing', { manuscriptIds: [] });
   await add('event', 'Unconnected event', { manuscriptIds: [] });
   await link(origin, place, { [origin]: 'Visited', [place]: 'Hosted' });
+  await link(origin, place, { [origin]: 'Mapped the shoreline', [place]: 'Was mapped by' });
   await link(origin, place);
   await link(origin, object, { [origin]: 'Recovered ' + 'from the harbour '.repeat(27) + 'intact' });
   await link(origin, event, { [event]: 'Witnessed by' });

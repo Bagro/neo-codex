@@ -149,6 +149,8 @@
   "mapZoomOut": "Zoom out",
   "mapResetView": "Reset view",
   "mapMissingRecord": "Missing record ({id})",
+  "mapSelectedEntity": "Selected entity:",
+  "mapRelationshipPerspective": "Relationships from {center} to {neighbor}.",
   "mapUnlabeledRelationship": "Relationship without a description",
   "relationships": "Relationships",
   "noRelationships": "No relationships yet.",

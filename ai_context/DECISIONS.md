@@ -29,7 +29,9 @@
 - Develop the opinionated, MIT-licensed app primarily for the owner's personal writing workflow. Let practical writing experience guide future priorities. Retain visual relationship maps, parallel timelines using shared chronology, optional local reference images, Markdown export and per-Codex fictional calendars driven by concrete author requirements. [Product vision](../docs/product-vision.md#product-boundaries) · [Future priorities](../docs/roadmap.md#future-priorities)
 
 - The owner confirmed successful hands-on installation of 0.4.0 on macOS and authorized Phase 5. Native CachyOS and Windows acceptance remain open. Platform acceptance does not gate continued feature development. Public release preparation remains deferred. [Roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
-- Phase 5 derives a read-only, one-hop map from the existing scoped catalog. Native SVG and HTML display the existing relationships with deterministic responsive layout. Graph history and zoom are temporary, and full record navigation uses the workspace’s existing save and discard checks. Stop for owner evaluation before the next feature. [Architecture](../docs/architecture.md#relationship-map)
+- Phase 5 derives a read-only, one-hop map from the existing scoped catalog. Native SVG and HTML display the existing relationships with deterministic responsive layout. Graph history and zoom are temporary, and full record navigation uses the workspace’s existing save and discard checks. The owner approved the visual direction. Stop for targeted independent re-review and final owner approval before the next feature. [Architecture](../docs/architecture.md#relationship-map)
+
+- The owner identified a Codex-wide relationship overview with entity-type filtering as the next planned phase, before parallel timelines. Retain the entity-centered map. Implementation awaits separate authorization. [Roadmap](../docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
 ## Deferred
 

@@ -104,6 +104,7 @@
 .relationship-map-card {
   position: absolute;
   box-sizing: border-box;
+  width: max-content;
   min-width: 112px;
   max-width: 196px;
   border-radius: 11px;
@@ -237,6 +238,7 @@ body.light .relationship-map-card.relationship-map-center {
   position: absolute;
   z-index: 1;
   transform: translate(-50%, -50%);
+  width: max-content;
   max-width: 164px;
   padding: 2px 7px;
   border-radius: 5px;

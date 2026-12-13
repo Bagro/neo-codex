@@ -1,3 +1,4 @@
+import { layoutRelationshipMap } from './relationship-map-layout.js';
 import { openWorkspaceModal } from './workspace-modal.js';
 
 export function directRelationships(catalog, id, language) {
@@ -27,75 +28,9 @@ export function directRelationships(catalog, id, language) {
     byName.compare(a.entity?.name ?? '', b.entity?.name ?? '') || a.id.localeCompare(b.id, 'en')) };
 }
 
-const MIN_FIT_ZOOM = 0.72;
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 1.6;
 const ZOOM_STEP = 0.2;
-
-function borderPoint(cx, cy, w, h, tx, ty) {
-  const dx = tx - cx;
-  const dy = ty - cy;
-  if (!dx && !dy) return { x: cx, y: cy };
-  const s = 1 / Math.max(Math.abs(dx) / (w / 2), Math.abs(dy) / (h / 2));
-  return { x: cx + dx * s, y: cy + dy * s };
-}
-
-function splitRings(items) {
-  if (items.length <= 10) return [items];
-  const compact = items.filter(item => item.h <= 130);
-  const tall = items.filter(item => item.h > 130);
-  const ordered = [...compact, ...tall];
-  if (ordered.length <= 18) {
-    const innerCount = Math.min(9, Math.max(6, Math.ceil(ordered.length / 2)));
-    return [ordered.slice(0, innerCount), ordered.slice(innerCount)];
-  }
-  const innerCount = 9;
-  const remaining = ordered.length - innerCount;
-  if (ordered.length <= 21) return [ordered.slice(0, innerCount), ordered.slice(innerCount)];
-  const midCount = Math.min(11, Math.ceil(remaining * 0.48));
-  return [
-    ordered.slice(0, innerCount),
-    ordered.slice(innerCount, innerCount + midCount),
-    ordered.slice(innerCount + midCount)
-  ];
-}
-
-function ringAngles(rings, ringIndex, totalNeighbors, narrow) {
-  const count = rings[ringIndex].length;
-  if (totalNeighbors === 2) return narrow ? [-Math.PI / 2, Math.PI / 2] : [Math.PI, 0];
-  if (totalNeighbors === 3) return [-3 * Math.PI / 4, -Math.PI / 4, Math.PI / 2];
-  if (totalNeighbors === 4) return [-3 * Math.PI / 4, -Math.PI / 4, Math.PI / 4, 3 * Math.PI / 4];
-  const baseStart = -3 * Math.PI / 4;
-  if (ringIndex === 0) {
-    return Array.from({ length: count }, (_, index) => baseStart + (2 * Math.PI * index) / count);
-  }
-  const innerCount = rings[0].length;
-  if (ringIndex === 1 && count <= innerCount) {
-    // Aim ring-1 rays down the angular midpoints between ring-0 neighbors.
-    return Array.from({ length: count }, (_, index) => {
-      const slot = Math.floor((index * innerCount) / count);
-      return baseStart + ((slot + 0.5) * 2 * Math.PI) / innerCount;
-    });
-  }
-  const offset = ringIndex === 1 ? Math.PI / innerCount : Math.PI / (innerCount * 2);
-  return Array.from({ length: count }, (_, index) => baseStart + offset + (2 * Math.PI * index) / count);
-}
-
-function rectFromCenter(cx, cy, w, h, pad = 0) {
-  return {
-    left: cx - w / 2 - pad,
-    top: cy - h / 2 - pad,
-    right: cx + w / 2 + pad,
-    bottom: cy + h / 2 + pad
-  };
-}
-
-function overlapArea(a, b) {
-  const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-  if (w <= 0) return 0;
-  const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-  return h > 0 ? w * h : 0;
-}
 
 function resetIcon(ns) {
   const svg = document.createElementNS(ns, 'svg');
@@ -127,6 +62,7 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
   let lastViewportSize = { w: 0, h: 0 };
   let graphNodes = [];
   let hubNode;
+  let measurements;
   let drag;
   let openingDetails = false;
 
@@ -180,286 +116,38 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
 
   function layoutGraph() {
     if (!hubNode) return;
-    const vw = viewport.clientWidth || 640;
-    const vh = viewport.clientHeight || 480;
-    const narrow = vw < 560;
-    const wide = vw >= 560;
-    scene.classList.toggle('is-narrow', narrow);
+    const layout = layoutRelationshipMap(measurements.hub, measurements.neighbors,
+      { w: viewport.clientWidth, h: viewport.clientHeight });
 
-    const hubBox = { w: hubNode.el.offsetWidth || 160, h: hubNode.el.offsetHeight || 56 };
-    const items = graphNodes.map(item => ({
-      ...item,
-      w: item.el.offsetWidth || 140,
-      h: item.el.offsetHeight || 50,
-      labels: item.edges.map(edge => ({
-        ...edge,
-        w: edge.labelEl ? edge.labelEl.offsetWidth : 0,
-        h: edge.labelEl ? edge.labelEl.offsetHeight : 0
-      }))
-    }));
+    scene.classList.toggle('is-narrow', layout.narrow);
+    scene.style.width = layout.width + 'px';
+    scene.style.height = layout.height + 'px';
+    lines.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
+    lines.setAttribute('width', String(layout.width));
+    lines.setAttribute('height', String(layout.height));
+    hubAnchor = layout.hubAnchor;
+    fitZoom = layout.fitZoom;
 
-    const positions = new Map();
-    positions.set(hubNode, { x: 0, y: 0 });
+    const cards = [hubNode, ...graphNodes.map(({ el }) => el)];
+    layout.cards.forEach(({ left, top }, index) => {
+      cards[index].style.left = left + 'px';
+      cards[index].style.top = top + 'px';
+    });
 
-    if (items.length === 1) {
-      const only = items[0];
-      const maxLabelW = Math.max(0, ...only.labels.map(edge => edge.w));
-      const sumLabelH = only.labels.reduce((total, edge) => total + edge.h, 0);
-      if (wide) {
-        const gap = Math.max(92, maxLabelW + 52);
-        const dx = (hubBox.w + only.w) / 2 + gap;
-        positions.set(hubNode, { x: -dx / 2, y: 0 });
-        positions.set(only, { x: dx / 2, y: 0 });
-      } else {
-        const gap = Math.max(68, sumLabelH + 40);
-        const dy = (hubBox.h + only.h) / 2 + gap;
-        positions.set(hubNode, { x: 0, y: -dy / 2 });
-        positions.set(only, { x: 0, y: dy / 2 });
-      }
-    } else if (items.length >= 2) {
-      const rings = splitRings(items);
-      const itemRing = new Map();
-      const aspectX = wide ? 1.24 : 0.92;
-      const aspectY = wide ? 0.92 : 1.06;
-      let previousRadius = Math.max(hubBox.w, hubBox.h) / 2;
-
-      for (const [ringIndex, ring] of rings.entries()) {
-        const angles = ringAngles(rings, ringIndex, items.length, narrow);
-        const spanSum = ring.reduce((sum, item) => sum + Math.hypot(item.w * 0.65, Math.min(item.h, 130) * 0.65) + 38, 0);
-        const minCircumferenceRadius = spanSum / (2 * Math.PI);
-        const baseRadius = ringIndex === 0
-          ? Math.max(Math.max(hubBox.w, hubBox.h) / 2 + 138, items.length <= 4 ? 205 : 235, minCircumferenceRadius)
-          : Math.max(previousRadius + 215, minCircumferenceRadius);
-        previousRadius = baseRadius;
-        ring.forEach((item, index) => {
-          itemRing.set(item, ringIndex);
-          const angle = angles[index];
-          const tallOffset = item.h > 130 ? (item.h - 70) * 0.55 : 0;
-          positions.set(item, {
-            x: Math.cos(angle) * (baseRadius + tallOffset) * aspectX,
-            y: Math.sin(angle) * (baseRadius + tallOffset) * aspectY
-          });
-        });
-      }
-
-      // Deterministic collision relaxation keeps compact nodes and edge labels separated.
-      const padX = 28;
-      const padY = 26;
-      const hubRect = rectFromCenter(0, 0, hubBox.w, hubBox.h, 6);
-      for (let step = 0; step < 300; step++) {
-        let moved = false;
-        for (const item of items) {
-          const p = positions.get(item);
-          const ox = (hubBox.w + item.w) / 2 + 24 - Math.abs(p.x);
-          const oy = (hubBox.h + item.h) / 2 + 24 - Math.abs(p.y);
-          if (ox > 0 && oy > 0) {
-            const dist = Math.hypot(p.x, p.y) || 1;
-            const push = Math.min(ox, oy) + 4;
-            p.x += (p.x / dist) * push;
-            p.y += (p.y / dist) * push;
-            moved = true;
-          }
-          if ((itemRing.get(item) ?? 0) === 0) {
-            const labeled = item.labels.filter(edge => edge.w > 0);
-            if (labeled.length) {
-              const p1 = borderPoint(0, 0, hubBox.w, hubBox.h, p.x, p.y);
-              const p2 = borderPoint(p.x, p.y, item.w, item.h, 0, 0);
-              const mw = Math.max(...labeled.map(edge => edge.w));
-              const mh = labeled.reduce((sum, edge) => sum + edge.h + 8, -8);
-              const midRect = rectFromCenter((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, mw, mh, 5);
-              const itemRect = rectFromCenter(p.x, p.y, item.w, item.h, 6);
-              if (overlapArea(midRect, hubRect) > 0 || overlapArea(midRect, itemRect) > 0) {
-                const dist = Math.hypot(p.x, p.y) || 1;
-                p.x += (p.x / dist) * 14;
-                p.y += (p.y / dist) * 14;
-                moved = true;
-              }
-            }
-          }
-        }
-        for (let i = 0; i < items.length; i++) {
-          for (let j = i + 1; j < items.length; j++) {
-            const a = items[i];
-            const b = items[j];
-            const pa = positions.get(a);
-            const pb = positions.get(b);
-            const dx = pb.x - pa.x;
-            const dy = pb.y - pa.y;
-            const ox = (a.w + b.w) / 2 + padX - Math.abs(dx);
-            const oy = (a.h + b.h) / 2 + padY - Math.abs(dy);
-            if (ox > 0 && oy > 0) {
-              const aOuter = Math.hypot(pa.x, pa.y) > Math.hypot(pb.x, pb.y);
-              const shareA = aOuter ? 0.72 : 0.28;
-              const shareB = 1 - shareA;
-              if (ox < oy) {
-                const dir = dx === 0 ? (i % 2 ? 1 : -1) : Math.sign(dx);
-                pa.x -= dir * ox * shareA;
-                pb.x += dir * ox * shareB;
-              } else {
-                const dir = dy === 0 ? (j % 2 ? 1 : -1) : Math.sign(dy);
-                pa.y -= dir * oy * shareA;
-                pb.y += dir * oy * shareB;
-              }
-              moved = true;
-            }
-          }
-        }
-        if (!moved) break;
-      }
-      items._itemRing = itemRing;
-    }
-
-    const placed = [
-      { item: hubNode, w: hubBox.w, h: hubBox.h, pos: positions.get(hubNode) },
-      ...items.map(item => ({ item, w: item.w, h: item.h, pos: positions.get(item) }))
-    ];
-    const margin = 36;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const { w, h, pos } of placed) {
-      minX = Math.min(minX, pos.x - w / 2);
-      minY = Math.min(minY, pos.y - h / 2);
-      maxX = Math.max(maxX, pos.x + w / 2);
-      maxY = Math.max(maxY, pos.y + h / 2);
-    }
-    let shiftX = -minX + margin;
-    let shiftY = -minY + margin;
-    let sceneW = Math.ceil(maxX - minX + margin * 2);
-    let sceneH = Math.ceil(maxY - minY + margin * 2);
-
-    const hx0 = positions.get(hubNode).x + shiftX;
-    const hy0 = positions.get(hubNode).y + shiftY;
-    const cardRects = placed.map(({ w, h, pos }) =>
-      rectFromCenter(pos.x + shiftX, pos.y + shiftY, w, h, 6));
-    const placedLabelRects = [];
-    const edgePlacements = [];
-
-    const itemRing = items._itemRing ?? new Map();
-    const edgeItems = items
-      .map(item => ({ item, ring: itemRing.get(item) ?? 0 }))
-      .sort((a, b) => a.ring - b.ring);
-
-    for (const { item, ring } of edgeItems) {
-      const nPos = positions.get(item);
-      const nx = nPos.x + shiftX;
-      const ny = nPos.y + shiftY;
-      const p1 = borderPoint(hx0, hy0, hubBox.w, hubBox.h, nx, ny);
-      const p2 = borderPoint(nx, ny, item.w, item.h, hx0, hy0);
-      const dx = p2.x - p1.x;
-      const dy = p2.y - p1.y;
-      const len = Math.hypot(dx, dy) || 1;
-      const ux = -dy / len;
-      const uy = dx / len;
-      const edgeCount = item.labels.length;
-      const spread = Math.max(32, ...item.labels.map(edge => edge.h + 12));
-      const tCandidates = ring === 0
-        ? [0.5, 0.58, 0.42, 0.66, 0.34, 0.74, 0.26, 0.82]
-        : [0.72, 0.64, 0.78, 0.56, 0.84, 0.48, 0.38, 0.28];
-      const perpOffsets = edgeCount === 1 ? [0, 14, -14, 28, -28] : [0, 14, -14];
-
-      item.labels.forEach((edge, index) => {
-        const offset = edgeCount === 1 ? 0 : (index - (edgeCount - 1) / 2) * spread;
-        const qx = (p1.x + p2.x) / 2 + ux * offset * 2;
-        const qy = (p1.y + p2.y) / 2 + uy * offset * 2;
-        const pointAt = t => {
-          if (edgeCount === 1) return { x: p1.x + dx * t, y: p1.y + dy * t };
-          const mt = 1 - t;
-          return {
-            x: mt * mt * p1.x + 2 * mt * t * qx + t * t * p2.x,
-            y: mt * mt * p1.y + 2 * mt * t * qy + t * t * p2.y
-          };
-        };
-
-        let best = { x: pointAt(tCandidates[0]).x, y: pointAt(tCandidates[0]).y, score: Infinity, rect: null };
-        if (edge.labelEl && edge.w > 0) {
-          for (const perp of perpOffsets) {
-            for (const [ti, t] of tCandidates.entries()) {
-              const base = pointAt(t);
-              const cx = base.x + ux * perp;
-              const cy = base.y + uy * perp;
-              const rect = rectFromCenter(cx, cy, edge.w, edge.h, 3);
-              let cardHit = 0;
-              for (const cardRect of cardRects) cardHit += overlapArea(rect, cardRect);
-              let labelHit = 0;
-              for (const prev of placedLabelRects) labelHit += overlapArea(rect, prev);
-              const score = cardHit * 20 + labelHit * 10 + ti * 0.5 + (perp === 0 ? 0 : 12);
-              if (score < best.score) {
-                best = { x: cx, y: cy, score, rect };
-                if (cardHit === 0 && labelHit === 0 && perp === 0) break;
-              }
-            }
-            if (best.score < 5) break;
-          }
-          if (best.rect) placedLabelRects.push(best.rect);
-          minX = Math.min(minX, best.x - shiftX - edge.w / 2);
-          minY = Math.min(minY, best.y - shiftY - edge.h / 2);
-          maxX = Math.max(maxX, best.x - shiftX + edge.w / 2);
-          maxY = Math.max(maxY, best.y - shiftY + edge.h / 2);
-        }
-        edgePlacements.push({
-          edge,
-          edgeCount,
-          p1x: p1.x - shiftX,
-          p1y: p1.y - shiftY,
-          p2x: p2.x - shiftX,
-          p2y: p2.y - shiftY,
-          qx: qx - shiftX,
-          qy: qy - shiftY,
-          labelX: best.x - shiftX,
-          labelY: best.y - shiftY
-        });
-      });
-    }
-
-    shiftX = -minX + margin;
-    shiftY = -minY + margin;
-    sceneW = Math.ceil(maxX - minX + margin * 2);
-    sceneH = Math.ceil(maxY - minY + margin * 2);
-
-    scene.style.width = sceneW + 'px';
-    scene.style.height = sceneH + 'px';
-    lines.setAttribute('viewBox', `0 0 ${sceneW} ${sceneH}`);
-    lines.setAttribute('width', String(sceneW));
-    lines.setAttribute('height', String(sceneH));
-
-    const hubPos = positions.get(hubNode);
-    const hx = hubPos.x + shiftX;
-    const hy = hubPos.y + shiftY;
-    hubAnchor = { x: hx, y: hy };
-
-    for (const { item, w, h, pos } of placed) {
-      const cx = pos.x + shiftX;
-      const cy = pos.y + shiftY;
-      item.el.style.left = (cx - w / 2) + 'px';
-      item.el.style.top = (cy - h / 2) + 'px';
-    }
-
-    const paths = [];
-    for (const entry of edgePlacements) {
+    lines.replaceChildren(...layout.edges.map(({ neighborIndex, edgeIndex, start, end, control, label }) => {
+      const { id, labelEl } = graphNodes[neighborIndex].edges[edgeIndex];
       const path = document.createElementNS(svgNs, 'path');
+      const coordinates = ({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`;
+      const segment = control ? `Q ${coordinates(control)}` : 'L';
       path.classList.add('relationship-map-edge-line');
-      path.dataset.relationshipId = entry.edge.id;
-      const p1x = entry.p1x + shiftX;
-      const p1y = entry.p1y + shiftY;
-      const p2x = entry.p2x + shiftX;
-      const p2y = entry.p2y + shiftY;
-      if (entry.edgeCount === 1) {
-        path.setAttribute('d', `M ${p1x.toFixed(1)} ${p1y.toFixed(1)} L ${p2x.toFixed(1)} ${p2y.toFixed(1)}`);
-      } else {
-        const qx = entry.qx + shiftX;
-        const qy = entry.qy + shiftY;
-        path.setAttribute('d',
-          `M ${p1x.toFixed(1)} ${p1y.toFixed(1)} Q ${qx.toFixed(1)} ${qy.toFixed(1)} ${p2x.toFixed(1)} ${p2y.toFixed(1)}`);
+      path.dataset.relationshipId = id;
+      path.setAttribute('d', `M ${coordinates(start)} ${segment} ${coordinates(end)}`);
+      if (labelEl) {
+        labelEl.style.left = label.x.toFixed(1) + 'px';
+        labelEl.style.top = label.y.toFixed(1) + 'px';
       }
-      paths.push(path);
-      if (entry.edge.labelEl) {
-        entry.edge.labelEl.style.left = (entry.labelX + shiftX).toFixed(1) + 'px';
-        entry.edge.labelEl.style.top = (entry.labelY + shiftY).toFixed(1) + 'px';
-      }
-    }
-    lines.replaceChildren(...paths);
-
-    const rawFit = Math.min((vw - 16) / sceneW, (vh - 16) / sceneH);
-    fitZoom = items.length ? Math.max(MIN_FIT_ZOOM, Math.min(1, Number(rawFit.toFixed(2)))) : 1;
+      return path;
+    }));
     updatePanState();
   }
 
@@ -503,50 +191,80 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
     hub.setAttribute('role', 'group');
     if (center) hub.dataset.entityType = center.type;
     else hub.dataset.entityStatus = 'missing';
-    const currentName = cardContent(center?.name ?? t('unresolvedReference', { id: current }), center);
+    const centerName = center?.name ?? t('unresolvedReference', { id: current });
+    const currentName = cardContent(centerName, center);
     currentName.id = 'relationship-map-current';
-    hub.setAttribute('aria-labelledby', currentName.id);
-    hub.append(currentName);
+    const selected = node('span', t('mapSelectedEntity'));
+    selected.id = 'relationship-map-selected';
+    selected.hidden = true;
+    hub.setAttribute('aria-labelledby', selected.id + ' ' + currentName.id);
+    hub.append(selected, currentName);
     if (!neighbors.length && center) hub.append(node('p', t('noRelationships'), 'relationship-map-empty'));
 
-    hubNode = { el: hub, edges: [] };
+    hubNode = hub;
     graphNodes = [];
     const edgeLabels = [];
 
-    for (const { id: neighborId, entity, unavailable, relationships } of neighbors) {
+    for (const [index, { id: neighborId, entity, unavailable, relationships }] of neighbors.entries()) {
       const tile = node('article', '', 'relationship-map-card relationship-map-neighbor');
       tile.dataset.neighborId = neighborId;
       if (entity) tile.dataset.entityType = entity.type;
       else tile.dataset.entityStatus = unavailable ? 'unavailable' : 'missing';
       const name = entity?.name ?? t(unavailable ? 'unresolvedReference' : 'mapMissingRecord', { id: neighborId });
-      tile.append(cardContent(name, entity, entity && (() => {
+      const title = cardContent(name, entity, entity && (() => {
         if (openingDetails) return;
         history.push(current);
         visit(neighborId);
-      })));
+      }));
+      tile.append(title);
+      if (!entity) {
+        title.id = 'relationship-map-neighbor-' + index;
+        tile.setAttribute('role', 'group');
+        tile.setAttribute('aria-labelledby', title.id);
+      }
+
+      const perspective = node('span', t('mapRelationshipPerspective', { center: centerName, neighbor: name }));
+      perspective.id = 'relationship-map-perspective-' + index;
+      perspective.hidden = true;
+      tile.append(perspective);
+      const descriptions = [perspective.id];
       const edges = [];
-      for (const { id: relationshipId, description } of relationships) {
+      for (const [edgeIndex, { id: relationshipId, description }] of relationships.entries()) {
+        const text = description || t('mapUnlabeledRelationship');
+        const accessibleText = node('span', /[.!?…]$/u.test(text) ? text : text + '.');
+        accessibleText.id = 'relationship-map-description-' + index + '-' + edgeIndex;
+        accessibleText.hidden = true;
+        tile.append(accessibleText);
+        descriptions.push(accessibleText.id);
+
         let labelEl;
         if (description) {
           labelEl = node('span', description, 'relationship-map-edge-label');
+          labelEl.setAttribute('aria-hidden', 'true');
           labelEl.dataset.relationshipId = relationshipId;
           labelEl.dataset.neighborId = neighborId;
           labelEl.title = description;
           edgeLabels.push(labelEl);
-        } else {
-          const srOnly = node('span', '', 'sr-only relationship-map-edge-empty');
-          srOnly.dataset.relationshipId = relationshipId;
-          srOnly.dataset.neighborId = neighborId;
-          srOnly.setAttribute('aria-label', t('mapUnlabeledRelationship'));
-          tile.append(srOnly);
         }
-        edges.push({ id: relationshipId, description, labelEl });
+        edges.push({ id: relationshipId, labelEl });
       }
+      (entity ? title : tile).setAttribute('aria-describedby', descriptions.join(' '));
       graphNodes.push({ el: tile, edges });
     }
 
     scene.replaceChildren(lines, ...edgeLabels, hub, ...graphNodes.map(item => item.el));
     scene.classList.toggle('is-empty', !neighbors.length);
+    // Measure intrinsic sizes in one zoom-independent pass for this graph.
+    const measure = el => ({ w: el.offsetWidth, h: el.offsetHeight });
+    scene.style.zoom = '1';
+    measurements = {
+      hub: measure(hub),
+      neighbors: graphNodes.map(({ el, edges }) => ({
+        ...measure(el),
+        labels: edges.map(({ labelEl }) => labelEl ? measure(labelEl) : null)
+      }))
+    };
+    scene.style.zoom = String(zoom);
     lastViewportSize = { w: viewport.clientWidth, h: viewport.clientHeight };
     layoutGraph();
     return hub;

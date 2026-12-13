@@ -149,6 +149,8 @@
   "mapZoomOut": "Zooma ut",
   "mapResetView": "Återställ vyn",
   "mapMissingRecord": "Posten saknas ({id})",
+  "mapSelectedEntity": "Vald post:",
+  "mapRelationshipPerspective": "Relationer från {center} till {neighbor}.",
   "mapUnlabeledRelationship": "Relation utan beskrivning",
   "relationships": "Relationer",
   "noRelationships": "Inga relationer ännu.",
