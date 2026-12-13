@@ -1,9 +1,9 @@
 # Agent handoff
 
-**Phase 7 is ready for owner evaluation.** The owner authorized Phase 7 after Phase 6 closure in `a13eff0`. Planning before manuscript creation is a core product principle. Authors explicitly create custom timelines and select comparison tracks. The permanent Main Timeline and entity-based membership are derived. [Architecture](../docs/architecture.md#custom-and-parallel-timelines)
+**Phase 7 is ready to resume owner evaluation.** A real pointer press on the text of a filter option in a new custom timeline reproduced the owner's blank window. The shared list closed its disclosure on focus loss during mouse-down, and Chromium crashed while using the now-hidden hit target. The fix dismisses on focus moving outside or on a click outside the menu. [Reproduction, diagnostics and correction](../docs/phase-7-verification.md#filter-label-crash-during-owner-evaluation)
 
-- Phase 7 adds explicit custom definitions, shared chronology comparison and standalone event planning in the existing editor. The schema 2 library needs no migration. macOS arm64 verification passed 69 unit tests and 22 Electron scenarios. Audit reported 11 moderate development packaging findings and zero production findings. Native CachyOS, Windows and manual screen-reader checks remain open. [Results, screenshots and owner evaluation](../docs/phase-7-verification.md)
-- Stop here for the owner’s hands-on evaluation. The owner manages GitHub publication.
+- The new regression fails on `f17116e`. The corrected code passed all 69 unit tests and 23 desktop scenarios on macOS arm64. Filter, Main Timeline, comparison and restart checks used disposable libraries and profiles. Authored and source snapshots matched during browsing. Native CachyOS, Windows and manual screen-reader checks remain open. [Verification and screenshots](../docs/phase-7-verification.md)
+- Stop for the owner's hands-on evaluation. The regression fix stays local. The owner manages GitHub publication.
 
 **Phase 6 is complete.** The owner approved closure after the independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The benchmark and limitations now reflect the shared endpoint-label adjustment. [Verification and screenshots](../docs/phase-6-verification.md)
 

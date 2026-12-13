@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { tree } from './fixture.js';
 import { measureTimeline } from './desktop-timeline-measure.js';
@@ -9,6 +10,71 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   const select = "document.querySelector('[data-story-focus=timeline-select]')";
   const dialog = "document.querySelector('.modal-backdrop:last-child .codex-modal')";
   const view = "document.querySelector('.parallel-viewport')";
+  const settingsPath = path.join(process.env.NEO_CODEX_TEST_PROFILE, 'settings.json');
+  const readSettings = async () => JSON.parse(await readFile(settingsPath, 'utf8'));
+  const command = (method, params) => window.webContents.debugger.sendCommand(method, params);
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const pointer = async selector => {
+    const { x, y, hit } = await evaluate(`(() => {
+      const target = document.querySelector(${JSON.stringify(selector)});
+      target.scrollIntoView({ block: 'nearest' });
+      const rect = target.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      return { x, y, hit: target.contains(document.elementFromPoint(x, y)) };
+    })()`);
+    assert.ok(hit, selector);
+    await command('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, x, y });
+    await command('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, x, y });
+  };
+  const filter = (dimension, open = false) => `[data-story-filter="${dimension}"]${open ? '[open]' : ''}`;
+  const option = (dimension, value) => `[data-story-focus="filter-option:${dimension}:${value}"]`;
+  const reset = '[data-story-focus="filter-reset"]';
+  const query = selector => `document.querySelector(${JSON.stringify(selector)})`;
+  const selectFilter = async (dimension, value) => {
+    if (!await evaluate(`Boolean(${query(filter(dimension, true))})`)) {
+      await pointer(filter(dimension) + ' summary');
+      await until(query(filter(dimension, true)));
+    }
+    // Click the label text. Clicking the focusable checkbox skips the crashing focus transition.
+    await pointer(option(dimension, value) + ' + span');
+    await until(`${query(filter(dimension, true) + '.is-filtered')} && ${query(option(dimension, value))}?.checked`);
+  };
+  const exerciseFilters = async (id, hasEntries, connected) => {
+    await until(`${select}?.value === ${JSON.stringify(id)}`);
+    const kinds = () => evaluate("[...document.querySelectorAll('.story-kind-tag')].map(tag => tag.dataset.kind)");
+    const original = await kinds();
+    assert.equal(original.length > 0, hasEntries);
+    for (const dimension of ['kinds', 'books', 'character', 'location', 'object']) {
+      const menu = filter(dimension);
+      if (!await evaluate(`Boolean(${query(filter(dimension, true))})`)) {
+        await pointer(menu + ' summary');
+        await until(query(filter(dimension, true)));
+      }
+      const options = await evaluate(`[...${query(menu)}.querySelectorAll('input')]
+        .map(input => input.dataset.storyFocus.split(':').at(-1))`);
+      assert.equal(options.length > 0, connected || dimension !== 'books', dimension);
+      if (dimension === 'kinds') assert.deepEqual(options, ['chapter', 'scene', 'event', 'birth']);
+      for (const value of options) {
+        await selectFilter(dimension, value);
+        const shown = await kinds();
+        if (dimension === 'kinds') assert.deepEqual(shown, original.filter(kind => kind === value));
+        else assert.ok(shown.length <= original.length);
+        await pointer(menu + ' .story-filter-all');
+        await until(`${query(filter(dimension, true))} && !${query(menu + ' input:checked')}`);
+        assert.deepEqual(await kinds(), original);
+      }
+      await pointer('.custom-timeline-head h2');
+      await until(`!${query(filter(dimension, true))}`);
+    }
+    await selectFilter('kinds', 'event');
+    await selectFilter('kinds', 'scene');
+    assert.deepEqual(await kinds(), original.filter(kind => kind === 'event' || kind === 'scene'));
+    await pointer(reset);
+    await until(`${query(reset)}?.disabled && !${query('.story-filter[open]')}`);
+    assert.deepEqual(await kinds(), original);
+    assert.equal(await evaluate(select + '.value'), id);
+  };
   const timeline = async name => {
     const catalog = await run('records');
     return catalog.timelines.find(item => item.name === name);
@@ -63,6 +129,42 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     })()`);
   };
   const showTrackNames = () => evaluate("[...document.querySelectorAll('.parallel-track h3')].map(el => el.textContent)");
+  const browseComparison = async (manual, entity, trackNames, hasDates) => {
+    await selectTimeline('main');
+    await until(`${select}?.value === 'main'`);
+    await selectFilter('kinds', 'event');
+    await selectTimeline(manual);
+    await selectTimeline(entity);
+    await click('Compare timelines');
+    await pointer('.parallel-track-picker summary');
+    for (const id of ['main', manual, entity]) {
+      await pointer(`[data-story-focus="track:${id}"] + span`);
+      await until(`${query(`[data-story-focus="track:${id}"]`)}?.checked`);
+    }
+    if (hasDates) {
+      assert.deepEqual(await showTrackNames(), trackNames);
+    } else {
+      assert.match(await evaluate(panel + '.textContent'), /The selected tracks have no dated entries/u);
+      assert.deepEqual(await evaluate("[...document.querySelectorAll('.parallel-undated summary')]"
+        + ".map(item => item.textContent.split(' · ')[0])"), trackNames);
+      await pointer('.parallel-undated summary');
+      await until(query('.parallel-undated[open] li'));
+    }
+    for (const id of ['main', manual, entity]) await chooseTrack(id);
+    await click('Back to list');
+    await until(`${select}?.value === ${JSON.stringify(entity)} && ${query(option('kinds', 'event'))}?.checked`);
+    await pointer(reset);
+  };
+  const assertSavedFilter = async (id, kinds) => {
+    for (let attempt = 0; attempt < 120; attempt++) {
+      const { workspaces } = await readSettings();
+      const match = Object.values(workspaces ?? {}).flatMap(Object.values)
+        .some(({ timeline }) => timeline.selected === id && JSON.stringify(timeline.kinds) === JSON.stringify(kinds));
+      if (match) return;
+      await delay(50);
+    }
+    assert.fail('Expected timeline selection and filters in disposable settings');
+  };
   const openButton = async (selector, label) => {
     const expression = `[...document.querySelectorAll(${JSON.stringify(selector)})].find(b => b.textContent === ${JSON.stringify(label)})`;
     await until(`(${expression})?.disabled === false`);
@@ -90,11 +192,19 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     assert.deepEqual((await run('records')).timelines, []);
     const manual = await create('Harbour notes');
     assert.deepEqual((await timeline('Harbour notes')).entryIds, []);
+    window.showInactive();
+    const codexPath = (await readSettings()).codex;
+    let before = await tree(codexPath);
+    await exerciseFilters(manual, false, true);
+    assert.deepEqual(await tree(codexPath), before);
     await addEntry('Ängen');
     await addEntry('Scene 1');
     const chosen = await timeline('Harbour notes');
     assert.equal(chosen.entryIds.length, 2);
     assert.equal((await run('records')).manuscript.length, 2);
+    before = await tree(codexPath);
+    await exerciseFilters(manual, true, true);
+    assert.deepEqual(await tree(codexPath), before);
     await evaluate("document.querySelector('.story-undated').open = true");
     await capture('manual-timeline.png');
     const pilot = (await run('records')).entities.find(entity => entity.name === 'Sanna');
@@ -102,6 +212,10 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await until(`${panel}.textContent.includes('Based on Sanna')`);
     assert.match(await evaluate(panel + '.textContent'), /Rescue at dusk/u);
     assert.match(await evaluate(panel + '.textContent'), /textual mentions|Textual mentions/u);
+    before = await tree(codexPath);
+    await exerciseFilters(entityBased, true, true);
+    await browseComparison(manual, entityBased, ['Main Timeline', 'Harbour notes', 'Sanna’s chronology'], false);
+    assert.deepEqual(await tree(codexPath), before);
     await addEntry('Rescue at dusk');
     await capture('entity-timeline.png');
     await click('Remove explicit membership');
@@ -133,11 +247,23 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     await withModal('Delete');
     assert.equal(await timeline('Harbour notes revised'), undefined);
     assert.ok((await run('records')).manuscript.some(item => item.id === first.id));
+    const emptyBasis = (await run('records')).entities.find(entity => entity.name === 'Astrid');
+    const emptyEntity = await create('Astrid’s chronology', emptyBasis.id);
+    before = await tree(codexPath);
+    await exerciseFilters(emptyEntity, false, true);
+    await selectFilter('kinds', 'event');
+    await assertSavedFilter(emptyEntity, ['event']);
+    assert.deepEqual(await tree(codexPath), before);
     return;
   }
 
-  const command = (method, params) => window.webContents.debugger.sendCommand(method, params);
-  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  if (scenario === 'phase7-manuscript-returning') {
+    await start('East Sound');
+    const empty = await timeline('Astrid’s chronology');
+    await until(`${select}?.value === ${JSON.stringify(empty.id)} && ${query(option('kinds', 'event'))}?.checked`);
+    return;
+  }
+
   await start('The Salt Archive');
   if (scenario === 'phase7-returning') {
     await until(`${view}?.querySelector('.parallel-marker')`);
@@ -146,6 +272,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     assert.match(span, /1924-10-28/u);
     await click('Back to list');
     assert.match(await evaluate(`${select}.selectedOptions[0].textContent`), /Foundations/u);
+    assert.equal(await evaluate(`${query(option('kinds', 'event'))}.checked`), true);
     return;
   }
 
@@ -153,6 +280,29 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await until(`${select}?.value === 'main'`);
   assert.equal(await evaluate(select + '.value'), 'main');
   assert.equal((await run('records')).books.length, 0);
+  window.showInactive();
+  const codexPath = (await readSettings()).codex;
+  const filterProbe = await create('Planning notes');
+  let before = await tree(codexPath);
+  await exerciseFilters(filterProbe, false, false);
+  assert.deepEqual(await tree(codexPath), before);
+  await addEntry('First beacon');
+  await addEntry('Sign the harbour charter');
+  before = await tree(codexPath);
+  await exerciseFilters(filterProbe, true, false);
+  assert.deepEqual(await tree(codexPath), before);
+  const keeper = (await run('records')).entities.find(entity => entity.name === 'Archive keeper');
+  const keeperTimeline = await create('Keeper’s chronology', keeper.id);
+  before = await tree(codexPath);
+  await exerciseFilters(keeperTimeline, false, false);
+  assert.deepEqual(await tree(codexPath), before);
+  await addEntry('First beacon');
+  before = await tree(codexPath);
+  await exerciseFilters(keeperTimeline, true, false);
+  await browseComparison(filterProbe, keeperTimeline, ['Main Timeline', 'Planning notes', 'Keeper’s chronology'], true);
+  assert.deepEqual(await tree(codexPath), before);
+  window.hide();
+  await selectTimeline('main');
   await capture('main-timeline.png');
   await click('New event');
   await until("document.activeElement?.classList.contains('entry-name-input')");
@@ -202,7 +352,11 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await until(`${panel}.textContent.includes('The archive opens')`);
   await capture('world-history-planning.png');
 
-  const settings = JSON.parse(await readFile(path.join(process.env.NEO_CODEX_TEST_PROFILE, 'settings.json'), 'utf8'));
+  window.showInactive();
+  await selectFilter('kinds', 'event');
+  await assertSavedFilter((await timeline('Foundations')).id, ['event']);
+  window.hide();
+  const settings = await readSettings();
   const authored = await tree(settings.codex);
   await click('Compare timelines');
   assert.deepEqual(await showTrackNames(), []);

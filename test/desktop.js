@@ -64,6 +64,10 @@ try {
   }, { codexId: planningId });
   const authoredTimeline = (name, order, entryIds) => planning.changeRecord(planningLibraryId, 'timelines', null, null,
     { name, mode: 'manual', order, entryIds }, { codexId: planningId });
+  for (const [type, name] of [['character', 'Archive keeper'], ['location', 'Salt coast'], ['object', 'Signal lamp']]) {
+    await planning.changeRecord(planningLibraryId, 'entities', null, null,
+      { type, name, aliases: [], description: '', bookIds: [] }, { codexId: planningId });
+  }
   const founding = await planned('First beacon', '0125-01-01');
   const discovery = await planned('Survey reaches the old coast', '1184-02-29');
   const truce = await planned('Treaty of the three shores', '3400-06-07');
@@ -334,6 +338,10 @@ try {
   const timelineChapter = path.join(path.dirname(night), 'ch-b.html');
   await writeFile(timelineChapter, (await readFile(timelineChapter, 'utf8')) + '<p>The Fjord Pilot’s report reached the harbour.</p>');
   await launch('phase7-manuscript', overviewProfile);
+  const timelinesAfter = await tree(overviewLibrary);
+  await launch('phase7-manuscript-returning', overviewProfile, async () => {
+    assert.deepEqual(await tree(overviewLibrary), timelinesAfter);
+  });
 
 
 } finally {

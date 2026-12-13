@@ -16,37 +16,49 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
   const before = await tree(source).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const contents = window.webContents;
   const messages = [];
+  let rendererExit;
+  const rendererGone = new Promise((_, reject) => {
+    contents.once('render-process-gone', (_event, details) => {
+      rendererExit = details;
+      console.error('Desktop renderer exited', details);
+      reject(new Error('Desktop renderer exited: ' + details.reason));
+    });
+  });
   contents.on('console-message', ({ level, message, sourceId, lineNumber }) => {
     messages.push({ level, message, sourceId, lineNumber });
   });
   contents.on('preload-error', (_event, file, error) => {
     messages.push({ level: 'error', message: `Preload failed (${file}): ${error.stack}` });
   });
-  contents.on('render-process-gone', (_event, details) => {
-    messages.push({ level: 'error', message: 'Renderer exited', ...details });
-  });
-
   const remoteRequests = [];
+  const exceptions = [];
   const debuggerApi = contents.debugger;
   debuggerApi.on('message', (_event, method, params) => {
+    if (method === 'Runtime.exceptionThrown') {
+      exceptions.push(params.exceptionDetails);
+      console.error('Desktop renderer exception', params.exceptionDetails.exception?.description || params.exceptionDetails.text);
+    }
     if (method === 'Network.requestWillBeSent' && /^https?:/.test(params.request.url)) {
       remoteRequests.push(params.request.url);
     }
   });
   const evaluate = expression => contents.executeJavaScript(expression);
   try {
-    const loading = load();
-    debuggerApi.attach('1.3');
-    await Promise.all([loading, debuggerApi.sendCommand('Network.enable')]);
-    await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch);
+    await Promise.race([rendererGone, (async () => {
+      const loading = load();
+      debuggerApi.attach('1.3');
+      await Promise.all([loading, debuggerApi.sendCommand('Network.enable'), debuggerApi.sendCommand('Runtime.enable')]);
+      await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch);
+    })()]);
     assert.deepEqual(await tree(source).catch(error => { if (error.code !== 'ENOENT') throw error; }), before);
     // The hostile chapter fixture deliberately includes an inline onerror handler.
     const unexpectedErrors = messages.filter(({ level, sourceId, message }) =>
       level === 'error' && !(sourceId === 'codex://app/prose.js' &&
         message.startsWith('Executing inline event handler violates the following Content Security Policy directive')));
     assert.deepEqual(unexpectedErrors, []);
+    assert.deepEqual(exceptions, []);
   } catch (error) {
-    const observed = await evaluate(`({
+    const observed = rendererExit || await evaluate(`({
       url: location.href,
       readyState: document.readyState,
       heading: document.querySelector('.codex-book-title, h1')?.textContent,
@@ -64,7 +76,7 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
       scenes: document.querySelectorAll('.scene').length
     })`).catch(error => ({ unavailable: error.message }));
     throw new Error(`${error.message}\nObserved desktop state:\n` +
-      JSON.stringify({ observed, messages, remoteRequests }, null, 2), { cause: error });
+      JSON.stringify({ observed, messages, exceptions, remoteRequests }, null, 2), { cause: error });
   } finally {
     if (debuggerApi.isAttached()) debuggerApi.detach();
   }

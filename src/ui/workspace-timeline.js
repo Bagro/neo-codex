@@ -64,7 +64,9 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
     summary.focus();
   });
   menu.addEventListener('focusout', event => {
-    if (!menu.contains(event.relatedTarget)) menu.open = false;
+    // Pressing a label or blank space can blur the summary without a new focus target.
+    // Closing here hides the hit target before Chromium finishes processing the press.
+    if (event.relatedTarget && !menu.contains(event.relatedTarget)) menu.open = false;
   });
   menu.append(summary, choices);
   return menu;
@@ -111,6 +113,11 @@ export function renderTimeline({
   reset.disabled = !dimensions.some(([, , , chosen]) => chosen.size);
   controls.append(reset);
   panel.append(controls);
+  panel.addEventListener('click', event => {
+    for (const menu of controls.querySelectorAll('details[open]')) {
+      if (!menu.contains(event.target)) menu.open = false;
+    }
+  });
   if (busy) panel.append(node('p', t('loading'), 'story-secondary'));
   if (incomplete) {
     panel.append(node('p', t('incompleteTimeline'), 'story-secondary'));

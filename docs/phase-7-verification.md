@@ -13,8 +13,26 @@ The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13e
 ## Verification
 
 - `npm test` passed **69 unit tests**. Coverage includes additive persistence, ownership, revision conflicts, failed publication, missing references, deletion preserving authorship, manuscript relinking, mention aliases and event associations, precision and viewport calculations, and stable ordering, including independently created positions that tie.
-- `npm run test:desktop` passed **22 Electron scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. The suite exercises timeline authoring, manual and derived membership, standalone event planning, write-failure recovery for a saved event, comparison controls, keyboard focus, Chromium accessibility-tree semantics, themes, languages and restart restoration. The runner compares disposable NEO source trees byte-for-byte, and comparison browsing is checked against an authored Codex snapshot.
+- The initial desktop sweep passed **22 Electron scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. It covered timeline authoring, membership, standalone event planning, write-failure recovery, comparison controls, keyboard focus, Chromium accessibility-tree semantics, themes, languages and restart restoration. The filter-label regression below escaped that sweep.
 - `npm audit` reported 11 moderate development-only packaging dependency findings. `npm audit --omit=dev` reported zero vulnerabilities. The dependency and packaging configurations are unchanged.
+
+### Filter-label crash during owner evaluation
+
+On the pre-fix build, open **Timeline** in a disposable standalone Codex, create an empty manual timeline, open **Entry type**, then click the text of **Event** beside its checkbox. The window goes blank and the macOS window controls remain. The regression test also triggers the crash with the **Chapter** label on pre-fix commit `f17116e`.
+
+The filter's `focusout` handler closed the native `<details>` even when the pointer press moved focus away from the summary without a new focus target. Pressing the label text produced that transition. The handler hid the label while Chromium was still processing the mouse press. Chromium's selection code then tried to compute a position for the hit target inside the now-closed disclosure and trapped in `blink::HitTestResult::GetPosition()`. The macOS evaluation and disposable reproduction reports have matching native stack offsets. Symbolication used the matching macOS arm64 symbols. [Electron 45.7.0 release and symbols](https://github.com/electron/electron/releases/tag/v45.7.0)
+
+The disposable run captured this main-process diagnostic and an empty renderer JavaScript exception list.
+
+```text
+Desktop renderer exited { reason: 'crashed', exitCode: 5 }
+```
+
+Dismissal on focus loss now requires a known focus target outside the disclosure. Clicks elsewhere in the timeline panel dismiss the menu after pointer-down processing. The fix applies to the shared Main and custom list filters. The comparison track picker has no focus-loss handler that closes its disclosure. The regression coverage uses real Chromium mouse presses on label text in the list filters and comparison picker, and fails immediately if the renderer exits.
+
+The desktop regression exercises every available book, entry type, character, location and object option, along with per-menu clearing, multi-selection and global reset. It covers newly created empty and populated manual and entity-based timelines in both standalone and NEO-connected Codices. It also checks switches through Main and comparison, dated and undated comparison content, restart restoration, and byte-for-byte preservation of disposable authored and source files during browsing. The owner's libraries and app profile were outside the test runs.
+
+After the correction, the complete suites passed **69 unit tests** and **23 desktop scenarios** on macOS arm64 with Node 24.14.0 and Electron 45.7.0. The desktop run captured zero unexpected JavaScript exceptions or renderer exits.
 
 ## Measurements
 
