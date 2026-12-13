@@ -14,7 +14,7 @@ The owner installed version 0.4.0 successfully on macOS. Native CachyOS and Wind
 
 Phase 5 is complete. The owner approved the relationship map after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. [Phase 5 review and verification](docs/phase-5-review.md) · [Roadmap](docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
-The owner authorized Phase 6. The Codex-wide Relationships tab and shared endpoint descriptions are ready for owner evaluation. [Phase 6 verification and screenshots](docs/phase-6-verification.md)
+Phase 6 is complete. The owner approved the Codex-wide Relationships tab and shared endpoint descriptions after the independent review of `1388db8` returned **APPROVED WITH MINOR CHANGES** and found no verified defects in code or behavior. Phase 7 — Parallel Timelines — awaits product discussion and explicit owner authorization. [Phase 6 verification and accepted limitations](docs/phase-6-verification.md)
 
 ## Install locally
 
@@ -108,7 +108,7 @@ Launch the current checkout using the commands under [Launch on macOS](#launch-o
 
 The [Phase 5 review record](docs/phase-5-review.md) includes layout measurements and remaining collisions for synthetic neighborhoods up to 160 neighbors.
 
-### Phase 6 owner evaluation
+### Try the Codex-wide relationship overview
 
 1. Open a Codex and select **Relationships** between **Events** and **Timeline**. Try a Codex with two disconnected networks, a standalone record and a pair linked more than once.
 2. Check both ends of a labeled relationship. If Bengt calls Sanna “Fru” and Sanna calls Bengt “Make”, “Fru” belongs next to Sanna and “Make” next to Bengt. Hover a long label to read it in full. Open **Relationships → View map** in an entity detail to check the same link in the radial map.

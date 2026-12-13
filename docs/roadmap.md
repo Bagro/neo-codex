@@ -46,13 +46,16 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 6 · Codex-wide relationship overview
 
-**Owner-authorized and awaiting hands-on evaluation.** Phase 6 adds a regular Relationships workspace showing the current Codex's explicit relationships, including disconnected components, standalone entries and unresolved endpoints. It retains the entity-centered map and shares its new endpoint description convention. [Architecture](architecture.md#codex-wide-relationship-overview) · [Verification](phase-6-verification.md) · [Owner evaluation](../README.md#phase-6-owner-evaluation)
+**Complete.** The owner approved Phase 6 after the independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The Relationships workspace shows the current Codex's explicit relationships, including disconnected components, standalone entries and unresolved endpoints. It shares endpoint description placement with the entity-centered map. [Architecture](architecture.md#codex-wide-relationship-overview) · [Verification and accepted limitations](phase-6-verification.md) · [Try the overview](../README.md#try-the-codex-wide-relationship-overview)
+
+## Phase 7 · Parallel Timelines
+
+**Pending product discussion and explicit owner authorization.** The planned direction is parallel timelines that share the Codex's story chronology.
 
 ## Future priorities
 
 The owner's practical writing experience will guide when these features are developed.
 
-- **High priority** — Parallel timelines using shared story chronology.
 - **Future feature** — Optional local reference images.
 - **Future feature** — Markdown export.
 - **Future feature** — Fictional calendars and alternative time reckoning configured per Codex, driven by concrete author requirements.

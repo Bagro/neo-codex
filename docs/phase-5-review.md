@@ -48,4 +48,4 @@ The desktop tests inspect Chromium's accessibility tree in English and Swedish, 
 - Chromium accessibility tree checks verified the semantics exposed by the renderer. Manual screen-reader testing remains open.
 - Native CachyOS and Windows acceptance remain outstanding and proceed independently of feature development. The 11 moderate development packaging findings remain open. The production dependency audit reported zero findings. [Local installation and practical use](roadmap.md#phase-4--local-installation-and-practical-use)
 
-The next planned phase is the Codex-wide relationship overview with entity-type filtering. Phase 6 awaits discussion and explicit owner approval of its product requirements. [Roadmap](roadmap.md#phase-6--codex-wide-relationship-overview)
+The Codex-wide relationship overview with entity-type filtering followed in Phase 6. [Phase 6 verification and acceptance](phase-6-verification.md)
