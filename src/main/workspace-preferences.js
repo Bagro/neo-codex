@@ -2,7 +2,7 @@ import { bindingUuid, uuid } from './records.js';
 import { timelineTypes } from '../ui/timeline.js';
 
 const entityTypes = ['character', 'location', 'object', 'event'];
-const views = [...entityTypes, 'timeline', 'books'];
+const views = [...entityTypes, 'relationships', 'timeline', 'books'];
 const values = (items, valid) => Array.isArray(items) ? [...new Set(items.filter(valid))] : [];
 const sectionKey = value => typeof value === 'string' && value.length <= 512;
 const scroll = value => Number.isFinite(value) && value >= 0 ? value : 0;
@@ -27,9 +27,16 @@ export function workspacePreferences(input) {
     };
   }
   const timeline = input?.timeline;
+  const relationships = input?.relationships;
   return {
     activeView: views.includes(input?.activeView) ? input.activeView : 'character',
     entities,
+    relationships: {
+      types: Array.isArray(relationships?.types) ? values(relationships.types, type => entityTypes.includes(type))
+        : [...entityTypes],
+      descriptions: relationships?.descriptions !== false,
+      showIsolated: relationships?.showIsolated === true
+    },
     timeline: {
       bookIds: values(timeline?.bookIds, bindingUuid),
       kinds: values(timeline?.kinds, kind => timelineTypes.includes(kind)),

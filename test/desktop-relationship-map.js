@@ -83,20 +83,24 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   const harbourAX = await accessibility(harbour);
   assert.equal(harbourAX.role, 'button');
   assert.equal(harbourAX.name, 'North Harbour Location');
-  assert.match(harbourAX.description, /^Relationships from Cartographer 01 to North Harbour\./u);
-  for (const phrase of ['Visited', 'Mapped the shoreline', 'Relationship without a description']) {
+  assert.match(harbourAX.description, /Cartographer 01 describes North Harbour as/u);
+  for (const phrase of ['Visited', 'Hosted', 'Mapped the shoreline', 'Was mapped by', 'Relationship without a description']) {
     assert.ok(harbourAX.description.includes(phrase));
   }
   assert.match((await accessibility(hub)).name, /^Selected entity: Cartographer 01 Character$/u);
   const missingAX = await accessibility('.relationship-map-neighbor[data-entity-status="missing"]');
   assert.equal(missingAX.role, 'group');
   assert.match(missingAX.name, /^Missing record \(/u);
-  assert.match(missingAX.description, /Relationships from Cartographer 01 to Missing record .*Relationship without a description/u);
+  assert.match(missingAX.description, /Relationship without a description between Cartographer 01 and Missing record/u);
   assert.equal(await evaluate(`[...document.querySelectorAll('.relationship-map-edge-label')]
     .every(label => label.getAttribute('aria-hidden') === 'true')`), true);
   assert.match(await text(panel), /Missing record \(/u);
   assert.match(await text(panel), /Unavailable record \(/u);
-  assert.doesNotMatch(await text(panel), /Foreign endpoint|Unconnected event|Hosted|Witnessed by/u);
+  assert.doesNotMatch(await text(panel), /Foreign endpoint|Unconnected event/u);
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.relationship-map-edge-label')]
+    .filter(label => ['Hosted', 'Visited', 'Witnessed by'].includes(label.textContent))
+    .map(label => [label.textContent, label.dataset.endpointId === document.querySelector('.relationship-map-neighbor[data-neighbor-id="' + label.dataset.neighborId + '"]').dataset.neighborId])
+    .sort()`), [['Hosted', false], ['Visited', true], ['Witnessed by', false]]);
   assert.deepEqual(await evaluate(`[...new Set([...document.querySelectorAll('.relationship-map-kind')]
     .map(item => item.textContent))].sort()`), ['Character', 'Event', 'Location', 'Object']);
 
@@ -114,7 +118,7 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
     return Boolean(edgeLabel?.textContent.includes('intact')) && card.scrollWidth <= card.clientWidth &&
       card.querySelector('button').getBoundingClientRect().height > 80;
   })()`), true);
-  assert.match((await accessibility(await nodeButton(longName))).description, /intact\.$/u);
+  assert.match((await accessibility(await nodeButton(longName))).description, /intact”\.$/u);
   assert.equal(await evaluate(`(() => {
     const label = [...document.querySelectorAll('.relationship-map-edge-label')].find(el => el.title.endsWith('intact'));
     const { left } = label.style;
@@ -147,7 +151,7 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   assert.deepEqual(await evaluate(`[...new Set([...document.querySelectorAll('.relationship-map-kind')]
     .map(item => item.textContent))].sort()`), ['Händelse', 'Karaktär', 'Objekt', 'Plats']);
   const swedish = await accessibility(await nodeButton('North Harbour'));
-  assert.match(swedish.description, /^Relationer från Cartographer 01 till North Harbour\./u);
+  assert.match(swedish.description, /Cartographer 01 beskriver North Harbour som/u);
   assert.match(swedish.description, /Relation utan beskrivning/u);
   assert.match((await accessibility(hub)).name, /^Vald post:/u);
   menu('Visa', 'Gränssnittsspråk', 'English');
@@ -202,12 +206,13 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await enter(graphButton('North Harbour'));
   await center('North Harbour');
   assert.match(await text(panel), /Hosted/u);
-  assert.doesNotMatch(await text(panel), /Visited|Cartographer 02/u);
+  assert.doesNotMatch(await text(panel), /Cartographer 02/u);
   const originAX = await accessibility(await nodeButton('Cartographer 01'));
-  assert.match(originAX.description, /^Relationships from North Harbour to Cartographer 01\./u);
+  assert.match(originAX.description, /North Harbour describes Cartographer 01 as/u);
   assert.match(originAX.description, /Hosted/u);
   assert.match(originAX.description, /Was mapped by/u);
-  assert.doesNotMatch(originAX.description, /Visited|Mapped the shoreline/u);
+  assert.match(originAX.description, /Visited/u);
+  assert.match(originAX.description, /Mapped the shoreline/u);
   assert.equal(await evaluate(`document.activeElement === ${query(hub)} &&
     getComputedStyle(${query(hub)}).outlineStyle !== 'none'`), true);
   await enter(graphButton('Crossing'));
@@ -262,6 +267,14 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   assert.equal(await evaluate(originalGraph), 0);
   assert.doesNotMatch(await text(panel), /Cartographer/u);
   await clickAria('Close');
+
+  await click('⇤ Bookshelf');
+  await clickAria('Map story');
+  await click('Relationships');
+  await until("document.querySelector('.relationship-overview .relationship-map-edge-line')");
+  assert.equal(await evaluate("document.querySelectorAll('.relationship-overview .relationship-map-edge-line').length"), (await run('records')).relationships.length);
+  assert.doesNotMatch(await text('.relationship-overview'), /Foreign endpoint|Unconnected event/u);
+  await click('⇤ Bookshelf');
 
   await measureRelationshipMaps({ evaluate, resize });
 }

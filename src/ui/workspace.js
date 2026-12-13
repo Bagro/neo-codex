@@ -1,3 +1,4 @@
+import { createRelationshipOverview } from './workspace-relationship-overview.js';
 import { createRelationships } from './workspace-relationships.js';
 import { openRelationshipMap } from './relationship-map.js';
 import { createStoryWorkspace } from './workspace-story.js';
@@ -83,7 +84,8 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
 
   function persist() {
     rememberView();
-    const next = { activeView: type, entities: entityViews, timeline: story.timelinePreferences() };
+    const next = { activeView: type, entities: entityViews, timeline: story.timelinePreferences(),
+      relationships: overview.preferences() };
     const serialized = JSON.stringify(next);
     if (serialized === lastSaved) return;
     lastSaved = serialized;
@@ -117,6 +119,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
 
   function switchView(next) {
     if (next !== type) {
+      overview.capture();
       captureScroll.forEach(capture => capture());
       rememberView();
       type = next;
@@ -188,6 +191,10 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   const relationships = createRelationships({
     node, button, t, foldText, missing, sortBy, catalog: () => catalog, isWriting: () => writing,
     redraw, confirmModal, openMenuAt, changeOther, pick, showMap
+  });
+
+  const overview = createRelationshipOverview({
+    node, button, t, lang, foldText, preferences: preferences.relationships, persist, pick
   });
 
   function showMap(entity) {
@@ -1453,6 +1460,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
 
   function draw(container) {
     relationshipMap?.refresh();
+    overview.capture();
     captureScroll = [];
     const previousStory = story.remember(container);
     const activeElement = document.activeElement;
@@ -1474,9 +1482,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const tabs = node('div', '', 'codex-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', t('codexWorkspace'));
-    const kinds = [...Object.keys(newRecordLabels), 'timeline', 'books'];
+    const kinds = [...Object.keys(newRecordLabels), 'relationships', 'timeline', 'books'];
     for (const kind of kinds) {
-      const tab = button(t(['timeline', 'books'].includes(kind) ? kind : kind + 's'), async () => {
+      const tab = button(t(['relationships', 'timeline', 'books'].includes(kind) ? kind : kind + 's'), async () => {
         await changeView(kind);
         if (type === kind) document.getElementById(tab.id)?.focus();
       }, 'codex-tab');
@@ -1551,6 +1559,10 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       }
       warning.append(list);
       tabPanel.append(warning);
+    }
+    if (type === 'relationships') {
+      overview.draw(tabPanel, catalog, writing);
+      return;
     }
     if (type === 'timeline') {
       const panel = story.draw();
@@ -1635,6 +1647,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       return relationshipMap ? false : ensureCanLeave();
     },
     pause() {
+      overview.capture();
       if (search?.running) search = undefined;
     }
   };

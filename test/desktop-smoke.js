@@ -7,6 +7,7 @@ import { tree } from './fixture.js';
 import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
+import { checkRelationshipOverview } from './desktop-relationship-overview.js';
 import { checkRelationshipMap } from './desktop-relationship-map.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
@@ -133,6 +134,11 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   };
   if (scenario.startsWith('preferences-')) {
     await checkPreferences({ scenario, evaluate, until, click, clickAria, run });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario.startsWith('relationship-overview')) {
+    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, run, window });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -441,7 +447,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   await click('Characters');
   await until("document.querySelector('.codex-sidebar')");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
-    ['Characters', 'Locations', 'Objects', 'Events', 'Timeline', 'Books']);
+    ['Characters', 'Locations', 'Objects', 'Events', 'Relationships', 'Timeline', 'Books']);
   assert.equal(await evaluate("Boolean(document.getElementById('manuscript'))"), false);
   assert.equal(await evaluate('Boolean(globalThis.codexExecuted)'), false);
   assert.deepEqual(remoteRequests, []);

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { fixture, tree } from './fixture.js';
 import { openStore } from '../src/main/store.js';
+import { workspace } from '../src/main/workspace.js';
 
 const require = createRequire(import.meta.url);
 const root = await realpath(await mkdtemp(path.join(tmpdir(), 'neo-codex-desktop-')));
@@ -233,6 +234,61 @@ try {
     const settings = JSON.parse(await readFile(path.join(mapProfile, 'settings.json'), 'utf8'));
     assert.doesNotMatch(JSON.stringify(settings), /"(?:relationshipMap|zoom|graph)":/u);
   });
+  const overviewDocuments = path.join(root, 'Overview Documents');
+  const overviewLibrary = path.join(overviewDocuments, 'NEO Codex Library');
+  const overviewProfile = path.join(root, 'overview-profile');
+  await mkdir(overviewDocuments);
+  await mkdir(overviewProfile);
+  const overviewRun = await workspace(overviewProfile, overviewDocuments, { standalone: true });
+  await overviewRun('setupDefault');
+  const overviewId = await overviewRun('changeCodex', null, 'East Sound');
+  const outsideId = await overviewRun('changeCodex', null, 'Outside story');
+  await overviewRun('changeCodex', null, 'Empty story');
+  await overviewRun('openStory', outsideId);
+  const overviewEntity = (codex, type, name, extra = {}) => overviewRun('changeRecord', codex, 'entities', null, null,
+    { type, name, aliases: [], description: '', bookIds: [], ...extra });
+  await overviewEntity(outsideId, 'character', 'Outside this story');
+  await overviewRun('openStory', overviewId);
+  await overviewRun('selectSource', source);
+  await overviewRun('availableBooks');
+  await overviewRun('addBook', 'book-night');
+  await overviewRun('addBook', 'book-forest');
+  const [bookA, bookB] = (await overviewRun('records')).books.map(({ id }) => id);
+  const addOverview = (type, name, extra) => overviewEntity(overviewId, type, name, extra);
+  const bengt = await addOverview('character', 'Bengt', { bookIds: [bookA] });
+  const sanna = await addOverview('character', 'Sanna', { bookIds: [bookB], aliases: ['Fjord Pilot'] });
+  const harbor = await addOverview('location', 'East Sound Harbour');
+  const compass = await addOverview('object', 'Brass compass');
+  const rescue = await addOverview('event', 'Rescue at dusk', { manuscriptIds: [] });
+  const visitor = await addOverview('character', 'Astrid');
+  const tower = await addOverview('location', 'Signal tower');
+  const notebook = await addOverview('object', 'Signal log');
+  await addOverview('event', 'Solitary entry', { manuscriptIds: [] });
+  const missingOverview = await addOverview('event', 'Missing event', { manuscriptIds: [] });
+  const unavailableOverview = await addOverview('object', 'Unavailable object');
+  const relate = (a, b, descriptions = {}) => overviewRun('changeRecord', overviewId, 'relationships', null, null,
+    { entityIds: [a, b], descriptions });
+  await relate(bengt, sanna, { [bengt]: 'Fru', [sanna]: 'Make' });
+  await relate(bengt, sanna, { [bengt]: 'Navigator', [sanna]: 'Captain' });
+  await relate(bengt, sanna);
+  await relate(bengt, harbor, { [bengt]: 'Home port' });
+  await relate(bengt, compass, { [compass]: 'Owner' });
+  await relate(sanna, rescue, { [rescue]: 'Witness' });
+  await relate(harbor, rescue, { [harbor]: 'Scene of the rescue' });
+  await relate(visitor, tower, { [visitor]: 'Lookout' });
+  await relate(tower, notebook, { [notebook]: 'Stored here' });
+  await relate(sanna, missingOverview, { [sanna]: 'Last sighting' });
+  await relate(notebook, unavailableOverview);
+  await unlink(path.join(overviewLibrary, 'entities', missingOverview + '.json'));
+  await writeFile(path.join(overviewLibrary, 'entities', unavailableOverview + '.json'), '{');
+  await overviewRun('language', 'en');
+  const overviewBefore = await tree(overviewLibrary);
+  for (const scenario of ['relationship-overview', 'relationship-overview-returning']) {
+    await launch(scenario, overviewProfile, async () => {
+      assert.deepEqual(await tree(overviewLibrary), overviewBefore);
+    });
+  }
+
 } finally {
   const passed = results.filter(Boolean).length;
   console.log(`Desktop smoke scenarios executed: ${results.length} | Passed: ${passed} | Failed: ${results.length - passed}`);

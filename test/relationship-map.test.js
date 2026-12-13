@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { directRelationships } from '../src/ui/relationship-map.js';
+import { directRelationships } from '../src/ui/relationship-graph.js';
 
 const entity = (id, name, type) => ({ id, name, type, bookIds: [] });
 const relationship = (id, a, b, descriptions = {}) => ({ id, entityIds: [a, b], descriptions });
@@ -28,9 +28,10 @@ test('derives only direct relationships, with independent labels and every paral
   assert.equal(view('a').center, people);
   assert.deepEqual(view('a').neighbors.map(node => node.entity), [object, place]);
   assert.deepEqual(view('a').neighbors[1].relationships, [
-    { id: '1', description: 'Visited' }, { id: '2', description: '' }
+    { id: '1', start: 'a', end: 'b', labels: ['Hosted', 'Visited'] },
+    { id: '2', start: 'a', end: 'b', labels: ['', ''] }
   ]);
-  assert.equal(view('b').neighbors.find(node => node.id === 'a').relationships[0].description, 'Hosted');
+  assert.equal(view('b').neighbors.find(node => node.id === 'a').relationships[0].labels[1], 'Hosted');
   assert.deepEqual(view('c').neighbors.map(node => node.entity), [people, event, place]);
   assert.deepEqual(view('d').neighbors.map(node => node.entity), [object]);
   assert.deepEqual(view('e'), { center: unused, neighbors: [] });
@@ -54,9 +55,9 @@ test('keeps unresolved endpoints separate and handles a large neighborhood', () 
   assert.deepEqual(graph.neighbors.slice(0, related.length).map(node => node.entity), related);
   assert.deepEqual(graph.neighbors.slice(-2), [
     { id: 'missing', unavailable: false, entity: undefined,
-      relationships: [{ id: 'missing-edge', description: 'In memory' }] },
+      relationships: [{ id: 'missing-edge', start: 'a', end: 'missing', labels: ['', 'In memory'] }] },
     { id: 'unavailable', unavailable: true, entity: undefined,
-      relationships: [{ id: 'unavailable-edge', description: '' }] }
+      relationships: [{ id: 'unavailable-edge', start: 'a', end: 'unavailable', labels: ['', ''] }] }
   ]);
   assert.deepEqual(directRelationships(catalog, 'missing', 'en'), { center: undefined, neighbors: [] });
 });

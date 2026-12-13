@@ -764,6 +764,7 @@ async function goHome() {
   ++request;
   try {
     await invoke('closeStory');
+    codexView?.pause();
     currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
     shelf = await invoke('shelf');
     status.textContent = '';

@@ -1,55 +1,13 @@
 import { layoutRelationshipMap } from './relationship-map-layout.js';
 import { openWorkspaceModal } from './workspace-modal.js';
 
-export function directRelationships(catalog, id, language) {
-  const entities = new Map(catalog.entities.map(entity => [entity.id, entity]));
-  const center = entities.get(id);
-  if (!center) return { center, neighbors: [] };
-
-  const neighbors = new Map();
-  const problems = new Set(catalog.problems.map(({ file }) => file));
-  for (const relationship of catalog.relationships) {
-    if (!relationship.entityIds.includes(id)) continue;
-    const other = relationship.entityIds.find(endpoint => endpoint !== id);
-    if (!neighbors.has(other)) {
-      const entity = entities.get(other);
-      neighbors.set(other, {
-        id: other, entity, relationships: [],
-        unavailable: !entity && (problems.has('entities') || problems.has('entities/' + other + '.json'))
-      });
-    }
-    neighbors.get(other).relationships.push({
-      id: relationship.id, description: relationship.descriptions[id] || ''
-    });
-  }
-  const byName = new Intl.Collator(language);
-  return { center, neighbors: [...neighbors.values()].sort((a, b) =>
-    Number(!a.entity) - Number(!b.entity) ||
-    byName.compare(a.entity?.name ?? '', b.entity?.name ?? '') || a.id.localeCompare(b.id, 'en')) };
-}
+import { directRelationships } from './relationship-graph.js';
+import { describeNode, drawGraphEdge, edgeLabels, endpointName, highlightHoveredRelationship, measureGraphElement, positionCard, resetIcon,
+  relationshipText, sizeGraph, svgNs } from './relationship-map-elements.js';
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 1.6;
 const ZOOM_STEP = 0.2;
-
-function resetIcon(ns) {
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '13');
-  svg.setAttribute('height', '13');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.4');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  for (const d of ['M2.5 5.5V2.5H5.5', 'M10.5 2.5H13.5V5.5', 'M13.5 10.5V13.5H10.5', 'M5.5 13.5H2.5V10.5']) {
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', d);
-    svg.append(path);
-  }
-  return svg;
-}
 
 export function openRelationshipMap({ id, node, button, t, catalog, language, openDetails, fallbackFocus, onClose }) {
   const history = [];
@@ -93,17 +51,17 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
   viewport.tabIndex = 0;
   viewport.setAttribute('role', 'region');
   const scene = node('div', '', 'relationship-map-scene');
-  const svgNs = 'http://www.w3.org/2000/svg';
   const lines = document.createElementNS(svgNs, 'svg');
   lines.classList.add('relationship-map-lines');
   lines.setAttribute('aria-hidden', 'true');
   viewport.append(scene);
+  highlightHoveredRelationship(scene);
 
   const controls = node('footer', '', 'relationship-map-controls');
   const zoomOut = button('−', () => changeZoom(-1), 'btn-quiet relationship-map-ctrl');
   const zoomIn = button('+', () => changeZoom(1), 'btn-quiet relationship-map-ctrl');
   const reset = button('', resetView, 'btn-quiet relationship-map-ctrl relationship-map-reset');
-  reset.append(resetIcon(svgNs));
+  reset.append(resetIcon());
   controls.append(zoomOut, zoomIn, reset);
   modal.append(header, viewport, controls);
 
@@ -120,33 +78,15 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
       { w: viewport.clientWidth, h: viewport.clientHeight });
 
     scene.classList.toggle('is-narrow', layout.narrow);
-    scene.style.width = layout.width + 'px';
-    scene.style.height = layout.height + 'px';
-    lines.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
-    lines.setAttribute('width', String(layout.width));
-    lines.setAttribute('height', String(layout.height));
+    sizeGraph(scene, lines, layout);
     hubAnchor = layout.hubAnchor;
     fitZoom = layout.fitZoom;
 
     const cards = [hubNode, ...graphNodes.map(({ el }) => el)];
-    layout.cards.forEach(({ left, top }, index) => {
-      cards[index].style.left = left + 'px';
-      cards[index].style.top = top + 'px';
-    });
-
-    lines.replaceChildren(...layout.edges.map(({ neighborIndex, edgeIndex, start, end, control, label }) => {
-      const { id, labelEl } = graphNodes[neighborIndex].edges[edgeIndex];
-      const path = document.createElementNS(svgNs, 'path');
-      const coordinates = ({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`;
-      const segment = control ? `Q ${coordinates(control)}` : 'L';
-      path.classList.add('relationship-map-edge-line');
-      path.dataset.relationshipId = id;
-      path.setAttribute('d', `M ${coordinates(start)} ${segment} ${coordinates(end)}`);
-      if (labelEl) {
-        labelEl.style.left = label.x.toFixed(1) + 'px';
-        labelEl.style.top = label.y.toFixed(1) + 'px';
-      }
-      return path;
+    layout.cards.forEach((position, index) => positionCard(cards[index], position));
+    lines.replaceChildren(...layout.edges.map(edge => {
+      const { id, labels } = graphNodes[edge.neighborIndex].edges[edge.edgeIndex];
+      return drawGraphEdge(id, edge, labels);
     }));
     updatePanState();
   }
@@ -203,14 +143,15 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
 
     hubNode = hub;
     graphNodes = [];
-    const edgeLabels = [];
+    const visualLabels = [];
+    const hubDescriptions = [];
 
     for (const [index, { id: neighborId, entity, unavailable, relationships }] of neighbors.entries()) {
       const tile = node('article', '', 'relationship-map-card relationship-map-neighbor');
       tile.dataset.neighborId = neighborId;
       if (entity) tile.dataset.entityType = entity.type;
       else tile.dataset.entityStatus = unavailable ? 'unavailable' : 'missing';
-      const name = entity?.name ?? t(unavailable ? 'unresolvedReference' : 'mapMissingRecord', { id: neighborId });
+      const name = endpointName({ id: neighborId, entity, unavailable }, t);
       const title = cardContent(name, entity, entity && (() => {
         if (openingDetails) return;
         history.push(current);
@@ -223,45 +164,27 @@ export function openRelationshipMap({ id, node, button, t, catalog, language, op
         tile.setAttribute('aria-labelledby', title.id);
       }
 
-      const perspective = node('span', t('mapRelationshipPerspective', { center: centerName, neighbor: name }));
-      perspective.id = 'relationship-map-perspective-' + index;
-      perspective.hidden = true;
-      tile.append(perspective);
-      const descriptions = [perspective.id];
-      const edges = [];
-      for (const [edgeIndex, { id: relationshipId, description }] of relationships.entries()) {
-        const text = description || t('mapUnlabeledRelationship');
-        const accessibleText = node('span', /[.!?…]$/u.test(text) ? text : text + '.');
-        accessibleText.id = 'relationship-map-description-' + index + '-' + edgeIndex;
-        accessibleText.hidden = true;
-        tile.append(accessibleText);
-        descriptions.push(accessibleText.id);
-
-        let labelEl;
-        if (description) {
-          labelEl = node('span', description, 'relationship-map-edge-label');
-          labelEl.setAttribute('aria-hidden', 'true');
-          labelEl.dataset.relationshipId = relationshipId;
-          labelEl.dataset.neighborId = neighborId;
-          labelEl.title = description;
-          edgeLabels.push(labelEl);
-        }
-        edges.push({ id: relationshipId, labelEl });
-      }
-      (entity ? title : tile).setAttribute('aria-describedby', descriptions.join(' '));
+      const sentences = relationships.map(edge => relationshipText(edge, centerName, name, t));
+      hubDescriptions.push(...sentences);
+      const edges = relationships.map(edge => {
+        const labels = edgeLabels(node, edge, neighborId);
+        visualLabels.push(...labels.filter(Boolean));
+        return { id: edge.id, labels };
+      });
+      describeNode(node, entity ? title : tile, tile, 'relationship-map-description-' + index, sentences);
       graphNodes.push({ el: tile, edges });
     }
 
-    scene.replaceChildren(lines, ...edgeLabels, hub, ...graphNodes.map(item => item.el));
+    describeNode(node, hub, hub, 'relationship-map-hub-description', hubDescriptions);
+    scene.replaceChildren(lines, ...visualLabels, hub, ...graphNodes.map(item => item.el));
     scene.classList.toggle('is-empty', !neighbors.length);
     // Measure intrinsic sizes in one zoom-independent pass for this graph.
-    const measure = el => ({ w: el.offsetWidth, h: el.offsetHeight });
     scene.style.zoom = '1';
     measurements = {
-      hub: measure(hub),
+      hub: measureGraphElement(hub),
       neighbors: graphNodes.map(({ el, edges }) => ({
-        ...measure(el),
-        labels: edges.map(({ labelEl }) => labelEl ? measure(labelEl) : null)
+        ...measureGraphElement(el),
+        labels: edges.map(({ labels }) => labels.map(measureGraphElement))
       }))
     };
     scene.style.zoom = String(zoom);

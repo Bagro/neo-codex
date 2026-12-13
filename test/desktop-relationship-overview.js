@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { measureRelationshipOverview } from './desktop-relationship-overview-measure.js';
+
+export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, run, window }) {
+  const panel = "document.querySelector('.relationship-overview')";
+  const viewport = panel + ".querySelector('.relationship-map-viewport')";
+  const scene = panel + ".querySelector('.relationship-map-scene')";
+  const cards = panel + ".querySelectorAll('.relationship-map-card')";
+  const graphButton = name => `[...${cards}].find(el => el.querySelector('button')?.firstChild.textContent === ${JSON.stringify(name)}).querySelector('button')`;
+  const geometry = () => evaluate(`[...${scene}.children].map(el =>
+    [el.style.left, el.style.top, el.getAttribute('viewBox'), el.dataset.entityId, el.dataset.relationshipId])`);
+  const query = value => evaluate(`(() => {
+    const input = ${panel}.querySelector('input[type=search]');
+    input.focus(); input.value = ${JSON.stringify(value)}; input.dispatchEvent(new Event('input'));
+  })()`);
+  const check = (scope, label) => evaluate(`[...${panel}.querySelectorAll(${JSON.stringify(scope)} + ' label')]
+    .find(el => el.textContent === ${JSON.stringify(label)}).querySelector('input').click()`);
+  const command = (method, params) => window.webContents.debugger.sendCommand(method, params);
+  const key = async (key, windowsVirtualKeyCode) => {
+    const event = { key, code: key, windowsVirtualKeyCode };
+    await command('Input.dispatchKeyEvent', {
+      ...event, type: 'keyDown', ...(key === 'Enter' ? { text: '\r' } : {})
+    });
+    await command('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
+  };
+  const capture = async file => {
+    const directory = process.env.NEO_CODEX_TEST_SCREENSHOTS;
+    if (!directory) return;
+    await mkdir(directory, { recursive: true });
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    await writeFile(path.join(directory, file), (await window.webContents.capturePage()).toPNG());
+  };
+  const inspectSelection = () => evaluate(`[...${cards}].find(el => el.classList.contains('is-selected'))
+    ?.querySelector('button').firstChild.textContent`);
+
+  await clickAria('East Sound');
+  await until("document.querySelector('.codex-tab:not(:disabled)')");
+  if (scenario.endsWith('returning')) {
+    await until(panel);
+    assert.deepEqual(await evaluate(`[...${panel}.querySelectorAll('.story-filter-choices input[type=checkbox]')]
+      .filter(el => el.checked).map(el => el.parentElement.textContent)`), ['Characters', 'Events']);
+    assert.equal(await evaluate(`${scene}.classList.contains('hide-edge-labels')`), true);
+    assert.equal(await evaluate(`[...${cards}].some(el => el.textContent.includes('Solitary entry'))`), true);
+    assert.equal(await inspectSelection(), undefined);
+    await click('⇤ Bookshelf');
+    await clickAria('Empty story');
+    await click('Relationships');
+    await until(`${panel}.querySelector('.overview-empty').textContent.includes('Add entities')`);
+    assert.equal(await evaluate(`${cards}.length`), 0);
+    assert.equal(await evaluate(`[...${panel}.querySelectorAll('.story-filter-choices input[type=checkbox]')]
+      .filter(el => el.checked).length`), 4);
+    return;
+  }
+
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await click('Bengt');
+  assert.equal((await run('records')).books.length, 2);
+  await evaluate(`(() => {
+    const input = document.querySelector('.entry-name-input');
+    input.value = ''; input.dispatchEvent(new Event('input'));
+  })()`);
+  await click('Relationships');
+  await until("document.querySelector('.modal-backdrop .btn-danger')");
+  await click('Cancel');
+  await until("!document.querySelector('.modal-backdrop')");
+  assert.equal(await evaluate("document.querySelector('.entry-name-input').value"), '');
+  await click('Relationships');
+  await until("document.querySelector('.modal-backdrop .btn-danger')");
+  await evaluate("document.querySelector('.modal-backdrop .btn-danger').click()");
+  await until(panel);
+
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].slice(3, 6).map(el => el.textContent)"),
+    ['Events', 'Relationships', 'Timeline']);
+  assert.equal(await evaluate(`${cards}.length`), 10);
+  assert.equal(await evaluate(`${scene}.querySelectorAll('path').length`), 11);
+  assert.doesNotMatch(await evaluate(panel + '.textContent'), /Outside this story|Solitary entry/u);
+  const ids = await evaluate(`[...${cards}].map(card => [card.querySelector('.relationship-map-name').firstChild.textContent, card.dataset.entityId])`);
+  const byName = new Map(ids);
+  assert.deepEqual(await evaluate(`[...${scene}.querySelectorAll('.relationship-map-edge-label')]
+    .filter(label => ['Fru', 'Make'].includes(label.textContent))
+    .map(label => [label.textContent, label.dataset.endpointId]).sort()`),
+    [['Fru', byName.get('Sanna')], ['Make', byName.get('Bengt')]]);
+
+  const inspectAX = async () => {
+    const { root } = await command('DOM.getDocument');
+    const { nodeId } = await command('DOM.querySelector', { nodeId: root.nodeId,
+      selector: `.relationship-overview [data-entity-id="${byName.get('Bengt')}"] button` });
+    const { nodes: [item] } = await command('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false });
+    return item.description.value;
+  };
+  assert.match(await inspectAX(), /Bengt describes Sanna as “Fru”\./u);
+  assert.match(await inspectAX(), /Sanna describes Bengt as “Make”\./u);
+  assert.match(await inspectAX(), /Relationship without a description/u);
+  await capture('overview-paper.png');
+
+  const baseline = await geometry();
+  await evaluate(graphButton('Bengt') + '.click()');
+  assert.equal(await inspectSelection(), 'Bengt');
+  assert.ok(await evaluate(`${cards}.length > ${scene}.querySelectorAll('.relationship-map-card:not(.is-muted)').length`));
+  assert.equal(await evaluate(`${scene}.querySelectorAll('path.is-incident').length`), 5);
+  await click('Clear selection');
+  assert.equal(await inspectSelection(), undefined);
+  assert.deepEqual(await geometry(), baseline);
+  await check('.overview-filters', 'Show descriptions');
+  assert.equal(await evaluate(`getComputedStyle(${scene}.querySelector('.relationship-map-edge-label')).visibility`), 'hidden');
+  assert.deepEqual(await geometry(), baseline);
+  assert.match(await inspectAX(), /“Fru”/u);
+  await check('.overview-filters', 'Show descriptions');
+
+  await query('never matches');
+  assert.match(await evaluate(`${panel}.querySelector('.overview-results').textContent`), /No visible entities/u);
+  await query('fjord pilot');
+  assert.equal(await evaluate(`${scene}.querySelector('.is-match button').firstChild.textContent`), 'Sanna');
+  await key('ArrowDown', 40);
+  await key('Enter', 13);
+  assert.equal(await inspectSelection(), 'Sanna');
+  assert.equal(await evaluate(`document.activeElement === ${graphButton('Sanna')}`), true);
+  assert.equal(await evaluate("getComputedStyle(document.activeElement).outlineStyle !== 'none'"), true);
+  assert.deepEqual(await geometry(), baseline);
+  assert.equal(await evaluate(`(() => {
+    const view = ${viewport};
+    const area = view.getBoundingClientRect();
+    const card = ${graphButton('Sanna')}.closest('article').getBoundingClientRect();
+    return Math.abs(area.left + view.clientWidth / 2 - card.left - card.width / 2) <= 2 &&
+      Math.abs(area.top + view.clientHeight / 2 - card.top - card.height / 2) <= 2;
+  })()`), true);
+  await capture('overview-paper-selection.png');
+  const state = () => evaluate(`[${scene}.style.zoom, ${viewport}.scrollLeft, ${viewport}.scrollTop]`);
+  const before = await state();
+  await key('Enter', 13);
+  await until("document.querySelector('.entry-name-input')?.value === 'Sanna'");
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), false);
+  await click('Relationships');
+  assert.equal(await inspectSelection(), 'Sanna');
+  assert.deepEqual(await state(), before);
+  await click('Clear selection');
+  await query('');
+  await evaluate(viewport + '.focus()');
+  await clickAria('Reset view');
+
+  const reset = await state();
+  window.setSize(520, 500);
+  await until(`${viewport}.clientWidth < 540`);
+  assert.deepEqual(await geometry(), baseline);
+  await clickAria('Zoom in');
+  await clickAria('Zoom in');
+  const vertical = await evaluate(`${viewport}.scrollHeight - ${viewport}.clientHeight > 30`);
+  await evaluate(`${viewport}.scrollTo(0, 0); ${viewport}.focus()`);
+  const zoomed = await state();
+  await key(vertical ? 'ArrowDown' : 'ArrowRight', vertical ? 40 : 39);
+  assert.notDeepEqual(await state(), zoomed);
+  const scrolled = await state();
+  const point = await evaluate(`(() => {
+    const rect = ${viewport}.getBoundingClientRect();
+    return { x: Math.ceil(rect.left + 5), y: Math.ceil(rect.top + 6) };
+  })()`);
+  const moved = { x: point.x + (vertical ? 0 : 25), y: point.y + (vertical ? 25 : 0) };
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, clickCount: 1 });
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...moved, button: 'left', buttons: 1 });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...moved, button: 'left', clickCount: 1 });
+  assert.notDeepEqual(await state(), scrolled);
+  await clickAria('Zoom out');
+  window.setSize(1060, 760);
+  await until(`${viewport}.clientWidth > 900`);
+  await clickAria('Reset view');
+  assert.deepEqual(await state(), reset);
+
+  menu('View', 'Theme', 'Night');
+  await until("document.body.classList.contains('night')");
+  assert.deepEqual(await geometry(), baseline);
+  await capture('overview-night.png');
+  menu('View', 'Theme', 'Light');
+  await until("document.body.classList.contains('light')");
+  assert.deepEqual(await geometry(), baseline);
+  menu('View', 'Interface language', 'Svenska');
+  await until("document.querySelector('#codex-tab-relationships').textContent === 'Relationer'");
+  assert.match(await inspectAX(), /Bengt beskriver Sanna som ”Fru”\./u);
+  await capture('overview-light-sv.png');
+  menu('Visa', 'Gränssnittsspråk', 'English');
+  await until("document.documentElement.lang === 'en'");
+
+  await evaluate(graphButton('Sanna') + ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))");
+  await until("document.querySelector('.entry-name-input')?.value === 'Sanna'");
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), false);
+  await click('View map');
+  await until("document.querySelector('.relationship-map .relationship-map-edge-label')");
+  await capture('entity-map-light.png');
+  await clickAria('Close');
+  await click('Relationships');
+  for (const type of ['Locations', 'Objects', 'Characters', 'Events']) await check('.story-filter-choices', type);
+  assert.equal(await evaluate(`${cards}.length`), 0);
+  assert.match(await evaluate(`${panel}.querySelector('.overview-empty').textContent`), /No entities match/u);
+  await click('Reset filters');
+  assert.equal(await evaluate(`${cards}.length`), 10);
+  assert.ok(await evaluate(`${panel}.querySelector('.overview-clear').hidden === false`));
+  await click('Clear selection');
+  await check('.story-filter-choices', 'Locations');
+  await check('.story-filter-choices', 'Objects');
+  assert.match(await evaluate(panel + '.textContent'), /Relationships hidden by filters/u);
+  await check('.overview-filters', 'Show entities without relationships');
+  assert.match(await evaluate(panel + '.textContent'), /Solitary entryEventNo relationships/u);
+  await check('.overview-filters', 'Show descriptions');
+  await click('⇤ Bookshelf');
+  await measureRelationshipOverview(evaluate);
+}
