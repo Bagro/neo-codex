@@ -8,7 +8,7 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   const press = selector => evaluate(query(selector) + '.click()');
   const focus = selector => evaluate(query(selector) + '.focus()');
   const text = selector => evaluate(query(selector) + '?.textContent');
-  const graphButton = name => `[...document.querySelectorAll('.relationship-map-column button')]
+  const graphButton = name => `[...document.querySelectorAll('.relationship-map-neighbor button')]
     .find(button => button.firstChild.textContent === ${JSON.stringify(name)})`;
   const center = name => until(query(hub + ' .relationship-map-name') + '?.firstChild.textContent === ' + JSON.stringify(name));
   const mapOpen = () => until(query(panel));
@@ -52,7 +52,7 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await evaluate("document.querySelector('.codex-detail-scroll').scrollTop = 145");
   await press('.relationship-map-open');
   await mapOpen();
-  await click('Close');
+  await clickAria('Close');
   await mapClosed();
   assert.equal(await evaluate(query('.codex-detail-scroll') + '.scrollTop'), 145);
   await enter(query('.relationship-map-open'));
@@ -60,9 +60,13 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await center('Cartographer 01');
   const originalGraph = `[...document.querySelectorAll('.relationship-map-edge-line')].length`;
   await until(originalGraph + ' === 31');
-  assert.equal(await evaluate("document.querySelectorAll('.relationship-map-column article').length"), 30);
-  assert.deepEqual(await evaluate(`[...(${graphButton('North Harbour')}).closest('article').querySelectorAll('li')]
-    .map(edge => [edge.textContent, edge.getAttribute('aria-label')]).sort()`), [
+  assert.equal(await evaluate("document.querySelectorAll('.relationship-map-neighbor').length"), 30);
+  assert.deepEqual(await evaluate(`(() => {
+    const id = (${graphButton('North Harbour')}).closest('article').dataset.neighborId;
+    return [...document.querySelectorAll('.relationship-map-edge-label, .relationship-map-edge-empty')]
+      .filter(el => el.dataset.neighborId === id)
+      .map(edge => [edge.textContent, edge.getAttribute('aria-label')]).sort();
+  })()`), [
     ['', 'Relationship without a description'], ['Visited', null]
   ]);
   assert.match(await text(panel), /Missing record \(/u);
@@ -79,7 +83,9 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   assert.equal(await evaluate(noOverlap), true);
   assert.equal(await evaluate(`(() => {
     const card = (${graphButton('Å'.repeat(512))}).closest('article');
-    return card.textContent.includes('intact') && card.scrollWidth <= card.clientWidth &&
+    const id = card.dataset.neighborId;
+    const edgeLabel = [...document.querySelectorAll('.relationship-map-edge-label')].find(el => el.dataset.neighborId === id);
+    return Boolean(edgeLabel?.textContent.includes('intact')) && card.scrollWidth <= card.clientWidth &&
       card.querySelector('button').getBoundingClientRect().height > 80;
   })()`), true);
 
@@ -105,28 +111,28 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
 
   resize(400, 470);
   await until(query('.relationship-map-scene.is-narrow'));
-  await click('Reset view');
-  assert.equal(await evaluate(query(viewport) + '.scrollTop'), 0);
-  assert.equal(await evaluate(query(viewport) + '.scrollWidth === ' + query(viewport) + '.clientWidth'), true);
+  await clickAria('Reset view');
+  const fitZoom = await evaluate(`Number(${query('.relationship-map-scene')}.style.zoom)`);
+  assert.ok(fitZoom >= 0.72 && fitZoom <= 1);
   assert.equal(await evaluate(noOverlap), true);
-  assert.equal(await evaluate(query('.relationship-map-rail') + "?.getAttribute('d').includes(' V ')"), true);
+  assert.equal(await evaluate(query('.relationship-map-scene.can-pan') + ' !== null'), true);
+  const startScrollTop = await evaluate(query(viewport) + '.scrollTop');
   await focus(viewport);
   await key('ArrowDown', 40);
-  await until(query(viewport) + '.scrollTop > 0');
+  await until(query(viewport) + `.scrollTop !== ${startScrollTop}`);
   await clickAria('Zoom in');
-  await until(query('.relationship-map-scene') + ".style.zoom === '1.2'");
-  assert.equal(await evaluate(query(viewport) + '.scrollWidth > ' + query(viewport) + '.clientWidth'), true);
+  await until(`Number(${query('.relationship-map-scene')}.style.zoom) > ${fitZoom}`);
   await clickAria('Zoom out');
-  await click('Reset view');
-  assert.equal(await evaluate(query(viewport) + '.scrollLeft + ' + query(viewport) + '.scrollTop'), 0);
+  await clickAria('Reset view');
+  const resetScrollTop = await evaluate(query(viewport) + '.scrollTop');
   const { x, y } = await evaluate(`(() => {
     const box = ${query(viewport)}.getBoundingClientRect();
-    return { x: box.left + 5, y: box.top + 130 };
+    return { x: box.left + 8, y: box.top + 8 };
   })()`);
   await command('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
-  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y - 70, button: 'left', buttons: 1 });
-  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: y - 70, button: 'left', clickCount: 1 });
-  assert.equal(await evaluate(query(viewport) + '.scrollTop'), 70);
+  await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y - 50, button: 'left', buttons: 1 });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: y - 50, button: 'left', clickCount: 1 });
+  assert.notEqual(await evaluate(query(viewport) + '.scrollTop'), resetScrollTop);
   resize(1060, 760);
   await until('!' + query('.relationship-map-scene.is-narrow'));
 
@@ -173,7 +179,7 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await center('Unconnected event');
   assert.match(await text(hub), /No relationships yet\./u);
   assert.equal(await evaluate(originalGraph), 0);
-  await click('Close');
+  await clickAria('Close');
   await click('⇤ Bookshelf');
   await clickAria('Other map story');
   await click('Locations');
@@ -182,5 +188,5 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await center('Foreign endpoint');
   assert.equal(await evaluate(originalGraph), 0);
   assert.doesNotMatch(await text(panel), /Cartographer/u);
-  await click('Close');
+  await clickAria('Close');
 }

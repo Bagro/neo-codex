@@ -558,8 +558,8 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
     assert.deepEqual(location.aliases, ['Old Port']);
     await click('View map');
     await until("document.querySelector('.relationship-map-center')?.textContent.includes('North Harbour')");
-    await until("document.querySelector('.relationship-map-column button')");
-    await click('Close');
+    await until("document.querySelector('.relationship-map-neighbor button')");
+    await clickAria('Close');
     await selectedName('North Harbour');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(el => el.textContent)"),
       ['North Harbour', 'North Harbour’s']);
