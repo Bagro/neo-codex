@@ -10,7 +10,9 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 Phase 3 is complete. The owner formally approved it after the independent targeted re-review of `d7e3831` returned **APPROVED** with no remaining blocking issues. [Phase 3 review and verification](docs/phase-3-review.md)
 
-The owner installed version 0.4.0 successfully on macOS and approved continued feature development. Native CachyOS and Windows verification remain open. The Phase 5 relationship map is ready for owner evaluation. [Roadmap](docs/roadmap.md#phase-5--visual-relationship-map)
+The owner installed version 0.4.0 successfully on macOS. Native CachyOS and Windows verification remain open.
+
+Phase 5 is complete. The owner approved the relationship map after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. Phase 6 awaits product requirements discussion and explicit owner approval. [Phase 5 review and verification](docs/phase-5-review.md) · [Roadmap](docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
 ## Install locally
 
@@ -93,7 +95,7 @@ Use disposable local libraries and launch with `npm start`. In an existing insta
 4. In the Timeline, select several books, entry types or entities. Check that Scenes and Events can appear together, and that standalone records remain eligible with Books set to **All**. Check chapter and mixed timed/untimed scene order, ages, mentions and **Undated**. Switch views and Codices, then restart and reopen the same Codex to check restoration. Use **Reset filters** to clear Timeline selections while retaining the entity views. Remove and then reassociate a book. Check that book filtering and mentions respect active membership and that the dates and references return. Temporarily move the disposable NEO Library and confirm the independent views still work.
 5. In a separate copy of a pre-revision library, exercise migration into one Codex or a split. If NEO adds a persistent ID to a uniquely matching fingerprint reference in its original chapter, refresh and choose **Use persistent scene ID** in Manuscript structure. For manual relinking, edit the prose of an unoutlined scene in a disposable manuscript and use **View → Refresh** before relinking the unresolved reference. [Scene identification limits](docs/neo-integration.md#phase-3-scene-identification)
 
-### Phase 5 owner evaluation
+### Try the relationship map
 
 Launch the current checkout using the commands under [Launch on macOS](#launch-on-macos). In a disposable Codex, create or reuse related characters, locations, objects and events. A standalone Codex works without connecting NEO.
 

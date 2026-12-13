@@ -40,13 +40,13 @@ Defer GitHub Actions, public GitHub Releases, public distribution infrastructure
 
 ## Phase 5 · Visual relationship map
 
-**Visual direction approved. Targeted independent re-review and final owner approval pending.** The independent technical review of `8a5acb6` returned **APPROVED WITH MINOR CHANGES** with no blocking defects. The entity-centered radial overlay shows direct relationships in the current Codex. Phase 5 finalization associates directional labels with accessible neighbor nodes, extracts the layout math and stabilizes relayout. The owner will continue evaluating dense networks during practical use. [Review, corrections and measurements](phase-5-review.md) · [Architecture](architecture.md#relationship-map)
+**Complete.** The independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers, and the owner formally approved Phase 5. The entity-centered radial overlay shows direct relationships in the current Codex. Finalization associates directional labels with accessible neighbor nodes, extracts the layout math and stabilizes relayout. The owner will continue evaluating dense networks during practical use. [Review and acceptance](phase-5-review.md#targeted-re-review-and-owner-acceptance) · [Architecture](architecture.md#relationship-map)
 
-Finalization verification uses disposable Codex libraries, NEO fixtures and Electron profiles. It covers the accessibility tree, responsive layout and resize round trips, both locales, all themes, pointer and keyboard navigation, unresolved and foreign endpoints, draft safeguards and workspace restoration. Native CachyOS and Windows acceptance remain deferred and proceed independently of feature development. [Verification results](phase-5-review.md#finalization-verification)
+Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm64 with disposable Codex libraries, NEO fixtures and profiles. At 160 synthetic neighbors, median opening time was 27.35 ms wide and 31.55 ms narrow. Occasional edge-label overlaps remain in dense graphs. Manual screen-reader testing and native CachyOS and Windows acceptance remain open. [Verification and open checks](phase-5-review.md#finalization-verification) · [Measurements](phase-5-review.md#layout-and-collisions)
 
 ## Phase 6 · Codex-wide relationship overview
 
-**Next planned phase, pending Phase 5 approval and separate authorization.** The owner wants an overview that visualizes relationships across the current Codex and can filter by entity type. Keep the existing entity-centered map available. This overview precedes parallel timelines.
+**Next planned phase.** The owner wants an overview that visualizes relationships across the current Codex and can filter by entity type. Keep the existing entity-centered map available. This overview precedes parallel timelines. Phase 6 begins after its product requirements have been discussed and explicitly approved by the owner.
 
 ## Future priorities
 
