@@ -30,6 +30,19 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   await until("document.querySelector('.codex-sidebar')");
   await edit('.sidebar-search', '');
   await click('Åsa Öberg');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
+
+  // Explicit click activates inline editing on the name; Enter commits and returns to passive state.
+  await command('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const box = await evaluate(`(() => {
+    const r = document.querySelector('.entry-name-input').getBoundingClientRect();
+    return { x: Math.round(r.left + Math.min(r.width / 2, 40)), y: Math.round(r.top + r.height / 2) };
+  })()`);
+  await command('Input.dispatchMouseEvent', { type: 'mousePressed', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+  await command('Input.dispatchMouseEvent', { type: 'mouseReleased', x: box.x, y: box.y, button: 'left', clickCount: 1 });
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
+  await key(nameInput, 'Enter');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
 
   const { libraryId, entities, relationships } = await run('records');
   const character = entities.find(item => item.name === 'Åsa Öberg');
@@ -128,6 +141,7 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   assert.equal(saveRequests, 1);
   await click('Retry refresh');
   await until("document.querySelector('.codex-save-state')?.textContent === 'Saved' && document.querySelector('.entry-feedback')?.hidden");
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   setDispatch(undefined);
   assert.equal(saveRequests, 2);
   assert.equal((await read()).name, 'Edited during save');
@@ -168,6 +182,7 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   const typeLabel = { character: 'Characters', location: 'Locations', object: 'Objects' };
   await click(typeLabel[other.type]);
   await click(other.name);
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await until(`[...document.querySelectorAll('.entry-section')].some(section => section.textContent.includes(${JSON.stringify(character.id)}))`);
 
   // Arrow keys and Home/End move focus without changing the displayed tab.
@@ -187,6 +202,13 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
     document.getElementById(document.activeElement.getAttribute('aria-controls')).getAttribute('aria-labelledby'),
     document.querySelectorAll('[role=tabpanel]:not([hidden])').length
   ]`), ['codex-tab-object', 'true', 'codex-tab-object', 1]);
+  await evaluate("document.querySelector('.entity-list-item:not([aria-current])').focus()");
+  const nextObject = await evaluate("document.querySelector('.entity-list-item:not([aria-current]) .entity-list-name').textContent");
+  await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await until(`document.querySelector('.entity-list-item[aria-current=true] .entity-list-name')?.textContent === ${JSON.stringify(nextObject)}`);
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entity-list-item[aria-current=true]')"), true);
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
 
   // A typed prefix creates a new category. Arrow selection can choose a longer suggestion.
   const swordfish = await run('changeRecord', libraryId, 'categories', null, null, { name: 'Swordfish' });
@@ -246,7 +268,7 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
       "!document.body.classList.contains('night') && !document.body.classList.contains('light')";
     await until(`(${applied}) && !document.querySelector('.codex-tab:disabled')`);
     const { root } = await command('DOM.getDocument');
-    for (const selector of ['.category-input', '#codex-tab-object']) {
+    for (const selector of ['.entry-name-input', '.category-input', '#codex-tab-object']) {
       const { nodeId } = await command('DOM.querySelector', { nodeId: root.nodeId, selector });
       await command('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['focus', 'focus-visible'] });
       const indicator = await evaluate(`(() => {

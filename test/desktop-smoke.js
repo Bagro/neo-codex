@@ -575,6 +575,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
 
   // Create character with inline aliases and description
   await clickAria('New character');
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
   await setInput('.entry-name-input', 'Åsa Öberg');
   await addAlias('Ms. Lake');
   await addAlias('Footnote');
@@ -613,15 +614,18 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await click('⇤ Back to Codex');
   await click('Åsa Öberg');
   await selectedName('Åsa Öberg');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
 
   // Create location & test inline autosave editing
   await click('Locations');
   await clickAria('New location');
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
   assert.equal(await evaluate("document.querySelector('.category-input')"), null);
   await setInput('.entry-name-input', 'North Harbor');
   await addAlias('Old Port');
   await click('Save');
   await selectedName('North Harbor');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await setInput('.entry-name-input', 'North Harbour');
   await blur('.entry-name-input');
   await saved();
@@ -645,6 +649,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   // Objects: inline category creation during object creation while preserving unsaved object fields
   await click('Objects');
   await clickAria('New object');
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
   await setInput('.entry-name-input', 'The lake');
   await addAlias('sjön');
   await setInput('.entry-description', 'Deep forest water.');
@@ -771,6 +776,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   // Relationships: add via searchable entity combobox, navigate directly, cross-type
   await click('The lake');
   await selectedName('The lake');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await click('+ Add');
   await until("document.querySelector('.relation-composer')");
   await evaluate(`(() => {
@@ -784,8 +790,9 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
   await setInput('.relation-composer .inline-text-input', 'Often visits');
   await evaluate("document.querySelector('.relation-composer button[type=submit]').click()");
   await until("document.querySelector('.relation-row')?.textContent.includes('Often visits')");
-  await click('Åsa Öberg');
+  await evaluate("document.querySelector('.relation-row .relation-target').click()");
   await selectedName('Åsa Öberg');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await until("document.querySelector('.relation-row')?.textContent.includes('The lake')");
   await click('The lake');
   await selectedName('The lake');

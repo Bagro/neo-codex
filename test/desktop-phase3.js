@@ -170,9 +170,11 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   await until(chapter);
   if (!(await evaluate(`(${chapter}).open`))) await press(`(${chapter}).querySelector('summary')`);
   await press(`[...(${scenes})[1].querySelectorAll('button')].find(b => b.textContent === '+ New event')`);
+  assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
   await typeValue('.entry-name-input', 'On the pier', 'input');
   await click('Save');
   await until("document.querySelector('.entity-list-item[aria-current=true]')?.textContent.includes('On the pier')");
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   const fromScene = (await run('records')).entities.find(item => item.name === 'On the pier');
   assert.equal(fromScene.moment, undefined);
   assert.equal(fromScene.manuscriptIds.length, 1);
@@ -192,6 +194,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   assert.match(chronology[3], /age 76/u);
   await click(event);
   await named(event);
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await click('Timeline');
   await openFilter('character');
   assert.equal(await evaluate('document.querySelector(' +
@@ -210,6 +213,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   assert.match(await evaluate("document.querySelector('.story-undated').textContent"), /On the pier/u);
   await click(event);
   await named(event);
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await click('Timeline');
 
   for (const [theme, cssClass, background] of [

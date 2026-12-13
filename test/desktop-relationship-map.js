@@ -174,7 +174,9 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await press('.modal-backdrop .btn-danger');
   await mapClosed();
   await until(query('.entry-name-input') + "?.value === 'Crossing'");
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await click('Unconnected event');
+  assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await click('View map');
   await center('Unconnected event');
   assert.match(await text(hub), /No relationships yet\./u);

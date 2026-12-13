@@ -42,6 +42,7 @@ export async function checkPreferences({ scenario, evaluate, until, click, click
     assert.deepEqual(await Promise.all([event, scene, character].map(checked)), [true, true, true]);
     await click('Characters');
     await selected('Keeper 01');
+    assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
     await query('Keeper');
     await scrollAt(90, 145);
     await click('Timeline');
@@ -50,6 +51,7 @@ export async function checkPreferences({ scenario, evaluate, until, click, click
     await until("document.querySelector('.story-panel').textContent.includes('Standalone event')");
     await click('Characters');
     await selected('Keeper 01');
+    assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
     await query('Keeper');
     await scrollAt(90, 145);
     // Keep an invalid-option case for the next launch.

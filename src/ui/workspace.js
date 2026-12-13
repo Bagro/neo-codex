@@ -310,10 +310,16 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const loaded = await saveQueue.run(() => loadCatalog());
     if (loaded && type === 'books' && !bookLoading && !bookShelf && !bookError) void loadBooks();
     redraw();
-    if (restoreEntryFocus) {
-      (document.querySelector('.entry-feedback button') || document.querySelector('.entry-name-input'))?.focus();
-    }
+    if (restoreEntryFocus) focusAfterFeedback();
     if (loaded && draft?.dirty && !draft.conflict) scheduleEntitySave();
+  }
+
+  function focusAfterFeedback() {
+    const target = feedbackEl?.querySelector('button') ||
+      (draft?.id === null || draft?.invalidName
+        ? document.querySelector('.entry-name-input')
+        : document.querySelector('.entry-menu-btn'));
+    target?.focus();
   }
 
   function initDraft(entity) {
@@ -497,9 +503,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const restoreFocus = document.activeElement === document.body ||
         document.activeElement?.closest('.entry-feedback');
       updateFeedbackUI();
-      if (restoreFocus && isVisible()) {
-        (feedbackEl?.querySelector('button') || document.querySelector('.entry-name-input'))?.focus();
-      }
+      if (restoreFocus && isVisible()) focusAfterFeedback();
     }
   }
 
@@ -639,7 +643,6 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       initDraft(entity);
       setSaveState('');
       redraw();
-      document.querySelector('.entry-name-input')?.focus({ preventScroll: true });
     };
     if (needsLeaveCheck()) return ensureCanLeave().then(ok => { if (ok) proceed(); });
     clearTimeout(saveTimer);
@@ -1452,8 +1455,11 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     relationshipMap?.refresh();
     captureScroll = [];
     const previousStory = story.remember(container);
-    const focusedTab = container.contains(document.activeElement) &&
-      document.activeElement?.getAttribute('role') === 'tab' ? document.activeElement.id : null;
+    const activeElement = document.activeElement;
+    const focusedTab = container.contains(activeElement) &&
+      activeElement?.getAttribute('role') === 'tab' ? activeElement.id : null;
+    const restoreSidebarFocus = Boolean(container.contains(activeElement) &&
+      activeElement?.closest('.entity-list-item') && activeElement.matches(':focus-visible'));
     feedbackEl = sidebarListEl = categoryRowEl = occurrencesEl = undefined;
     const bar = node('header', '', 'codex-topbar');
     bar.setAttribute('aria-label', t('codexWorkspace'));
@@ -1580,6 +1586,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     restoreDetailScroll = entity && draft?.id !== null
       ? trackScroll(scroller, () => detailScroll, value => { detailScroll = value; })
       : undefined;
+    if (restoreSidebarFocus) {
+      sidebarListEl.querySelector('.entity-list-item[aria-current="true"]')?.focus({ preventScroll: true });
+    }
 
     if (entity && entity.type !== 'event' && draft?.id === entity.id) {
       const key = mentionKey(entity);
