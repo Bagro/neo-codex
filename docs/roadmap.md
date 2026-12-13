@@ -46,7 +46,7 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 6 · Codex-wide relationship overview
 
-**Next planned phase.** The owner wants an overview that visualizes relationships across the current Codex and can filter by entity type. Keep the existing entity-centered map available. This overview precedes parallel timelines. Phase 6 begins after its product requirements have been discussed and explicitly approved by the owner.
+**Owner-authorized and awaiting hands-on evaluation.** Phase 6 adds a regular Relationships workspace showing the current Codex's explicit relationships, including disconnected components, standalone entries and unresolved endpoints. It retains the entity-centered map and shares its new endpoint description convention. [Architecture](architecture.md#codex-wide-relationship-overview) · [Verification](phase-6-verification.md) · [Owner evaluation](../README.md#phase-6-owner-evaluation)
 
 ## Future priorities
 

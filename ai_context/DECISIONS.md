@@ -31,7 +31,7 @@
 - The owner confirmed successful hands-on installation of 0.4.0 on macOS and authorized Phase 5. Native CachyOS and Windows acceptance remain open. Platform acceptance does not gate continued feature development. Public release preparation remains deferred. [Roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 - Phase 5 derives a read-only, one-hop map from the existing scoped catalog. Native SVG and HTML display the existing relationships with deterministic responsive layout. Graph history and zoom are temporary, and full record navigation uses the workspace’s existing save and discard checks. The owner approved the visual direction and formally closed Phase 5 after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. [Phase 5 acceptance](../docs/phase-5-review.md#targeted-re-review-and-owner-acceptance) [Architecture](../docs/architecture.md#relationship-map)
 
-- The owner identified a Codex-wide relationship overview with entity-type filtering as the next planned phase, before parallel timelines. Retain the entity-centered map. Phase 6 begins after the owner has discussed and explicitly approved its product requirements. [Roadmap](../docs/roadmap.md#phase-6--codex-wide-relationship-overview)
+- The owner explicitly authorized Phase 6 after closing Phase 5 in `e112eb4`. Add a Codex-wide Relationships tab, keep the entity-centered map and use both existing directional descriptions at their target endpoints in both maps. Stop for hands-on owner evaluation before any Phase 7 work. [Roadmap](../docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
 ## Deferred
 

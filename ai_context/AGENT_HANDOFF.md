@@ -1,7 +1,7 @@
 # Agent handoff
 
-Phase 5 is complete. The owner formally approved it after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. Finalization passed 56 unit tests and 17 desktop scenarios on macOS arm64. [Review, verification and measurements](../docs/phase-5-review.md)
+Phase 6 implementation is complete and awaits hands-on owner evaluation. The owner authorized it after formally closing Phase 5 in `e112eb4`. The Relationships workspace and entity-centered map share bidirectional endpoint labels. The overview keeps per-Codex filters in the local profile and retains selection, search and viewport while browsing the open Codex. [Architecture](../docs/architecture.md#codex-wide-relationship-overview)
 
-- Dense neighborhoods can still have occasional edge-label overlaps. Continue evaluating them during practical use. Manual screen-reader testing and native CachyOS and Windows acceptance remain open. Native platform checks proceed independently of feature development. [Open checks](../docs/phase-5-review.md#non-blocking-observations-and-open-checks)
-- Phase 6 awaits discussion and explicit owner approval of its product requirements. The planned Codex-wide relationship overview precedes parallel timelines and keeps the existing entity-centered map available. Preserve the Antigravity workspace, passive reference mode, draft safeguards, read-only NEO boundary and Codex isolation. [Roadmap](../docs/roadmap.md#phase-6--codex-wide-relationship-overview) · [Architecture](../docs/architecture.md#relationship-map)
+- macOS arm64 passed 59 unit tests and 19 Electron scenarios. Source and authored library comparisons passed. Dense layouts may have overlapping labels and need zoom or search. Manual screen-reader testing and native CachyOS and Windows acceptance remain open. [Verification and screenshots](../docs/phase-6-verification.md)
+- Stop at [owner evaluation](../README.md#phase-6-owner-evaluation). Dedicated visual refinement may follow the owner’s feedback. Phase 7 remains gated.
 - The owner manages GitHub publication independently.

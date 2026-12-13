@@ -12,7 +12,9 @@ Phase 3 is complete. The owner formally approved it after the independent target
 
 The owner installed version 0.4.0 successfully on macOS. Native CachyOS and Windows verification remain open.
 
-Phase 5 is complete. The owner approved the relationship map after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. Phase 6 awaits product requirements discussion and explicit owner approval. [Phase 5 review and verification](docs/phase-5-review.md) · [Roadmap](docs/roadmap.md#phase-6--codex-wide-relationship-overview)
+Phase 5 is complete. The owner approved the relationship map after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. [Phase 5 review and verification](docs/phase-5-review.md) · [Roadmap](docs/roadmap.md#phase-6--codex-wide-relationship-overview)
+
+The owner authorized Phase 6. The Codex-wide Relationships tab and shared endpoint descriptions are ready for owner evaluation. [Phase 6 verification and screenshots](docs/phase-6-verification.md)
 
 ## Install locally
 
@@ -100,11 +102,22 @@ Use disposable local libraries and launch with `npm start`. In an existing insta
 Launch the current checkout using the commands under [Launch on macOS](#launch-on-macos). In a disposable Codex, create or reuse related characters, locations, objects and events. A standalone Codex works without connecting NEO.
 
 1. In any saved record, open **Relationships → View map**. Compare the direct connections with the textual list. Add two relationships to the same record in the workspace and leave one description blank. Check that the map draws both connections.
-2. Select a related node. Check its directional description, use **Back** to retrace your selections, and use **Open details** to open its full record. Use **Close** or **Escape** to return to the originating workspace. Tab to a node and press Enter to select it with the keyboard.
+2. Select a related node. Check the descriptions by both endpoints, use **Back** to retrace your selections, and use **Open details** to open its full record. Use **Close** or **Escape** to return to the originating workspace. Tab to a node and press Enter to select it with the keyboard.
 3. Try a busy map and a long name. Scroll or drag the background to pan, use **−** and **+** to zoom, and use **Reset view** to restore the starting view. With the map viewport focused, the arrow keys pan. Resize the window and switch between Paper, Night and Light or between English and Svenska from the native **View** menu.
 4. To check draft preservation, clear a saved record’s name so its current edit cannot autosave. Open and explore the map, then close it and confirm the draft text, selection and filters are still present. Opening another record’s details uses the existing unsaved-changes confirmation.
 
 The [Phase 5 review record](docs/phase-5-review.md) includes layout measurements and remaining collisions for synthetic neighborhoods up to 160 neighbors.
+
+### Phase 6 owner evaluation
+
+1. Open a Codex and select **Relationships** between **Events** and **Timeline**. Try a Codex with two disconnected networks, a standalone record and a pair linked more than once.
+2. Check both ends of a labeled relationship. If Bengt calls Sanna “Fru” and Sanna calls Bengt “Make”, “Fru” belongs next to Sanna and “Make” next to Bengt. Hover a long label to read it in full. Open **Relationships → View map** in an entity detail to check the same link in the radial map.
+3. Filter entity types, toggle descriptions and show entities without relationships. A card whose links were filtered out says **Relationships hidden by filters**. **Reset filters** restores the defaults.
+4. Search the visible network by name or alias. Choose a result with the pointer or press Enter to center on the first match. Drag the canvas or use the arrow keys while the viewport is focused. Use **−**, **+** and **Reset view** to change the zoom.
+5. Select a card to highlight its direct connections. Press Escape in the graph or use **Clear selection**. Double-click the card, activate **Open details**, or press Enter on the selected card to open its existing detail. Return to **Relationships** to check the selection and viewport. Reopen the Codex to check that its filters were saved.
+6. Try Paper, Night and Light, and switch between English and Swedish. Check a dense network at your usual window size and use search to reach a distant card.
+
+[Phase 6 measurements and screenshots](docs/phase-6-verification.md)
 
 ### Run checks
 
@@ -113,7 +126,7 @@ npm test
 npm run test:desktop
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship map checks direct and parallel links, unresolved endpoints, narrow-window layout, exploration and draft preservation. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
@@ -140,6 +153,8 @@ If a publication file is already tracked, remove its exact verified path from th
 - [Roadmap and approval gate](docs/roadmap.md)
 - [Phase 2 review and corrections](docs/phase-2-review.md)
 - [Phase 3 review and corrections](docs/phase-3-review.md)
+- [Phase 5 review and closure](docs/phase-5-review.md)
+- [Phase 6 verification and screenshots](docs/phase-6-verification.md)
 
 ## License
 
