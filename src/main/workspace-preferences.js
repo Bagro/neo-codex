@@ -1,10 +1,13 @@
 import { bindingUuid, uuid } from './records.js';
+import { firstMinute, lastMinute } from '../ui/timeline-axis.js';
+import { mainTimeline } from '../ui/timeline-membership.js';
 import { timelineTypes } from '../ui/timeline.js';
 
 const entityTypes = ['character', 'location', 'object', 'event'];
 const views = [...entityTypes, 'relationships', 'timeline', 'books'];
 const values = (items, valid) => Array.isArray(items) ? [...new Set(items.filter(valid))] : [];
 const sectionKey = value => typeof value === 'string' && value.length <= 512;
+const timelineId = value => value === mainTimeline || uuid(value);
 const scroll = value => Number.isFinite(value) && value >= 0 ? value : 0;
 
 export function workspacePreferences(input) {
@@ -41,7 +44,18 @@ export function workspacePreferences(input) {
       bookIds: values(timeline?.bookIds, bindingUuid),
       kinds: values(timeline?.kinds, kind => timelineTypes.includes(kind)),
       entities: Object.fromEntries(entityTypes.slice(0, 3).map(type => [type, values(timeline?.entities?.[type], uuid)])),
-      undated: timeline?.undated === true
+      undated: timeline?.undated === true,
+      selected: timelineId(timeline?.selected) ? timeline.selected : mainTimeline,
+      parallel: timeline?.parallel === true,
+      tracks: values(timeline?.tracks, timelineId),
+      undatedTracks: values(timeline?.undatedTracks, timelineId),
+      start: Number.isFinite(timeline?.start) ? timeline.start : undefined,
+      span: Number.isFinite(timeline?.span) && timeline.span > 0 ? timeline.span : undefined,
+      anchor: Number.isFinite(timeline?.anchor) && timeline.anchor >= firstMinute && timeline.anchor < lastMinute
+        ? timeline.anchor : undefined,
+      trackScroll: scroll(timeline?.trackScroll),
+      scroll: Object.fromEntries(Object.entries(timeline?.scroll ?? {})
+        .filter(([id]) => timelineId(id) || id === 'parallel').map(([id, value]) => [id, scroll(value)]))
     }
   };
 }

@@ -1,5 +1,5 @@
 import { displayDate } from './story-date.js';
-import { agesForEntry, filterTimeline, timelineEntries, timelineTypes } from './timeline.js';
+import { agesForEntry, filterTimeline, timelineTypes } from './timeline.js';
 
 export function storySelect(node, label, options, value, change) {
   const field = node('label', '', 'story-select');
@@ -71,13 +71,10 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
 }
 
 export function renderTimeline({
-  node, button, t, lang, catalog, indexes, references, busy, filters, labelForBook, labelForEntry,
-  showStructure, pick, redraw, persist
+  node, button, t, lang, catalog, entries, membership, busy, incomplete, filters, labelForBook,
+  entryTitle, openEntry, entryActions, redraw, persist
 }) {
   const panel = node('section', '', 'story-panel');
-  const head = node('header', '', 'section-head story-panel-head');
-  head.append(node('h2', t('timeline')));
-  panel.append(head);
   const controls = node('div', '', 'story-filters');
   controls.setAttribute('role', 'group');
   controls.setAttribute('aria-label', t('timelineFilters'));
@@ -115,32 +112,29 @@ export function renderTimeline({
   controls.append(reset);
   panel.append(controls);
   if (busy) panel.append(node('p', t('loading'), 'story-secondary'));
-  if ([...indexes.values()].some(index => index.incomplete)) {
+  if (incomplete) {
     panel.append(node('p', t('incompleteTimeline'), 'story-secondary'));
   }
 
-  const entries = timelineEntries({ ...catalog,
-    manuscript: catalog.manuscript.filter(record => known.has(record.target.bookId))
-  }, indexes, references).map(entry => ({ ...entry, bookIds: entry.bookIds.filter(id => known.has(id)) }));
   const selected = catalog.entities.filter(entity => filters.entities[entity.type]?.has(entity.id));
-  const { dated, undated } = filterTimeline(entries, { ...filters, entities: selected });
+  const { dated, undated } = filterTimeline(entries, { ...filters, entities: selected, membership });
   const selectedCharacters = selected.filter(entity => entity.type === 'character');
   const characters = catalog.entities.filter(entity => entity.type === 'character' && entity.birthDate);
   function entryRow(entry) {
     const row = node('li', '', 'story-timeline-entry' + (entry.moment ? '' : ' is-undated'));
-    const { chapter, scene, record, entity, inherited, status } = entry;
+    const { chapter, record, inherited, status } = entry;
     if (entry.moment) {
       const time = node('span', entry.moment.time || t('dateOnly'),
         'story-time ' + (entry.moment.time ? 'has-time' : 'is-date-only'));
       row.append(time);
     }
     const body = node('div', '', 'story-entry-body');
-    const title = entity ? (entry.kind === 'birth' ? t('birthEntry', { name: entity.name }) : entity.name)
-      : chapter ? labelForEntry(chapter, scene) : labelForEntry(undefined, undefined, record);
-    body.append(button(title, () => {
-      if (entity) void pick(entity);
-      else void showStructure(entry.bookIds[0], { chapter, scene, record });
-    }, 'relation-target story-entry-title'));
+    const title = entryTitle(entry);
+    if (entry.missingId || (!entry.entity && !entry.bookIds.length)) {
+      body.append(node('span', title, 'story-entry-title'));
+    } else {
+      body.append(button(title, () => { void openEntry(entry); }, 'relation-target story-entry-title'));
+    }
     const metaRow = node('div', '', 'story-entry-meta');
     const kindTag = node('span', t('timeline_' + entry.kind), 'story-kind-tag');
     kindTag.dataset.kind = entry.kind;
@@ -148,10 +142,15 @@ export function renderTimeline({
     const meta = [...entry.bookIds.map(labelForBook)];
     if (inherited) meta.push(t('inheritedDate'));
     if (record?.sceneTime && !entry.moment) meta.push(t('sceneTimeWithoutDate', { time: record.sceneTime }));
-    if (selected.length && chapter) meta.push(t('textualMentions'));
+    const included = membership?.get(entry);
+    if (included?.automatic && chapter) meta.push(t('textualMentions'));
+    else if (selected.length && chapter) meta.push(t('textualMentions'));
+    if (included?.automatic) meta.push(t('timelineAutomatic'));
+    if (included?.manual) meta.push(t('timelineManualMember'));
     if (meta.length) metaRow.append(node('span', meta.join(' · '), 'story-secondary'));
     if (status) metaRow.append(node('span', t('reference_' + status), 'story-status-tag is-warning'));
     body.append(metaRow);
+    entryActions(body, entry, included);
     const ages = agesForEntry(entry, characters, selectedCharacters);
     if (ages.length) {
       const agesRow = node('div', '', 'story-ages');

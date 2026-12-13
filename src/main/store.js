@@ -321,6 +321,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       ...state.names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))]);
     const duplicates = new Set();
     for (const collection of collections) {
+      if (collection === 'timelines' && state.data.version === 1) continue;
       const names = await directoryNames(collection, problems);
       for (const name of names.sort()) {
         if (!/\.json$/iu.test(name)) continue;
@@ -514,6 +515,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       }
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.id !== libraryId) throw fail('conflict');
+      if (collection === 'timelines' && (state.data.version !== 2 || !codexId)) throw fail('recordReference');
       const { catalog: all, usedIds } = await loadRecords(state);
       const catalog = scoped(state, all, codexId);
       if (replacementFor && (usedIds.has(replacementFor) ||
@@ -553,7 +555,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
         await fs.mkdir(path.join(root, collection), { mode: 0o700 }).catch(error => {
           if (error.code !== 'EEXIST') throw error;
         });
-        await replace(root, parts, existing?.raw ?? null, bytes, { guard: checkWrite });
+        await replace(root, parts, existing?.raw ?? null, bytes, { guard: checkWrite, link });
         return result;
       }
       return recordId;

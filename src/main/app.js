@@ -14,7 +14,8 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'workspace-combobox.js', 'workspace-relationships.js', 'workspace-menu.js', 'workspace-modal.js',
   'relationship-map.js', 'relationship-map-layout.js', 'relationship-map.css', 'relationship-graph.js', 'relationship-geometry.js',
   'relationship-map-elements.js', 'relationship-overview-layout.js', 'workspace-relationship-overview.js',
-  'locales/en.json', 'locales/sv.json']);
+  'timeline-membership.js', 'timeline-axis.js', 'workspace-custom-timelines.js', 'workspace-parallel-timeline.js',
+  'parallel-timeline.css', 'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',

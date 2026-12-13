@@ -3,11 +3,15 @@ import { displayMoment, sceneMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
 import { entityCombobox } from './workspace-combobox.js';
 import { openWorkspaceModal } from './workspace-modal.js';
+import { timelineEntries } from './timeline.js';
+import { chronologyKey, mainTimeline, projectTimeline } from './timeline-membership.js';
+import { createCustomTimelines } from './workspace-custom-timelines.js';
+import { renderParallelTimeline } from './workspace-parallel-timeline.js';
 import { renderTimeline, storySelect } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
   node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
-  labelForBook, confirmModal, openMenuAt, redraw, writeReference, reload, preferences, persist, openReader, pick, startEvent, attachEvent, showFromEntity
+  labelForBook, confirmModal, openMenuAt, redraw, writeReference, writeTimeline, reload, preferences, persist, openReader, pick, startEvent, startTimelineEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
   let requests = new Map();
@@ -22,7 +26,41 @@ export function createStoryWorkspace({
     undated: preferences.undated
   };
   const expanded = new Set();
-  const scroll = new Map();
+  const scroll = new Map(Object.entries(preferences.scroll || {}));
+  let parallelObserver;
+  const timelineState = {
+    selected: preferences.selected || mainTimeline,
+    parallel: preferences.parallel === true,
+    tracks: preferences.tracks || [],
+    undatedTracks: preferences.undatedTracks || [],
+    start: preferences.start, span: preferences.span, anchor: preferences.anchor, trackScroll: preferences.trackScroll || 0
+  };
+  const storyView = () => view || (timelineState.parallel ? 'parallel' : timelineState.selected);
+  const custom = createCustomTimelines({ node, button, t, lang, getCatalog, actionModal, writeTimeline, reload,
+    confirmModal, openMenuAt, anchorEntry, missing, entryTitle, labelForBook, redraw, persist, state: timelineState });
+
+  function entryTitle(entry) {
+    if (entry.missingId) return missing(entry.missingId);
+    if (entry.kind === 'birth') return t('birthEntry', { name: entry.entity.name });
+    return entry.entity?.name || labelForEntry(entry.chapter, entry.scene, entry.record);
+  }
+
+  function openEntry(entry) {
+    if (entry.entity) return pick(entry.entity);
+    if (entry.bookIds.length) return showStructure(entry.bookIds[0], entry);
+  }
+
+  function anchorEntry(libraryId, entry) {
+    if (entry.entity) return entry.entity.id;
+    return anchor(libraryId, entry.scene?.target || entry.chapter?.target, entry.record);
+  }
+
+  function addAction(entry) {
+    if (!custom.canAdd(entry)) return;
+    const action = button(t('timelineAddTo'), () => custom.contextual(entry), 'section-action');
+    action.dataset.storyFocus = 'add-to:' + chronologyKey(entry);
+    return action;
+  }
 
   function rowKey(bookId, chapterId, position) {
     return JSON.stringify([bookId, chapterId, position]);
@@ -323,7 +361,7 @@ export function createStoryWorkspace({
     }, { label: t('add') });
   }
 
-  function entryEventControls(row, target, record) {
+  function entryEventControls(row, target, record, chapter, scene) {
     const catalog = getCatalog();
     const events = catalog.entities.filter(entity => entity.type === 'event');
     const associated = record ? events.filter(entity => entity.manuscriptIds.includes(record.id)) : [];
@@ -346,6 +384,10 @@ export function createStoryWorkspace({
         links.append(button(t('linkEvent'), () => chooseEvent(target, record), 'section-action'));
       }
     }
+    const timeline = addAction({ kind: (record?.target || target)?.scene ? 'scene' : 'chapter',
+      record, bookIds: [(record?.target || target)?.bookId].filter(Boolean),
+      chapter, scene, canAnchor: Boolean(target) });
+    if (timeline) links.append(timeline);
     row.append(links);
   }
 
@@ -384,7 +426,7 @@ export function createStoryWorkspace({
       if (moment) header.append(node('span', displayMoment(moment, lang()) + ' · ' + t('inheritedDate'), 'story-status-tag is-inherited'));
       row.append(node('p', t(matches.length > 1 ? 'reference_ambiguous' : 'cannotLinkScene'), 'story-status-tag is-warning'));
     }
-    entryEventControls(row, target, record);
+    entryEventControls(row, target, record, chapter, scene);
     const persistent = persistentSceneTarget(record, state.byId.get(record?.id), source);
     if (persistent) {
       const promote = button(t('usePersistentSceneId'), () => promoteReference(record, persistent, title, scene), 'section-action');
@@ -534,9 +576,11 @@ export function createStoryWorkspace({
     return section;
   }
 
+  const catalogHasTimeline = id => getCatalog()?.timelines.some(item => item.id === id);
   return {
     reset,
     remember(container) {
+      parallelObserver?.disconnect();
       const current = container.querySelector('.story-panel');
       if (!current) return;
       scroll.set(current.dataset.storyView, current.scrollTop);
@@ -546,10 +590,15 @@ export function createStoryWorkspace({
         filterScroll: openFilter?.querySelector('.story-filter-choices').scrollTop };
     },
     restore(panel, previous) {
-      const next = view || 'timeline';
+      const next = storyView();
       panel.dataset.storyView = next;
       panel.scrollTop = scroll.get(next) || 0;
-      if (previous?.view !== next) return;
+      if (previous?.view !== next) {
+        if (previous?.focus && !view) {
+          restoreControl(timelineState.parallel ? 'timelineBackToList' : 'timeline-select')?.focus({ preventScroll: true });
+        }
+        return;
+      }
       if (previous.filter) {
         const menu = panel.querySelector('[data-story-filter="' + CSS.escape(previous.filter) + '"]');
         if (menu) {
@@ -563,10 +612,17 @@ export function createStoryWorkspace({
     },
     eventSection,
     showStructure,
+    canAddEvent: event => custom.canAdd({ kind: 'event', entity: event }),
+    addEvent: event => custom.contextual({ kind: 'event', entity: event }),
     structureOpen: () => Boolean(view),
     enterTimeline() { view = destination = undefined; },
     timelinePreferences() {
       return {
+        selected: timelineState.selected, parallel: timelineState.parallel,
+        tracks: timelineState.tracks, undatedTracks: timelineState.undatedTracks,
+        start: timelineState.start, span: timelineState.span, anchor: timelineState.anchor, trackScroll: timelineState.trackScroll,
+        scroll: Object.fromEntries([...scroll].filter(([key]) =>
+          key === mainTimeline || key === 'parallel' || catalogHasTimeline(key))),
         bookIds: [...filters.bookIds], kinds: [...filters.kinds], undated: filters.undated,
         entities: Object.fromEntries(Object.entries(filters.entities).map(([type, ids]) => [type, [...ids]]))
       };
@@ -582,12 +638,80 @@ export function createStoryWorkspace({
     draw() {
       if (view) return drawStructure();
       const catalog = getCatalog();
-      const bookIds = catalog.books.map(book => book.id).filter(id => !filters.bookIds.size || filters.bookIds.has(id));
+      if (timelineState.selected !== mainTimeline && !catalogHasTimeline(timelineState.selected)) {
+        timelineState.selected = mainTimeline;
+      }
+      const timeline = catalog.timelines.find(item => item.id === timelineState.selected);
+      const full = timelineState.parallel || Boolean(timeline);
+      const bookIds = timelineState.parallel && !timelineState.tracks.some(id => id === mainTimeline || catalogHasTimeline(id))
+        ? []
+        : catalog.books.map(book => book.id).filter(id => full || !filters.bookIds.size || filters.bookIds.has(id));
       requestIndexes(bookIds);
       const indexes = new Map(bookIds.filter(id => cache.has(id)).map(id => [id, cache.get(id)]));
-      return renderTimeline({ node, button, t, lang, catalog, indexes, references: references(),
-        busy: bookIds.some(id => !cache.has(id)), filters, labelForBook, labelForEntry, showStructure,
-        pick, redraw, persist });
+      const known = new Set(catalog.books.map(book => book.id));
+      const resolved = references();
+      const all = timelineEntries(catalog, indexes, resolved);
+      const chronology = all.map(entry => ({ ...entry, bookIds: entry.bookIds.filter(id => known.has(id)),
+        canAnchor: Boolean(entry.chapter && canAnchor(entry)) }));
+      const main = chronology.filter(entry => !entry.record || known.has(entry.record.target.bookId));
+      const busy = bookIds.some(id => !cache.has(id));
+      const incomplete = [...indexes.values()].some(index => index.incomplete);
+      function canAnchor(entry) {
+        const { chapter, scene, record } = entry;
+        if (record) return true;
+        const source = indexes.get(entry.bookIds[0]);
+        return source && available(chapter, scene, source) &&
+          !(resolved.byTarget.get(scene || chapter)?.length > 1);
+      }
+      const navigation = custom.navigation({ timeline, entries: chronology, startEvent: startTimelineEvent, busy });
+      if (timelineState.parallel) {
+        const comparison = renderParallelTimeline({ node, button, t, lang, choices: custom.choices(), state: timelineState,
+          entriesFor(id) {
+            if (id === mainTimeline) return main;
+            const definition = catalog.timelines.find(item => item.id === id);
+            return [...projectTimeline(definition, chronology, catalog.entities).membership.keys()];
+          },
+          entryTitle, openEntry, redraw, persist
+        });
+        comparison.panel.prepend(navigation);
+        if (busy || incomplete) comparison.panel.insertBefore(node('p', t(busy ? 'loading' : 'incompleteTimeline'),
+          'story-secondary'), navigation.nextSibling);
+        if (comparison.resize) {
+          parallelObserver = new ResizeObserver(comparison.resize);
+          parallelObserver.observe(comparison.viewport);
+        }
+        return comparison.panel;
+      }
+      const projection = timeline && projectTimeline(timeline, chronology, catalog.entities);
+      const entries = timeline ? [...chronology, ...[...projection.membership.keys()].filter(entry => entry.missingId)] : main;
+      const panel = renderTimeline({ node, button, t, lang, catalog, entries, membership: projection?.membership,
+        busy, incomplete, filters, labelForBook, entryTitle, openEntry, redraw, persist,
+        entryActions(body, entry, included) {
+          if (entry.kind === 'birth' || !custom.timelines().length) return;
+          const actions = node('div', '', 'story-row-actions timeline-row-actions');
+          const add = !entry.missingId && addAction(entry);
+          if (add) actions.append(add);
+          if (included?.manual) {
+            const remove = button(t('timelineRemoveEntry'), () => custom.removeEntry(timeline, entry), 'section-action');
+            remove.dataset.storyFocus = 'remove-from:' + chronologyKey(entry);
+            actions.append(remove);
+          }
+          if (actions.childElementCount) body.append(actions);
+        }
+      });
+      if (timeline?.mode === 'entity') {
+        const basis = catalog.entities.find(entity => entity.id === timeline.entityId);
+        const description = projection.unresolved ? t('timelineUnresolvedBasis', { id: timeline.entityId })
+          : t('timelineBasedOn', { name: basis.name });
+        panel.prepend(node('p', description, projection.unresolved ? 'story-status-tag is-warning' : 'story-secondary'));
+      }
+      panel.prepend(navigation);
+      panel.addEventListener('scroll', () => {
+        if (!panel.isConnected) return;
+        scroll.set(panel.dataset.storyView, panel.scrollTop);
+        persist();
+      });
+      return panel;
     }
   };
 }

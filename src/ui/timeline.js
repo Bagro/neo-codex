@@ -92,13 +92,14 @@ function matchesEntity(entry, entity, find = entityMentionMatcher(entity)) {
   return entry.bookIds.some(id => entity.bookIds.includes(id)) && entry.blocks?.some(block => find(block).length);
 }
 
-export function filterTimeline(entries, { bookIds, kinds = new Set(), entities = [] }) {
+export function filterTimeline(entries, { bookIds, kinds = new Set(), entities = [], membership }) {
   const matchers = new Map();
   for (const entity of entities) {
     if (!matchers.has(entity.type)) matchers.set(entity.type, []);
     matchers.get(entity.type).push([entity, entityMentionMatcher(entity)]);
   }
   function matches(entry) {
+    if (membership && !membership.has(entry)) return false;
     if (kinds.size && !kinds.has(entry.kind)) return false;
     if (bookIds.size && !entry.bookIds.some(id => bookIds.has(id))) return false;
     return [...matchers.values()].every(group => group.some(([entity, find]) => matchesEntity(entry, entity, find)));

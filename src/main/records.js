@@ -1,7 +1,7 @@
 import { isStoryDate, isStoryMoment, isStoryTime } from '../ui/story-date.js';
 import { component, fail } from './paths.js';
 
-export const collections = ['entities', 'categories', 'relationships', 'manuscript'];
+export const collections = ['entities', 'categories', 'relationships', 'manuscript', 'timelines'];
 export const uuid = value => typeof value === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(value);
 export const bindingUuid = value => uuid(value) ||
@@ -56,6 +56,13 @@ export function recordData(collection, fields, id) {
       if (!arrayOf(manuscriptIds, uuid, 8192)) throw fail('malformed');
       record.manuscriptIds = sortedUnique(manuscriptIds);
     }
+  } else if (collection === 'timelines') {
+    const { name, mode, entityId, entryIds, order } = fields;
+    if (!line(name) || !['manual', 'entity'].includes(mode) ||
+      (mode === 'entity' ? !uuid(entityId) : entityId !== undefined) ||
+      !arrayOf(entryIds, uuid, 32768) || (typeof order !== 'string' || !/^[0-9]{1,2048}$/u.test(order))) throw fail('malformed');
+    record = { ...base, name: name.trim(), mode, ...(entityId ? { entityId } : {}),
+      entryIds: sortedUnique(entryIds), order };
   } else if (collection === 'categories') {
     if (!line(fields.name)) throw fail('malformed');
     record = { ...base, name: fields.name.trim() };
@@ -134,6 +141,15 @@ export function validateReferences(collection, record, previous, catalog, bookId
     if (record.bookIds.some(id => !previous?.bookIds.includes(id) && !bookIds.has(id)) ||
       (record.categoryId && record.categoryId !== previous?.categoryId && !known('categories', record.categoryId)) ||
       record.manuscriptIds?.some(id => !previous?.manuscriptIds?.includes(id) && !known('manuscript', id))) {
+      throw fail('recordReference');
+    }
+  } else if (collection === 'timelines') {
+    const entities = new Map(catalog.entities.map(({ record }) => [record.id, record.type]));
+    const prior = new Set(previous?.entryIds);
+    const manuscript = new Set(catalog.manuscript.map(({ record }) => record.id));
+    if ((record.entityId && record.entityId !== previous?.entityId &&
+      !['character', 'location', 'object'].includes(entities.get(record.entityId))) ||
+      record.entryIds.some(id => !prior.has(id) && entities.get(id) !== 'event' && !manuscript.has(id))) {
       throw fail('recordReference');
     }
   } else if (collection === 'manuscript') {

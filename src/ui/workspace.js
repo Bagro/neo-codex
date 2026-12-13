@@ -1,6 +1,7 @@
 import { createRelationshipOverview } from './workspace-relationship-overview.js';
 import { createRelationships } from './workspace-relationships.js';
 import { openRelationshipMap } from './relationship-map.js';
+import { timelineFields } from './timeline-membership.js';
 import { createStoryWorkspace } from './workspace-story.js';
 import { displayDate, displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
@@ -178,8 +179,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const binding = catalog.books.find(item => item.id === id);
       return binding ? labelForBook(binding) : missing(id);
     },
-    confirmModal, openMenuAt, redraw, writeReference, reload: () => saveQueue.run(() => loadCatalog()),
-    preferences: preferences.timeline, persist, openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }), attachEvent,
+    confirmModal, openMenuAt, redraw, writeReference, writeTimeline, reload: () => saveQueue.run(() => loadCatalog()),
+    preferences: preferences.timeline, persist, openReader, pick, startEvent: (bookId, manuscriptId) => startNew({ bookId, manuscriptId }),
+    startTimelineEvent: timelineId => startNew({ timelineId }), attachEvent,
     async showFromEntity(bookId, destination) {
       if (await ensureCanLeave()) {
         switchView('timeline');
@@ -247,7 +249,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     updateSaveIndicator();
     if (!feedbackEl) return;
     feedbackEl.replaceChildren();
-    const error = refreshError() || draft?.error || (draft?.conflict ? 'conflict' : undefined);
+    const error = refreshError() || draft?.error || (draft?.conflict ? 'conflict' : undefined) || draft?.timelineError;
     feedbackEl.hidden = !error;
     if (!error) return;
     feedbackEl.append(node('span', t(error)));
@@ -257,6 +259,8 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const review = button(t('reviewConflict'), () => { void reviewConflict(); });
       review.disabled ||= reviewingConflict;
       feedbackEl.append(review);
+    } else if (draft?.timelineError && error === draft.timelineError) {
+      feedbackEl.append(button(t('timelineRetryAssociation'), () => { void retryTimelineLink(); }));
     } else if (error !== 'nameRequired' && draft?.id) {
       feedbackEl.append(button(t('retry'), () => { void flushEntitySave(); }));
     }
@@ -292,7 +296,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
         const latest = latestEntity(draft);
         if (!latest) flagConflict(draft, 'recordUnavailableDraft');
         else if (latest.revision !== draft.base.revision) {
-          if (draft.dirty || draft.conflict || afterWrite || draft.awaitingReload) flagConflict(draft);
+          if (draft.dirty || draft.conflict || afterWrite || draft.awaitingReload || draft.timelineId) flagConflict(draft);
           else initDraft(latest);
         }
         draft.awaitingReload = false;
@@ -399,9 +403,10 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     });
     if (selected !== receipt.id) changeSelection(receipt.id);
     persist();
+    if (target.timelineId && id === null) await linkCreatedEvent(target);
     const loaded = await loadCatalog({ afterWrite: true });
     target.saving = false;
-    setSaveState(target.dirty || target.conflict ? '' : 'saved');
+    setSaveState(target.dirty || target.conflict || target.timelineError ? '' : 'saved');
     updateFeedbackUI();
     if (loaded) updateSavedViews();
     if (loaded && target.dirty && !target.conflict) scheduleEntitySave();
@@ -517,7 +522,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   function needsLeaveCheck() {
     if (!draft) return false;
     if (draft.saving) return true;
-    if (draft.id) return draft.dirty || draft.conflict || Boolean(draft.error);
+    if (draft.id) return draft.dirty || draft.conflict || Boolean(draft.error || draft.timelineError);
     return Boolean(draft.name.trim() || draft.aliases.length || draft.description.trim() || draft.categoryId ||
       draft.birthDate || draft.moment || draft.manuscriptIds.length);
   }
@@ -531,9 +536,10 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       if (!await flushEntitySave()) break;
     }
     if (needsLeaveCheck()) {
+      const onlyTimelineLink = draft.timelineError && !draft.dirty && !draft.conflict && !draft.error;
       const answer = await confirmModal({
-        title: t('confirmDiscard'), message: t('confirmDiscardDetail'),
-        confirmLabel: t('discard'), danger: true
+        title: t('confirmDiscard'), message: t(onlyTimelineLink ? 'timelineLeaveUnlinked' : 'confirmDiscardDetail'),
+        confirmLabel: t(onlyTimelineLink ? 'timelineLeave' : 'discard'), danger: true
       });
       if (!answer) return false;
     }
@@ -577,6 +583,49 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       await loadCatalog({ afterWrite: true });
       redraw();
       return id;
+    });
+  }
+
+  function writeTimeline(libraryId, existing, fields) {
+    return saveQueue.run(async () => {
+      if (loadError) throw new Error(refreshError());
+      if (libraryId !== catalog.libraryId) throw new Error('conflict');
+      const id = await invoke('changeRecord', libraryId, 'timelines', existing?.id ?? null,
+        existing?.revision ?? null, fields);
+      await loadCatalog({ afterWrite: true });
+      redraw();
+      return id;
+    });
+  }
+
+  async function linkCreatedEvent(target) {
+    try {
+      const current = await invoke('records');
+      if (current.libraryId !== target.libraryId) throw new Error('conflict');
+      const timeline = current.timelines.find(item => item.id === target.timelineId);
+      if (!timeline) throw new Error('missing');
+      if (!timeline.entryIds.includes(target.id)) {
+        await invoke('changeRecord', target.libraryId, 'timelines', timeline.id, timeline.revision, {
+          ...timelineFields(timeline), entryIds: [...timeline.entryIds, target.id]
+        });
+      }
+      delete target.timelineId;
+      delete target.timelineError;
+      return true;
+    } catch {
+      target.timelineError = 'timelineAssociationFailed';
+      return false;
+    }
+  }
+
+  function retryTimelineLink() {
+    const target = draft;
+    return saveQueue.run(async () => {
+      if (target !== draft || !target.id || !target.timelineId) return;
+      const linked = await linkCreatedEvent(target);
+      await loadCatalog({ afterWrite: linked });
+      if (linked && !target.conflict && !target.dirty) setSaveState('saved');
+      updateFeedbackUI();
     });
   }
 
@@ -663,10 +712,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       search = undefined;
       relationships.reset();
       initDraft(null);
-      if (newEvent) {
-        draft.bookIds = [newEvent.bookId];
-        draft.manuscriptIds = [newEvent.manuscriptId];
-      }
+      if (newEvent?.bookId) draft.bookIds = [newEvent.bookId];
+      if (newEvent?.manuscriptId) draft.manuscriptIds = [newEvent.manuscriptId];
+      if (newEvent?.timelineId) draft.timelineId = newEvent.timelineId;
       persist();
       setSaveState('');
       redraw();
@@ -1343,7 +1391,11 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       headerActions.append(cancelBtn, createBtn);
     } else if (entity) {
       const moreBtn = button('⋯', async event => {
-        const chosen = await openMenuAt(event, [{ label: t('deleteEntity'), value: 'delete', danger: true }], entity.name);
+        const chosen = await openMenuAt(event, [
+          ...(entity.type === 'event' && story.canAddEvent(entity) ? [{ label: t('timelineAddTo'), value: 'timeline' }] : []),
+          { label: t('deleteEntity'), value: 'delete', danger: true }
+        ], entity.name);
+        if (chosen === 'timeline') story.addEvent(entity);
         if (chosen === 'delete') {
           await saveQueue.idle();
           if (draft?.id !== entity.id || loadError) return;
