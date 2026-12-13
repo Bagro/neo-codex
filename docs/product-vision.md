@@ -1,5 +1,7 @@
 # Product vision
 
+A Codex can start as a standalone plan before any manuscript exists. Planned events remain ordinary Codex records as the author writes, links manuscript references and uses the Codex as a living story bible. Authors create timeline definitions and comparison tracks as the story requires them.
+
 NEO Codex is a standalone story bible. Each Codex holds the people, places, objects and history of an independent story, world or book series. Authors can start before they have a manuscript and optionally connect an existing NEO Library.
 
 ## Core workflows

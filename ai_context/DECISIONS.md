@@ -36,6 +36,8 @@
 - The owner accepted the Phase 6 visual direction and requested that both maps place directional descriptions approximately 8–12 px from the corresponding card, with room for collision avoidance. [Shared placement](../docs/architecture.md#codex-wide-relationship-overview)
 - The owner approved and closed Phase 6 after the independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner accepted the documented graph limitations and open verification checks. [Phase 6 verification](../docs/phase-6-verification.md)
 
+- The owner authorized Phase 7 after Phase 6 closure in `a13eff0`. Planning before manuscript creation is a core product principle. Authors explicitly create custom timelines and select comparison tracks. The permanent Main Timeline and entity-based membership are derived. [Architecture](../docs/architecture.md#custom-and-parallel-timelines)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
@@ -43,5 +45,4 @@
 
 ## Pending owner decisions
 
-- Phase 7 — Parallel Timelines — awaits product discussion and explicit owner authorization. [Roadmap](../docs/roadmap.md#phase-7--parallel-timelines)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

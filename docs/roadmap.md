@@ -48,9 +48,9 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 **Complete.** The owner approved Phase 6 after the independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The Relationships workspace shows the current Codex's explicit relationships, including disconnected components, standalone entries and unresolved endpoints. It shares endpoint description placement with the entity-centered map. [Architecture](architecture.md#codex-wide-relationship-overview) · [Verification and accepted limitations](phase-6-verification.md) · [Try the overview](../README.md#try-the-codex-wide-relationship-overview)
 
-## Phase 7 · Parallel Timelines
+## Phase 7 · Custom and Parallel Timelines
 
-**Pending product discussion and explicit owner authorization.** The planned direction is parallel timelines that share the Codex's story chronology.
+**Authorized by the owner after Phase 6 closure in `a13eff0`.** Phase 7 adds author-defined manual and entity-based timelines and a shared-axis comparison. A standalone Codex supports planning long before writing begins. Events and manuscript references retain their existing identities as the story develops. [Architecture](architecture.md#custom-and-parallel-timelines) · [Verification and owner evaluation](phase-7-verification.md)
 
 ## Future priorities
 

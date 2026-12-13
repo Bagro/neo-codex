@@ -53,6 +53,45 @@ async function launch(scenario, localProfile = profile, verify = async () => {})
 
 try {
   await mkdir(documents);
+  const planningLibrary = path.join(root, 'Planning Codex Library');
+  const planningProfile = path.join(root, 'planning-profile');
+  const planning = await openStore(planningLibrary, () => [], { standalone: true });
+  const planningId = await planning.changeCodex(null, 'The Salt Archive');
+  const { id: planningLibraryId } = (await planning.load()).data;
+  const planned = (name, date, time) => planning.changeRecord(planningLibraryId, 'entities', null, null, {
+    type: 'event', name, aliases: [], description: '', bookIds: [], manuscriptIds: [],
+    ...(date ? { moment: { date, ...(time ? { time } : {}) } } : {})
+  }, { codexId: planningId });
+  const authoredTimeline = (name, order, entryIds) => planning.changeRecord(planningLibraryId, 'timelines', null, null,
+    { name, mode: 'manual', order, entryIds }, { codexId: planningId });
+  const founding = await planned('First beacon', '0125-01-01');
+  const discovery = await planned('Survey reaches the old coast', '1184-02-29');
+  const truce = await planned('Treaty of the three shores', '3400-06-07');
+  const reconstruction = await planned('The eastern quay is rebuilt', '4800-05-01');
+  const last = await planned('Last signal from the salt coast', '8410-05-16');
+  await authoredTimeline('Foundations', '2', [founding, truce, discovery]);
+  await authoredTimeline('Dynasties', '4', [truce, reconstruction, last]);
+  const date = '1924-10-28';
+  const dawn = await planned('Harbour lanterns extinguished', date, '06:20');
+  const barge = await planned('Barge reaches the quay', date, '09:30');
+  const meeting = await planned('Council convenes', date, '13:35');
+  const exchange = await planned('Ledger changes hands', date, '19:42');
+  const dayOnly = await planned('Storm warning issued', date);
+  const undated = await planned('Sign the harbour charter');
+  const undatedTwo = await planned('Appoint a keeper for the vault');
+  const long = await planned('A letter arrives from the customs house on the eastern edge of the abandoned trading district', date, '21:00');
+  const dense = [];
+  for (let i = 0; i < 45; i++) dense.push(await planned('Manifest received · pier ' + (i + 1), date, '10:12'));
+  await authoredTimeline('Harbour watch', '6', [dawn, barge, meeting, dayOnly, exchange, undated, ...dense]);
+  await authoredTimeline('Council and envoys', '8', [meeting, exchange, undatedTwo, long]);
+  await mkdir(planningProfile);
+  await writeFile(path.join(planningProfile, 'settings.json'), JSON.stringify({
+    version: 1, codex: planningLibrary, paths: {}, language: 'en', theme: 'paper'
+  }));
+  await launch('phase7-planning', planningProfile);
+  const planningAfter = await tree(planningLibrary);
+  await launch('phase7-returning', planningProfile, async () => assert.deepEqual(await tree(planningLibrary), planningAfter));
+
   await launch('standalone', path.join(root, 'standalone-profile'));
   await rm(path.join(documents, 'NEO Codex Library'), { recursive: true });
   await fixture(path.join(documents, 'NEO Library'));
@@ -280,7 +319,9 @@ try {
   await relate(sanna, missingOverview, { [sanna]: 'Last sighting' });
   await relate(notebook, unavailableOverview);
   await unlink(path.join(overviewLibrary, 'entities', missingOverview + '.json'));
-  await writeFile(path.join(overviewLibrary, 'entities', unavailableOverview + '.json'), '{');
+  const unavailableFile = path.join(overviewLibrary, 'entities', unavailableOverview + '.json');
+  const validOverviewRecord = await readFile(unavailableFile);
+  await writeFile(unavailableFile, '{');
   await overviewRun('language', 'en');
   const overviewBefore = await tree(overviewLibrary);
   for (const scenario of ['relationship-overview', 'relationship-overview-returning']) {
@@ -288,6 +329,12 @@ try {
       assert.deepEqual(await tree(overviewLibrary), overviewBefore);
     });
   }
+
+  await writeFile(unavailableFile, validOverviewRecord);
+  const timelineChapter = path.join(path.dirname(night), 'ch-b.html');
+  await writeFile(timelineChapter, (await readFile(timelineChapter, 'utf8')) + '<p>The Fjord Pilot’s report reached the harbour.</p>');
+  await launch('phase7-manuscript', overviewProfile);
+
 
 } finally {
   const passed = results.filter(Boolean).length;

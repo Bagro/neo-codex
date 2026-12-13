@@ -1,6 +1,6 @@
 # Phase 6 · Codex-wide relationship overview
 
-**Complete.** The independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner approved Phase 6 and accepted the limitations below. The required documentation correction refreshes the benchmark after the endpoint-label adjustment. Phase 7 — Parallel Timelines — awaits product discussion and explicit owner authorization. [Architecture](architecture.md#codex-wide-relationship-overview) · [Roadmap](roadmap.md#phase-7--parallel-timelines)
+**Complete.** The independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner approved Phase 6 and accepted the limitations below. The required documentation correction refreshes the benchmark after the endpoint-label adjustment. [Architecture](architecture.md#codex-wide-relationship-overview) · [Roadmap](roadmap.md#phase-7--custom-and-parallel-timelines)
 
 ## Verification
 

@@ -14,7 +14,9 @@ The owner installed version 0.4.0 successfully on macOS. Native CachyOS and Wind
 
 Phase 5 is complete. The owner approved the relationship map after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. [Phase 5 review and verification](docs/phase-5-review.md) · [Roadmap](docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
-Phase 6 is complete. The owner approved the Codex-wide Relationships tab and shared endpoint descriptions after the independent review of `1388db8` returned **APPROVED WITH MINOR CHANGES** and found no verified defects in code or behavior. Phase 7 — Parallel Timelines — awaits product discussion and explicit owner authorization. [Phase 6 verification and accepted limitations](docs/phase-6-verification.md)
+Phase 6 is complete. The owner approved the Codex-wide Relationships tab and shared endpoint descriptions after the independent review of `1388db8` returned **APPROVED WITH MINOR CHANGES** and found no verified defects in code or behavior. [Phase 6 verification and accepted limitations](docs/phase-6-verification.md)
+
+Phase 7 adds custom timelines, parallel comparison and standalone event planning. It is ready for owner evaluation. [Phase 7 verification and screenshots](docs/phase-7-verification.md)
 
 ## Install locally
 
@@ -119,6 +121,12 @@ The [Phase 5 review record](docs/phase-5-review.md) includes layout measurements
 
 [Phase 6 measurements and screenshots](docs/phase-6-verification.md)
 
+### Plan and compare timelines
+
+Open **Timeline** in any Codex. **Main Timeline** contains the Codex chronology and can create events before you connect a manuscript. **New timeline** creates a manual timeline or an entity-based timeline. Manual timelines start empty. Entity-based timelines follow recognized manuscript mentions and explicit event associations. Both can add existing entries directly and accept **Add to timeline** from chapter, scene and event details.
+
+Open **Compare timelines** and choose the tracks to show. Use the date field or **Find entry** to navigate, and use the slider, horizontal scroll or arrow keys on the chart to pan. Cluster buttons show entries crowded together. Dashed connectors identify shared entries. Undated entries are grouped below the tracks. [Phase 7 evaluation and screenshots](docs/phase-7-verification.md)
+
 ### Run checks
 
 ```sh
@@ -126,7 +134,7 @@ npm test
 npm run test:desktop
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
@@ -141,6 +149,7 @@ New Codex libraries get the following root `.gitignore` rules when no file exist
 /categories/.codex-publish-*.tmp
 /relationships/.codex-publish-*.tmp
 /manuscript/.codex-publish-*.tmp
+/timelines/.codex-publish-*.tmp
 ```
 
 If a publication file is already tracked, remove its exact verified path from the Git index with `git rm --cached -- <path>`. This leaves the file on disk for any active or recoverable publication. The ignore rules apply once the path leaves the index.
@@ -155,6 +164,7 @@ If a publication file is already tracked, remove its exact verified path from th
 - [Phase 3 review and corrections](docs/phase-3-review.md)
 - [Phase 5 review and closure](docs/phase-5-review.md)
 - [Phase 6 verification and screenshots](docs/phase-6-verification.md)
+- [Phase 7 verification and screenshots](docs/phase-7-verification.md)
 
 ## License
 

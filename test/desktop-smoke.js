@@ -8,6 +8,7 @@ import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
 import { checkRelationshipOverview } from './desktop-relationship-overview.js';
+import { checkTimelines } from './desktop-timelines.js';
 import { checkRelationshipMap } from './desktop-relationship-map.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
@@ -132,6 +133,11 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await clickAria(story);
     await until("document.querySelector('.codex-tab')");
   };
+  if (scenario.startsWith('phase7-')) {
+    await checkTimelines({ scenario, evaluate, until, click, clickAria, menu, run, window, setDispatch });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario.startsWith('preferences-')) {
     await checkPreferences({ scenario, evaluate, until, click, clickAria, run });
     assert.deepEqual(remoteRequests, []);
