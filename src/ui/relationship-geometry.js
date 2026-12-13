@@ -1,5 +1,7 @@
 const LABEL_CLEARANCE = 3;
-const END_FRACTIONS = [0.24, 0.18, 0.31, 0.12, 0.38, 0.44];
+const ENDPOINT_GAP = 10;
+const EXTRA_GAPS = [0, 12, 26, 44];
+const ENDPOINT_HALF = 0.49;
 const LABEL_OFFSETS = [0, 14, -14, 28, -28, 48, -48, 70, -70];
 
 function borderPoint(cx, cy, w, h, tx, ty) {
@@ -41,23 +43,61 @@ export function midpoint(start, end) {
   return { x: (start.x + end.x) / 2, y: (start.y + end.y) / 2 };
 }
 
-function placeLabel(label, pointAt, normal, fractions, offsets, cardRects, labelRects) {
+function placeLabel(label, card, pointAt, normal, cardRects, labelRects) {
+  const halfWidth = (card.w + label.w) / 2;
+  const halfHeight = (card.h + label.h) / 2;
+  const gap = ({ x, y }) => Math.hypot(
+    Math.max(0, Math.abs(x - card.x) - halfWidth),
+    Math.max(0, Math.abs(y - card.y) - halfHeight)
+  );
+  // A wide label on a short edge may need to pass beside a tall card.
+  const sideClearance = Math.abs(normal.x) * halfWidth + Math.abs(normal.y) * halfHeight + ENDPOINT_GAP;
+  const offsets = sideClearance > Math.abs(LABEL_OFFSETS.at(-1))
+    ? [...LABEL_OFFSETS, sideClearance, -sideClearance] : LABEL_OFFSETS;
+
   let best;
   for (const offset of offsets) {
-    for (const [index, fraction] of fractions.entries()) {
-      const point = pointAt(fraction);
-      const x = point.x + normal.x * offset;
-      const y = point.y + normal.y * offset;
-      const rect = rectFromCenter(x, y, label.w, label.h, LABEL_CLEARANCE);
-      let cardHit = 0;
-      for (const card of cardRects) cardHit += overlapArea(rect, card);
-      let labelHit = 0;
-      for (const other of labelRects) labelHit += overlapArea(rect, other);
-      const score = cardHit * 20 + labelHit * 10 + index * 0.5 + (offset === 0 ? 0 : 12);
-      if (!best || score < best.score) best = { x, y, rect, score };
-      if (cardHit === 0 && labelHit === 0) break;
+    const offsetCost = Math.abs(offset) / 2;
+    if (best && best.score <= offsetCost) break;
+    const shifted = fraction => {
+      const { x, y } = pointAt(fraction);
+      return { x: x + normal.x * offset, y: y + normal.y * offset };
+    };
+    const first = shifted(0);
+    const last = shifted(ENDPOINT_HALF);
+    const firstGap = gap(first);
+    const lastGap = gap(last);
+    for (const extra of EXTRA_GAPS) {
+      const target = ENDPOINT_GAP + extra;
+      let point = first;
+      if (firstGap < target) {
+        point = last;
+        if (lastGap >= target) {
+          // Follow the connector on this endpoint's half until both boxes have the requested clearance.
+          let low = 0;
+          let high = ENDPOINT_HALF;
+          for (let step = 0; step < 14; step++) {
+            const middle = (low + high) / 2;
+            if (gap(shifted(middle)) < target) low = middle;
+            else high = middle;
+          }
+          point = shifted(high);
+        }
+      }
+      const clearance = gap(point);
+      if (clearance >= LABEL_CLEARANCE) {
+        const { x, y } = point;
+        const rect = rectFromCenter(x, y, label.w, label.h, LABEL_CLEARANCE);
+        let cardHit = 0;
+        for (const obstacle of cardRects) cardHit += overlapArea(rect, obstacle);
+        let labelHit = 0;
+        for (const other of labelRects) labelHit += overlapArea(rect, other);
+        const score = cardHit * 20 + labelHit * 10 + Math.abs(clearance - ENDPOINT_GAP) + offsetCost;
+        if (!best || score < best.score) best = { x, y, rect, score };
+        if (cardHit === 0 && labelHit === 0) break;
+      }
+      if (target >= lastGap && firstGap < target) break;
     }
-    if (best.score < 5) break;
   }
   labelRects.push(best.rect);
   return { x: best.x, y: best.y, w: label.w, h: label.h };
@@ -83,8 +123,9 @@ export function layoutEdgePair(a, b, pairs, cardRects, labelRects) {
     };
     const labels = pair.map((size, endpoint) => {
       if (!size) return null;
-      const fractions = endpoint === 0 ? END_FRACTIONS : END_FRACTIONS.map(fraction => 1 - fraction);
-      return placeLabel(size, pointAt, normal, fractions, LABEL_OFFSETS, cardRects, labelRects);
+      const card = endpoint === 0 ? a : b;
+      const fromEndpoint = endpoint === 0 ? pointAt : fraction => pointAt(1 - fraction);
+      return placeLabel(size, card, fromEndpoint, normal, cardRects, labelRects);
     });
     return { start, end, control, labels };
   });

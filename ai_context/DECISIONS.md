@@ -33,6 +33,8 @@
 
 - The owner explicitly authorized Phase 6 after closing Phase 5 in `e112eb4`. Add a Codex-wide Relationships tab, keep the entity-centered map and use both existing directional descriptions at their target endpoints in both maps. Stop for hands-on owner evaluation before any Phase 7 work. [Roadmap](../docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
+- The owner accepted the Phase 6 visual direction and requested that both maps place directional descriptions approximately 8–12 px from the corresponding card, with room for collision avoidance. [Shared placement](../docs/architecture.md#codex-wide-relationship-overview)
+
 ## Deferred
 
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)

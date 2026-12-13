@@ -29,9 +29,15 @@ Collisions count unordered box pairs intersecting by more than 0.1 CSS pixels in
 
 Dense components can overlap labels or route connectors behind other cards. The fitted view prioritizes component placement, and text can become too small to read at that scale. Search, zoom and panning make individual areas accessible. Hover a label to emphasize its edge and related description and expose the full text.
 
+## Endpoint-label follow-up
+
+The owner accepted the overall Phase 6 visual design and requested that both maps bring descriptions closer to their corresponding cards. The shared layout targets 10 CSS pixels at 100% zoom, measured between card and label rectangles. Collision avoidance considers nearby positions within the same endpoint’s half of the connector.
+
+The follow-up passed 62 unit tests and 19 Electron scenarios on macOS arm64. The new checks cover edge length and direction, parallel curves, long descriptions and crowded endpoints, and measure the rendered gap in both views. The 300-entity overview sample recorded no card–card overlaps, 54 label–label pairs and one label–card pair. The narrow radial sample at 160 neighbors recorded no card–card overlaps, six label–label pairs and two label–card pairs.
+
 ## Screenshots
 
-Set `NEO_CODEX_TEST_SCREENSHOTS` to an output directory when running `npm run test:desktop` to regenerate the captures. The disposable East Sound fixture shows relationships across two member books, a separate network, and missing and unavailable endpoints.
+Set `NEO_CODEX_TEST_SCREENSHOTS` to an output directory when running `npm run test:desktop` to regenerate the captures. The original Phase 6 captures use the disposable East Sound fixture, which shows relationships across two member books, a separate network, and missing and unavailable endpoints.
 
 - [Overview in Paper](phase-6-screenshots/overview-paper.png)
 - [Search result and selection in Paper](phase-6-screenshots/overview-paper-selection.png)

@@ -217,7 +217,15 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
     getComputedStyle(${query(hub)}).outlineStyle !== 'none'`), true);
   await enter(graphButton('Crossing'));
   await center('Crossing');
-  assert.match(await text(panel), /Witnessed by/u);
+  const endpointGap = await evaluate(`(() => {
+    const label = [...document.querySelectorAll('.relationship-map-edge-label')]
+      .find(el => el.textContent === 'Witnessed by');
+    const card = (${graphButton('Cartographer 01')}).closest('article').getBoundingClientRect();
+    const box = label.getBoundingClientRect();
+    return Math.hypot(Math.max(0, box.left - card.right, card.left - box.right),
+      Math.max(0, box.top - card.bottom, card.top - box.bottom)) / Number(label.parentElement.style.zoom);
+  })()`);
+  assert.ok(endpointGap >= 8 && endpointGap <= 12, `radial endpoint gap: ${endpointGap}`);
   await enter(graphButton('Cartographer 01'));
   await center('Cartographer 01');
   assert.deepEqual(await geometry(), wideGeometry);

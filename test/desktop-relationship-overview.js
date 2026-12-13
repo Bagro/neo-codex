@@ -83,6 +83,16 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
     .map(label => [label.textContent, label.dataset.endpointId]).sort()`),
     [['Fru', byName.get('Sanna')], ['Make', byName.get('Bengt')]]);
 
+  const endpointGap = await evaluate(`(() => {
+    const label = [...${scene}.querySelectorAll('.relationship-map-edge-label')]
+      .find(el => el.textContent === 'Last sighting');
+    const card = [...${cards}].find(el => el.dataset.entityId === label.dataset.endpointId).getBoundingClientRect();
+    const box = label.getBoundingClientRect();
+    return Math.hypot(Math.max(0, box.left - card.right, card.left - box.right),
+      Math.max(0, box.top - card.bottom, card.top - box.bottom)) / Number(${scene}.style.zoom);
+  })()`);
+  assert.ok(endpointGap >= 8 && endpointGap <= 12, `overview endpoint gap: ${endpointGap}`);
+
   const inspectAX = async () => {
     const { root } = await command('DOM.getDocument');
     const { nodeId } = await command('DOM.querySelector', { nodeId: root.nodeId,
