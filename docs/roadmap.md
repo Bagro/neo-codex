@@ -50,13 +50,24 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 7 · Custom and Parallel Timelines
 
-**Authorized by the owner after Phase 6 closure in `a13eff0`.** Phase 7 adds author-defined manual and entity-based timelines and a shared-axis comparison. A standalone Codex supports planning long before writing begins. Events and manuscript references retain their existing identities as the story develops. [Architecture](architecture.md#custom-and-parallel-timelines) · [Verification and owner evaluation](phase-7-verification.md)
+**Complete.** The owner approved Phase 7 after the independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. Phase 7 adds author-defined manual and entity-based timelines and a shared-axis comparison. A standalone Codex supports planning long before writing begins. Events and manuscript references retain their existing identities as the story develops. [Architecture](architecture.md#custom-and-parallel-timelines) · [Verification and owner acceptance](phase-7-verification.md)
+
+## Phase 8 · Optional reference images
+
+The owner requested optional reference images for Characters, Locations and Objects. Images are entirely optional. Entity views show no placeholder and reserve no space when an entity has no image.
+
+Detailed product requirements are pending. Phase 8 may begin only after those requirements have been discussed and explicitly authorized by the owner.
+
+## Phase 9 · Per-Codex language
+
+The owner requested a separate interface language for each Codex. Newly created Codices default to the application's configured language. Each Codex can use Swedish or English independently of the global application language.
+
+Detailed product requirements are pending.
 
 ## Future priorities
 
 The owner's practical writing experience will guide when these features are developed.
 
-- **Future feature** — Optional local reference images.
 - **Future feature** — Markdown export.
 - **Future feature** — Fictional calendars and alternative time reckoning configured per Codex, driven by concrete author requirements.
 - **No planned implementation** — Internal text links.

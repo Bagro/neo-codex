@@ -8,6 +8,8 @@ NEO Codex reads the NEO Library without modifying it. A separate **NEO Codex Lib
 
 ## Status
 
+NEO Codex is a public GitHub repository. [NEO Codex on GitHub](https://github.com/Bagro/neo-codex)
+
 Phase 3 is complete. The owner formally approved it after the independent targeted re-review of `d7e3831` returned **APPROVED** with no remaining blocking issues. [Phase 3 review and verification](docs/phase-3-review.md)
 
 The owner installed version 0.4.0 successfully on macOS. Native CachyOS and Windows verification remain open.
@@ -16,7 +18,7 @@ Phase 5 is complete. The owner approved the relationship map after the independe
 
 Phase 6 is complete. The owner approved the Codex-wide Relationships tab and shared endpoint descriptions after the independent review of `1388db8` returned **APPROVED WITH MINOR CHANGES** and found no verified defects in code or behavior. [Phase 6 verification and accepted limitations](docs/phase-6-verification.md)
 
-Phase 7 adds custom timelines, parallel comparison and standalone event planning. It is ready for owner evaluation. [Phase 7 verification and screenshots](docs/phase-7-verification.md)
+Phase 7 is complete. The owner approved custom timelines, parallel comparison and standalone event planning after the independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. [Phase 7 verification and screenshots](docs/phase-7-verification.md) · [Roadmap](docs/roadmap.md#phase-8--optional-reference-images)
 
 ## Install locally
 

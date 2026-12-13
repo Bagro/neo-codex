@@ -1,6 +1,17 @@
-# Phase 7 verification and owner evaluation
+# Phase 7 verification and owner acceptance
 
-The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13eff0`. Phase 7 supports planning before a manuscript exists and using the same events as references while writing. Following the filter fix in `26e1b0b`, the Timeline workspace was refined for streamlined inline chronological outlining and uncluttered navigation, and the owner approved the Timeline UI and interaction design. Final technical closure awaits targeted independent re-review and final owner approval. [Architecture](architecture.md#custom-and-parallel-timelines)
+The owner authorized Custom and Parallel Timelines after Phase 6 closed in `a13eff0`. Phase 7 supports planning before a manuscript exists and using the same events as references while writing. Following the filter fix in `26e1b0b`, the Timeline workspace was refined for streamlined inline chronological outlining and uncluttered navigation, and the owner approved the Timeline UI and interaction design. [Architecture](architecture.md#custom-and-parallel-timelines)
+
+## Targeted re-review and owner acceptance
+
+**Phase 7 is complete.** The independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. The owner approved Phase 7 and reported the independently verified baseline.
+
+- **69** passing unit tests.
+- **26** passing Electron desktop scenarios.
+- **11** moderate development-only packaging vulnerabilities.
+- **Zero** production dependency vulnerabilities.
+
+The remaining observations and verification gaps are recorded under [Limits and open checks](#limits-and-open-checks).
 
 ## Independent technical review
 
@@ -20,7 +31,7 @@ The event write, membership write and catalog refresh are separate stages. A fai
 
 Ordinary window closure and application quit wait for queued authored writes and reuse the workspace draft checks. A submission that writes several records in sequence can finish all its writes before closing. The author can cancel and resume an unsaved entity or quick-entry draft. Leaving a pending membership after confirmation keeps the event in Main Timeline and Events. The macOS window-close test checks that closing the window leaves the process available, and the application-quit tests exercise cancellation and confirmed exit separately. The app captures current machine-local preferences before allowing closure and waits for accepted mutation requests. See the [close and quit lifecycle](architecture.md#orderly-window-close-and-application-quit).
 
-The original parallel viewport could lose a last zoom or pan if quit occurred before its scheduled animation-frame callback submitted the preference. A scratch run of `896b046` held that frame and used ordinary Electron quit. The saved span stayed at about 392.4 minutes after a second zoom. The regression with the fix uses the same held frame and checks the smaller span on disk immediately after closure. The manuscript regression also holds the final selection and filter IPC write across the quit request, then verifies its publication and restores the same selection and filter in a new Electron process. The review's specific intermittent manuscript restart failure was not independently isolated to the frame-scheduling gap. The manuscript test also waits for the actual loading status to clear before pressing filters.
+The original parallel viewport could lose a last zoom or pan if quit occurred before its scheduled animation-frame callback submitted the preference. A scratch run of `896b046` held that frame and used ordinary Electron quit. The saved span stayed at about 392.4 minutes after a second zoom. The regression with the fix uses the same held frame and checks the smaller span on disk immediately after closure. The manuscript regression also holds the final selection and filter IPC write across the quit request, then verifies its publication and restores the same selection and filter in a new Electron process. The manuscript test also waits for the actual loading status to clear before pressing filters.
 
 ## Try it locally
 
@@ -87,4 +98,8 @@ All ten views were checked for public repository use. They use synthetic story d
 - Entity-based timeline membership searches the available manuscripts in the whole Codex. The list's entity filter respects the entity's book associations and can exclude a mention that qualifies for timeline membership.
 - Parallel plotting bounds visible marker controls with clusters and zoom and indexes selected tracks in memory. The independent review's separate synthetic Node projection test used 3,000 scenes of 30 blocks each. Mention matching took about 22 ms for one track, 75 ms for four and 136 ms for eight. The chart benchmark excludes that projection cost. Individual lists still render their full chronology. Manuscript mentions depend on source availability and index refresh. Refresh the workspace after external manuscript changes.
 - Event and membership writes are sequential. If the process is interrupted between those writes, the saved event remains in Main Timeline and Events for later addition. Orderly closure waits for an in-progress save. Forced termination, operating-system crashes and power loss are outside that protection.
+- An unresponsive renderer that stays running can leave orderly close or quit pending indefinitely because the main process waits for a reply without a timeout. If the renderer process exits while a close request is pending, the main process proceeds after draining accepted writes.
+- If a Timeline quick-entry draft and an entity draft coexist, the checks run sequentially. Confirming discard of the quick-entry draft can clear it before the entity prompt appears. Canceling at the second prompt can therefore keep the workspace open after the first draft was discarded.
+- System-initiated shutdown remains untested. The desktop scenarios cover ordinary window close and application quit.
+- The exact cause of the earlier intermittent manuscript preference restoration failure remains unconfirmed. The verified regression covers a held preference write across quit and restoration in a new process.
 - Native CachyOS and Windows acceptance and manual screen-reader testing remain open. Local macOS and CachyOS packaging are carried forward without a Phase 7 packaging change.

@@ -38,7 +38,8 @@
 
 - The owner authorized Phase 7 after Phase 6 closure in `a13eff0`. Planning before manuscript creation is a core product principle. Authors explicitly create custom timelines and select comparison tracks. The permanent Main Timeline and entity-based membership are derived. [Architecture](../docs/architecture.md#custom-and-parallel-timelines)
 
-- The owner approved the Phase 7 Timeline design and authorized the final corrections after the independent review of `896b046` returned **REVISION REQUIRED**. Final closure requires targeted independent re-review and owner approval. The repository is public and committed examples, fixtures and screenshots use synthetic data. [Phase 7 verification](../docs/phase-7-verification.md) · [Repository rules](../AGENTS.md)
+- The owner approved the Phase 7 Timeline design and authorized the final corrections after the independent review of `896b046` returned **REVISION REQUIRED**. The owner formally closed Phase 7 after the independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. [Phase 7 verification](../docs/phase-7-verification.md)
+- NEO Codex is a public GitHub repository. Committed examples, fixtures and screenshots use synthetic data. [GitHub](https://github.com/Bagro/neo-codex) · [Repository rules](../AGENTS.md)
 
 ## Deferred
 
@@ -47,4 +48,6 @@
 
 ## Pending owner decisions
 
+- Discuss and explicitly authorize Phase 8 product requirements before beginning work on optional reference images for Characters, Locations and Objects. Images are entirely optional, and entities without images have no placeholder or reserved image space. [Phase 8 roadmap](../docs/roadmap.md#phase-8--optional-reference-images)
+- Phase 9 detailed product requirements remain pending. Each Codex is to support Swedish and English independently of the global application language, with new Codices defaulting to the application's configured language. [Phase 9 roadmap](../docs/roadmap.md#phase-9--per-codex-language)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)
