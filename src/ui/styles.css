@@ -282,15 +282,34 @@ body.night .manuscript {
   }
 }
 
-.has-custom-cover .codex-tile { position: relative; overflow: hidden; isolation: isolate; }
+.has-custom-cover .codex-tile { position: relative; overflow: hidden; isolation: isolate; transition: border-color 0.14s ease; }
 .has-custom-cover .codex-cover-image {
   display: block; position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; z-index: -1;
+  object-fit: cover; z-index: -2;
 }
-.has-custom-cover .codex-tile-title,
-.has-custom-cover .codex-book-icon {
-  color: #fff; background: rgba(15, 15, 15, 0.88);
-  padding: 5px 8px; border-radius: 4px; opacity: 1;
+.has-custom-cover .codex-tile.has-cover-overlay.has-cover-scrim::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
 }
-.has-custom-cover .codex-book-icon { width: 36px; height: 34px; }
+.has-custom-cover .codex-tile.is-cover-light.has-cover-overlay.has-cover-scrim::after {
+  background: radial-gradient(ellipse 92% 62% at 50% 50%, rgba(0, 0, 0, 0.44) 0%, rgba(0, 0, 0, 0.2) 48%, rgba(0, 0, 0, 0) 78%);
+}
+.has-custom-cover .codex-tile.is-cover-dark.has-cover-overlay.has-cover-scrim::after {
+  background: radial-gradient(ellipse 92% 62% at 50% 50%, rgba(255, 255, 255, 0.56) 0%, rgba(255, 255, 255, 0.26) 48%, rgba(255, 255, 255, 0) 78%);
+}
+.has-custom-cover .codex-tile.is-cover-light .codex-tile-title {
+  color: #f8f6f1;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.72), 0 2px 12px rgba(0, 0, 0, 0.48);
+}
+.has-custom-cover .codex-tile.is-cover-light .codex-book-icon {
+  color: #f8f6f1; opacity: 0.96;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.72)) drop-shadow(0 2px 8px rgba(0, 0, 0, 0.42));
+}
+.has-custom-cover .codex-tile.is-cover-dark .codex-tile-title {
+  color: #181613;
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.68), 0 2px 12px rgba(255, 255, 255, 0.45);
+}
+.has-custom-cover .codex-tile.is-cover-dark .codex-book-icon {
+  color: #181613; opacity: 0.92;
+  filter: drop-shadow(0 1px 3px rgba(255, 255, 255, 0.68)) drop-shadow(0 2px 8px rgba(255, 255, 255, 0.4));
+}
 .cover-unavailable { display: block; margin-top: 3px; }

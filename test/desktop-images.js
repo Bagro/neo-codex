@@ -251,6 +251,32 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
     assert.ok(Math.abs(storedWidth / storedHeight - inputWidth / inputHeight) < 0.002);
     assert.ok(storedWidth <= inputWidth && storedHeight <= inputHeight);
     console.log(`Phase 8 ${capture}: ${input.length} B → ${optimized.length} B (${storedWidth}×${storedHeight})`);
+    const layout = await evaluate(`(() => {
+      const header = document.querySelector('.entry-header');
+      const nameEl = document.querySelector('.entry-name-input');
+      const metaEl = document.querySelector('.entry-meta');
+      const menuEl = document.querySelector('.entry-menu-btn');
+      const wrap = document.querySelector('.entry-reference-image');
+      const img = wrap.querySelector('img');
+      const desc = document.querySelector('.entry-description-wrap');
+      return {
+        inHeader: header.contains(wrap),
+        header: header.getBoundingClientRect().toJSON(),
+        name: nameEl.getBoundingClientRect().toJSON(),
+        meta: metaEl.getBoundingClientRect().toJSON(),
+        menu: menuEl.getBoundingClientRect().toJSON(),
+        img: img.getBoundingClientRect().toJSON(),
+        desc: desc.getBoundingClientRect().toJSON()
+      };
+    })()`);
+    assert.equal(layout.inHeader, true);
+    assert.ok(layout.img.width >= 150 && layout.img.width <= 200);
+    assert.ok(Math.abs(layout.img.width / layout.img.height - storedWidth / storedHeight) < 0.02);
+    assert.ok(layout.img.left >= layout.menu.right);
+    assert.ok(layout.name.right <= layout.menu.left);
+    assert.ok(layout.meta.top - layout.name.bottom <= 20);
+    assert.ok(layout.desc.top >= layout.header.bottom);
+    assert.ok(layout.desc.width >= layout.header.width - 2);
     await shot(capture);
     await imageAction('Remove image');
     await until(`!${jq('.entry-reference-image')}`);
@@ -288,6 +314,46 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await select('Characters');
   await select('Mira Vale');
   await rendered(620);
+  await evaluate(`(() => {
+    const input = document.querySelector('.entry-name-input');
+    input.value = 'Mira Margareta Alexandra Vale of the Copper Signal Station';
+  })()`);
+  const longLayout = await evaluate(`(() => ({
+    name: document.querySelector('.entry-name-input').getBoundingClientRect().toJSON(),
+    menu: document.querySelector('.entry-menu-btn').getBoundingClientRect().toJSON(),
+    img: document.querySelector('.entry-reference-image img').getBoundingClientRect().toJSON(),
+    meta: document.querySelector('.entry-meta').getBoundingClientRect().toJSON()
+  }))()`);
+  assert.ok(longLayout.name.height > 44);
+  assert.ok(longLayout.name.right <= longLayout.menu.left);
+  assert.ok(longLayout.menu.right <= longLayout.img.left);
+  assert.ok(longLayout.meta.top >= longLayout.name.bottom);
+  window.setSize(440, 720);
+  await until('window.innerWidth <= 460');
+  const narrowLayout = await evaluate(`(() => {
+    const scroll = document.querySelector('.codex-detail-scroll');
+    const header = document.querySelector('.entry-header');
+    const nameEl = document.querySelector('.entry-name-input');
+    const img = document.querySelector('.entry-reference-image img');
+    const desc = document.querySelector('.entry-description-wrap');
+    return {
+      overflow: scroll.scrollWidth > scroll.clientWidth + 1,
+      header: header.getBoundingClientRect().toJSON(),
+      name: nameEl.getBoundingClientRect().toJSON(),
+      img: img.getBoundingClientRect().toJSON(),
+      desc: desc.getBoundingClientRect().toJSON()
+    };
+  })()`);
+  assert.equal(narrowLayout.overflow, false);
+  assert.ok(narrowLayout.img.top >= narrowLayout.name.bottom);
+  assert.ok(narrowLayout.desc.top >= narrowLayout.header.bottom);
+  assert.ok(narrowLayout.img.width <= 180);
+  window.setSize(1060, 760);
+  await until('window.innerWidth >= 1000');
+  await evaluate(`(() => {
+    const input = document.querySelector('.entry-name-input');
+    input.value = 'Mira Vale';
+  })()`);
   await evaluate(jq('.reference-image-trigger') + '.focus()');
   assert.ok(await evaluate(`document.activeElement === ${jq('.reference-image-trigger')}`));
   await press(' ', 'Space', 32);
@@ -361,16 +427,43 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   assert.equal(await evaluate(`${cover}.querySelector('.codex-book-icon').hasAttribute('hidden')`), false);
   await rename(coverFile + '.held', coverFile);
   menu('View', 'Refresh');
+  const checkCoverStyle = async (tileSelector, expectedClass) => {
+    const styles = await evaluate(`(() => {
+      const tile = document.querySelector(${JSON.stringify(tileSelector)});
+      const title = tile.querySelector('.codex-tile-title');
+      const rect = tile.getBoundingClientRect();
+      const cs = getComputedStyle(title);
+      return {
+        hasClass: tile.classList.contains(${JSON.stringify(expectedClass)}),
+        bg: cs.backgroundColor,
+        color: cs.color,
+        shadow: cs.textShadow,
+        width: Math.round(rect.width),
+        height: Math.round(rect.height)
+      };
+    })()`);
+    assert.equal(styles.hasClass, true);
+    assert.equal(styles.bg, 'rgba(0, 0, 0, 0)');
+    assert.equal(styles.color, expectedClass === 'is-cover-light' ? 'rgb(248, 246, 241)' : 'rgb(24, 22, 19)');
+    assert.notEqual(styles.shadow, 'none');
+    assert.deepEqual([styles.width, styles.height], [176, 254]);
+  };
   await visibility(true, false);
+  await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
+  await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
   menu('View', 'Theme', 'Night');
   await until(jq('body.night'));
   await visibility(true, false);
   await visibility(false, true, midnight);
+  await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
+  await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
   await shot('bookshelf-night');
   menu('View', 'Theme', 'Paper');
   await until(jq('body:not(.night, .light)'));
   await visibility(true, false);
   await visibility(false, true, midnight);
+  await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
+  await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
   await shot('bookshelf-paper');
   menu('View', 'Interface language', 'Svenska');
   await until("document.documentElement.lang === 'sv'");

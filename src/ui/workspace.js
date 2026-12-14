@@ -1489,13 +1489,18 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const header = node('header', '', 'entry-header');
     const titleRow = node('div', '', 'entry-title-row');
 
-    const nameInput = node('input', '', 'entry-name-input' + (draft.invalidName ? ' is-invalid' : ''));
-    nameInput.type = 'text';
+    const nameInput = node('textarea', '', 'entry-name-input' + (draft.invalidName ? ' is-invalid' : ''));
+    nameInput.rows = 1;
     nameInput.value = draft.name;
     nameInput.maxLength = 512;
     nameInput.placeholder = t(namePlaceholders[type]);
     nameInput.setAttribute('aria-label', t('recordName'));
     nameInput.addEventListener('input', () => {
+      if (/[\r\n]/.test(nameInput.value)) {
+        const pos = nameInput.selectionStart;
+        nameInput.value = nameInput.value.replace(/[\r\n]+/g, ' ');
+        if (pos !== null) nameInput.setSelectionRange(pos, pos);
+      }
       draft.name = nameInput.value;
       draft.dirty = true;
       if (draft.id) {
@@ -1621,6 +1626,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     }
     meta.append(aliasesEditor());
     header.append(meta);
+    if (entity && draft.id && entity.imageId) header.append(referenceImage(entity));
     panel.append(header);
 
     const descWrap = node('div', '', 'entry-description-wrap');
@@ -1647,7 +1653,6 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     });
 
     if (entity && draft.id) {
-      if (entity.imageId) panel.append(referenceImage(entity));
       panel.append(relationships.render(entity), associatedBooksSection(entity));
       if (type === 'event') panel.append(story.eventSection(draft));
       if (entity.type !== 'event') {

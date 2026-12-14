@@ -1,6 +1,6 @@
 # Phase 8 verification and owner evaluation
 
-The owner approved the Phase 8 requirements and explicitly authorized implementation on December 14, 2026. Phase 7 was closed in `55e4abf`. Phase 8 awaits hands-on owner evaluation. The implementation and tests are in `e13b0af`.
+The owner approved the Phase 8 requirements and explicitly authorized implementation on December 14, 2026. Phase 7 was closed in `55e4abf`. Following the initial Phase 8 implementation in `e13b0af`, the Phase 8 UI/UX refinements (compact upper-right header placement for entity reference images and natural adaptive cover title/icon styling without opaque labels) were implemented and verified. Phase 8 awaits hands-on owner evaluation.
 
 ## Try with a disposable library
 
@@ -23,7 +23,7 @@ macOS arm64, Node 24.14.0 and Electron 45.7.0. The suite uses disposable profile
 
 The final full run passed after the existing overview restart test was updated to wait for its empty-state panel to mount. Its assertion is unchanged.
 
-The new desktop scenarios exercised JPEG, PNG and WebP, a JPEG with EXIF rotation and a PNG extension, decoded corruption, portrait and landscape aspect ratios, alpha preservation, add/replace/remove for each supported entity type, keyboard preview and dismissal, fallbacks and retry, cover visibility and book counts, restart persistence and orderly close during an image operation. Synthetic NEO fixture bytes and the original source images matched their snapshots. The unit tests exercised input limits, unsupported and animated signatures, absent image metadata, ownership, path traversal and links, publication and metadata failures, revision conflicts, cleanup errors, unresolved candidate preservation, permanent entity deletion and recoverable Codex deletion.
+The new desktop scenarios exercised JPEG, PNG and WebP, a JPEG with EXIF rotation and a PNG extension, decoded corruption, portrait and landscape aspect ratios, alpha preservation, add/replace/remove for each supported entity type, upper-right header placement with full-width description, wrapping long names and narrow-window stacking, keyboard preview and dismissal, fallbacks and retry, adaptive cover title/icon contrast without opaque label backgrounds across light and dark artwork, cover visibility and book counts, restart persistence and orderly close during an image operation. Synthetic NEO fixture bytes and the original source images matched their snapshots. The unit tests exercised input limits, unsupported and animated signatures, absent image metadata, ownership, path traversal and links, publication and metadata failures, revision conflicts, cleanup errors, unresolved candidate preservation, permanent entity deletion and recoverable Codex deletion.
 
 ### Optimization measurements
 

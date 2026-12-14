@@ -474,6 +474,38 @@ async function changeCover(item, action) {
   }
 }
 
+function coverInk(image, tile) {
+  const w = 44, h = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = getComputedStyle(tile).backgroundColor || '#191919';
+  ctx.fillRect(0, 0, w, h);
+  const iw = image.naturalWidth || w;
+  const ih = image.naturalHeight || h;
+  const scale = Math.max(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.drawImage(image, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  const x0 = Math.floor(w * 0.12), y0 = Math.floor(h * 0.26);
+  const x1 = Math.ceil(w * 0.88), y1 = Math.ceil(h * 0.74);
+  const d = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  let sum = 0, sumSq = 0, n = 0;
+  for (let i = 0; i < d.length; i += 4) {
+    const l = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255;
+    sum += l;
+    sumSq += l * l;
+    n++;
+  }
+  const mean = sum / Math.max(n, 1);
+  const sd = Math.sqrt(Math.max(0, sumSq / Math.max(n, 1) - mean * mean));
+  return {
+    light: mean < 0.56,
+    scrim: Math.abs(mean - 0.5) < 0.24 || sd > 0.14
+  };
+}
+
 function showCover(item, tile, frame, icon, title) {
   const image = node('img', '', 'codex-cover-image');
   image.alt = '';
@@ -481,25 +513,30 @@ function showCover(item, tile, frame, icon, title) {
   const unavailable = () => {
     if (!frame.isConnected) return;
     frame.classList.remove('has-custom-cover');
+    tile.classList.remove('is-cover-light', 'is-cover-dark', 'has-cover-scrim', 'has-cover-overlay');
     image.remove();
     icon.removeAttribute('hidden');
     title.hidden = false;
     const caption = frame.parentElement.querySelector('.codex-card-caption');
     caption.append(node('span', t('coverUnavailable'), 'cover-unavailable'));
   };
-  image.addEventListener('load', () => {
+  image.hidden = true;
+  tile.prepend(image);
+  void invoke('managedImage', shelf.libraryId, item.id, null, item.cover.imageId).then(async src => {
     if (!frame.isConnected) return;
+    image.src = src;
+    await image.decode();
+    if (!frame.isConnected) return;
+    const ink = coverInk(image, tile);
     frame.classList.add('has-custom-cover');
+    tile.classList.toggle('is-cover-light', ink.light);
+    tile.classList.toggle('is-cover-dark', !ink.light);
+    tile.classList.toggle('has-cover-scrim', ink.scrim);
+    tile.classList.toggle('has-cover-overlay', Boolean(item.cover.showIcon || item.cover.showName));
     image.hidden = false;
     icon.toggleAttribute('hidden', !item.cover.showIcon);
     title.hidden = !item.cover.showName;
-  }, { once: true });
-  image.addEventListener('error', unavailable, { once: true });
-  image.hidden = true;
-  tile.prepend(image);
-  void invoke('managedImage', shelf.libraryId, item.id, null, item.cover.imageId).then(src => {
-    if (frame.isConnected) image.src = src;
-  }, unavailable);
+  }).catch(unavailable);
 }
 
 function renderShelf() {
