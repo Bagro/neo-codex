@@ -363,8 +363,12 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await press('Escape', 'Escape', 27);
   await until(`!${jq('.image-preview')} && document.activeElement === ${jq('.reference-image-trigger')}`);
 
-  for (const [theme, selector] of [['Paper', 'body:not(.night, .light)'], ['Night', 'body.night'], ['Light', 'body.light']]) {
-    await setTheme(theme);
+  for (const [label, appTheme, manuscriptAppearance, selector] of [
+    ['paper', 'Dark', 'Paper', 'body:not(.manuscript-dark, .light)'],
+    ['night', 'Dark', 'Follow', 'body.manuscript-dark'],
+    ['light', 'Light', 'Follow', 'body.light']
+  ]) {
+    await setTheme(appTheme, manuscriptAppearance);
     await until(jq(selector));
     await rendered(620);
     await setLanguage('sv');
@@ -372,7 +376,7 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
     await evaluate(jq('.entry-menu-btn') + '.click()');
     await until(`[...document.querySelectorAll('.pop-menu button')].some(item => item.textContent === 'Byt bild')`);
     await evaluate(`${jq('.pop-menu')}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
-    await shot('character-' + theme.toLowerCase() + '-sv');
+    await shot('character-' + label + '-sv');
     await setLanguage('en');
     await until("document.documentElement.lang === 'en'");
   }
@@ -463,15 +467,15 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await visibility(true, false);
   await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
   await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
-  await setTheme('Night');
-  await until(jq('body.night'));
+  await setTheme('Dark', 'Follow');
+  await until(jq('body.manuscript-dark'));
   await visibility(true, false);
   await visibility(false, true, midnight);
   await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
   await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
   await shot('bookshelf-night');
-  await setTheme('Paper');
-  await until(jq('body:not(.night, .light)'));
+  await setTheme('Dark', 'Paper');
+  await until(jq('body:not(.manuscript-dark, .light)'));
   await visibility(true, false);
   await visibility(false, true, midnight);
   await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');

@@ -133,12 +133,12 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   const initialGeometry = await geometry();
   const background = () => evaluate(`getComputedStyle(${query(viewport)}).backgroundColor`);
   const paper = await background();
-  await setTheme('Night');
-  await until("document.body.classList.contains('night')");
+  await setTheme('Dark', 'Follow');
+  await until("document.body.classList.contains('manuscript-dark')");
   assert.equal(await background(), paper);
   assert.equal(await evaluate(noOverlap), true);
   assert.deepEqual(await geometry(), initialGeometry);
-  await setTheme('Light');
+  await setTheme('Light', 'Follow');
   await until("document.body.classList.contains('light')");
   assert.notEqual(await background(), paper);
   assert.equal(await evaluate(noOverlap), true);

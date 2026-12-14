@@ -1,10 +1,10 @@
 # Agent handoff
 
-**Phase 9 (Application Settings and Per-Codex Language) is implemented locally on top of `fa81d8f` and stops here for hands-on owner evaluation before independent technical review and formal closure.** Summary:
+**Phase 9 (Application Settings, Theme Refinement and Per-Codex Language) is implemented locally on top of `fa81d8f` and stops here for hands-on owner evaluation before independent technical review and formal closure.** Summary:
 - Replaces `#library-panel` with a compact three-section Application Settings modal (`General`, `Appearance`, `Libraries`) showing meaningful NEO source folder names, paths and book summaries, accessible from bookshelf, Codex workspace and `CmdOrCtrl+,` (`NEO Codex → Settings` on macOS, `Edit → Settings` on Linux/Windows).
-- Adds live `System` theme resolution (`system`, default for new profiles; existing profiles preserved) and preserves drafts, selections and scroll positions across theme and language switches.
+- Separates independent **Application theme** (`System` default, `Dark`, `Light` / `System`, `Mörkt`, `Ljust`) from **Manuscript appearance** (`Follow application theme` default, `Paper` / `Följ applikationstemat`, `Papper`) with backward-compatible legacy mapping (`paper` → `dark` + `paper`, `night` → `dark` + `follow`, `light` → `light` + `follow`, `system` → `system` + `follow`), live OS appearance tracking, and full draft/selection/scroll preservation across theme, manuscript appearance and language switches.
 - Adds per-Codex Settings (name, interface language, custom cover add/replace/remove, title/icon toggles; deletion remains separate in card menu) and stores optional per-Codex `language` in portable `library.json` metadata while keeping global Settings in the application language.
-- Passes 78 unit tests and 30 Electron scenarios on macOS arm64 (with zero production dependency vulnerabilities and 11 moderate development-only packaging vulnerabilities). Native CachyOS, Windows, manual screen-reader and system-initiated shutdown checks remain open. [Phase 9 verification](../docs/phase-9-verification.md) · [Architecture](../docs/architecture.md#codex-storage)
+- Passes 79 unit tests and 30 Electron scenarios on macOS arm64 (with zero production dependency vulnerabilities and 11 moderate development-only packaging vulnerabilities). Native CachyOS, Windows, manual screen-reader and system-initiated shutdown checks remain open. [Phase 9 verification](../docs/phase-9-verification.md) · [Architecture](../docs/architecture.md#codex-storage)
 
 **Next:** Hands-on owner evaluation of Phase 9, followed by independent technical review and formal Phase 9 closure. Keep future features (Markdown export, fictional calendars) unimplemented unless separately authorized.
 

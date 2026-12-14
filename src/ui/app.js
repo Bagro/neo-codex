@@ -12,7 +12,8 @@ const catalogs = Object.fromEntries(await Promise.all(['en', 'sv'].map(async lan
   [language, await (await fetch(`locales/${language}.json`)).json()])));
 let appLanguage = navigator.languages[0]?.toLowerCase().split('-')[0];
 if (!Object.hasOwn(catalogs, appLanguage)) appLanguage = 'en';
-let resolvedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'light';
+let resolvedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+let manuscriptAppearance = 'follow';
 let shelf;
 let currentStory;
 let codexView;
@@ -53,10 +54,19 @@ function button(label, action, className) {
   return item;
 }
 
+function syncMeta(value) {
+  if (!value) return;
+  if (value.appLanguage) appLanguage = value.appLanguage;
+  else if (value.language) appLanguage = value.language;
+  if (value.resolvedTheme) resolvedTheme = value.resolvedTheme;
+  if (value.manuscriptAppearance) manuscriptAppearance = value.manuscriptAppearance;
+}
+
 function applyTheme() {
   const active = shelf?.resolvedTheme || resolvedTheme;
+  const manuscriptTheme = shelf?.manuscriptAppearance || manuscriptAppearance;
   document.body.classList.toggle('light', active === 'light');
-  document.body.classList.toggle('night', active === 'night');
+  document.body.classList.toggle('manuscript-dark', active === 'dark' && manuscriptTheme === 'follow');
 }
 
 function setLabels() {
@@ -608,6 +618,7 @@ function openAppSettings() {
   function renderBody(focusKey) {
     const lang = appLanguage;
     const activeTheme = shelf?.theme || 'system';
+    const activeManuscript = shelf?.manuscriptAppearance || manuscriptAppearance;
     const currentResolved = shelf?.resolvedTheme || resolvedTheme;
     const recoveryMode = Boolean(shelf?.recovery);
 
@@ -655,19 +666,20 @@ function openAppSettings() {
     appearance.append(node('h3', tApp('settingsAppearance'), 'settings-section-title'));
     const themeRow = node('div', '', 'settings-field');
     const themeHeader = node('div', '', 'settings-field-row');
-    themeHeader.append(node('span', tApp('theme'), 'settings-label'));
+    themeHeader.append(node('span', tApp('appTheme'), 'settings-label'));
     const themeGroup = node('div', '', 'settings-segmented');
     themeGroup.setAttribute('role', 'group');
-    themeGroup.setAttribute('aria-label', tApp('theme'));
-    for (const [value, key] of [['system', 'themeSystem'], ['paper', 'paper'], ['night', 'night'], ['light', 'light']]) {
+    themeGroup.setAttribute('aria-label', tApp('appTheme'));
+    for (const [value, key] of [['system', 'themeSystem'], ['dark', 'themeDark'], ['light', 'themeLight']]) {
       themeGroup.append(segButton(tApp(key), activeTheme === value, 'theme:' + value, () => {
         if (activeTheme === value) return;
         void runAction('theme:' + value, async () => {
           const updated = await invoke('theme', value);
-          resolvedTheme = updated.resolvedTheme;
+          syncMeta(updated);
           if (shelf) {
             shelf.theme = updated.theme;
             shelf.resolvedTheme = updated.resolvedTheme;
+            shelf.manuscriptAppearance = updated.manuscriptAppearance;
           }
           applyTheme();
         });
@@ -676,9 +688,33 @@ function openAppSettings() {
     themeHeader.append(themeGroup);
     themeRow.append(themeHeader);
     if (activeTheme === 'system') {
-      themeRow.append(node('p', tApp('themeSystemDetail', { resolved: tApp(currentResolved) }), 'settings-note'));
+      const resolvedKey = currentResolved === 'light' ? 'themeLight' : 'themeDark';
+      themeRow.append(node('p', tApp('themeSystemDetail', { resolved: tApp(resolvedKey) }), 'settings-note'));
     }
     appearance.append(themeRow);
+
+    const manuscriptRow = node('div', '', 'settings-field-row');
+    manuscriptRow.append(node('span', tApp('manuscriptAppearance'), 'settings-label'));
+    const manuscriptGroup = node('div', '', 'settings-segmented');
+    manuscriptGroup.setAttribute('role', 'group');
+    manuscriptGroup.setAttribute('aria-label', tApp('manuscriptAppearance'));
+    for (const [value, key] of [['follow', 'manuscriptFollow'], ['paper', 'manuscriptPaper']]) {
+      manuscriptGroup.append(segButton(tApp(key), activeManuscript === value, 'manuscript:' + value, () => {
+        if (activeManuscript === value) return;
+        void runAction('manuscript:' + value, async () => {
+          const updated = await invoke('manuscriptAppearance', value);
+          syncMeta(updated);
+          if (shelf) {
+            shelf.theme = updated.theme;
+            shelf.resolvedTheme = updated.resolvedTheme;
+            shelf.manuscriptAppearance = updated.manuscriptAppearance;
+          }
+          applyTheme();
+        });
+      }, recoveryMode));
+    }
+    manuscriptRow.append(manuscriptGroup);
+    appearance.append(manuscriptRow);
     modal.append(appearance);
 
     const libraries = node('section', '', 'settings-section');
@@ -703,8 +739,7 @@ function openAppSettings() {
           ++request;
           currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
           shelf = next;
-          if (next.appLanguage) appLanguage = next.appLanguage;
-          if (next.resolvedTheme) resolvedTheme = next.resolvedTheme;
+          syncMeta(next);
           status.textContent = '';
           render();
         });
@@ -723,8 +758,7 @@ function openAppSettings() {
             const next = await invoke('chooseSource');
             if (!next) return;
             shelf = next;
-            if (next.appLanguage) appLanguage = next.appLanguage;
-            if (next.resolvedTheme) resolvedTheme = next.resolvedTheme;
+            syncMeta(next);
             if (codexView) await refreshOpenWorkspaceAfterSourceChange();
             else renderShelf();
           });
@@ -819,8 +853,7 @@ async function openCodexSettings(storyId) {
   try {
     const latest = await invoke('shelf');
     shelf = latest;
-    if (latest.appLanguage) appLanguage = latest.appLanguage;
-    if (latest.resolvedTheme) resolvedTheme = latest.resolvedTheme;
+    syncMeta(latest);
   } catch (error) {
     status.textContent = t(error.message);
     return;
@@ -854,8 +887,7 @@ async function openCodexSettings(storyId) {
   async function refreshMetadata() {
     const latest = await invoke('shelf');
     shelf = latest;
-    if (latest.appLanguage) appLanguage = latest.appLanguage;
-    if (latest.resolvedTheme) resolvedTheme = latest.resolvedTheme;
+    syncMeta(latest);
     currentRevision = latest.revision;
     const found = latest.stories.find(item => item.id === storyId);
     if (!found) {
@@ -1308,9 +1340,7 @@ async function update(action, leave = false, ...args) {
       currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
     }
     shelf = result;
-    if (result.appLanguage) appLanguage = result.appLanguage;
-    else if (result.language) appLanguage = result.language;
-    if (result.resolvedTheme) resolvedTheme = result.resolvedTheme;
+    syncMeta(result);
     status.textContent = result.settingsBackup ? t('settingsBackup', { file: result.settingsBackup }) : '';
   } catch (error) {
     status.textContent = t(error.message);
@@ -1421,8 +1451,7 @@ async function goHome() {
     codexView?.pause();
     currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
     shelf = await invoke('shelf');
-    if (shelf.appLanguage) appLanguage = shelf.appLanguage;
-    if (shelf.resolvedTheme) resolvedTheme = shelf.resolvedTheme;
+    syncMeta(shelf);
     status.textContent = '';
   } catch (error) {
     status.textContent = t(error.message);
@@ -1442,11 +1471,13 @@ window.codex.onMenu(async action => {
   if (action === 'shelf') await update('shelf');
   if (action === 'settings') openAppSettings();
 });
-window.codex.onAppearance(({ theme, resolvedTheme: nextResolved }) => {
+window.codex.onAppearance(({ theme, resolvedTheme: nextResolved, manuscriptAppearance: nextManuscript }) => {
   resolvedTheme = nextResolved;
+  if (nextManuscript) manuscriptAppearance = nextManuscript;
   if (shelf) {
     shelf.theme = theme;
     shelf.resolvedTheme = nextResolved;
+    if (nextManuscript) shelf.manuscriptAppearance = nextManuscript;
   }
   applyTheme();
   appSettingsModal?.refresh();

@@ -117,18 +117,35 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await evaluate("document.querySelector('.settings-modal .codex-modal-actions button:last-child').click()");
     await until("!document.querySelector('.settings-modal')");
   }
-  async function setTheme(theme) {
+  async function setTheme(theme, manuscript) {
     await openAppSettingsModal();
     const sv = await evaluate("document.querySelector('.settings-modal')?.lang === 'sv'");
-    const labels = {
+    const appLabels = {
       System: 'System',
-      Paper: sv ? 'Papper' : 'Paper',
-      Night: sv ? 'Natt' : 'Night',
+      Dark: sv ? 'Mörkt' : 'Dark',
       Light: sv ? 'Ljust' : 'Light'
     };
-    const label = labels[theme] || theme;
-    await click(label);
-    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
+    const msLabels = {
+      Follow: sv ? 'Följ applikationstemat' : 'Follow application theme',
+      Paper: sv ? 'Papper' : 'Paper'
+    };
+    let effectiveApp = theme;
+    let effectiveMs = manuscript;
+    if (theme === 'Paper') {
+      effectiveApp = 'Dark';
+      effectiveMs ??= 'Paper';
+    } else if (theme === 'Night') {
+      effectiveApp = 'Dark';
+      effectiveMs ??= 'Follow';
+    }
+    const appLabel = appLabels[effectiveApp] || effectiveApp;
+    await click(appLabel);
+    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(appLabel)})?.getAttribute('aria-pressed') === 'true'`);
+    if (effectiveMs) {
+      const msLabel = msLabels[effectiveMs] || effectiveMs;
+      await click(msLabel);
+      await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(msLabel)})?.getAttribute('aria-pressed') === 'true'`);
+    }
     await closeSettingsModal();
   }
   async function setAppLanguage(targetLang) {
@@ -548,9 +565,9 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   menu('View', 'Refresh');
   await until("document.getElementById('status').textContent === '' && document.querySelector('.codex-book-title')?.textContent === 'Natt över sjön' && !document.querySelector('.codex-tab')?.disabled");
 
-  await setTheme('Night');
-  await until("document.body.classList.contains('night') && !document.querySelector('.codex-tab')?.disabled");
-  await setTheme('Light');
+  await setTheme('Dark', 'Follow');
+  await until("document.body.classList.contains('manuscript-dark') && !document.querySelector('.codex-tab')?.disabled");
+  await setTheme('Light', 'Follow');
   await until("getComputedStyle(document.body).backgroundColor === 'rgb(239, 237, 232)' && !document.querySelector('.codex-tab')?.disabled");
   await setAppLanguage('sv');
   await setLanguage('sv');
@@ -946,13 +963,14 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   assert.equal(asa.bookIds.length, 1);
   assert.equal(recordsAfter.entities.length, 4);
 
-  // Verify all 3 themes use workspace theme on detail and paper theme in manuscript reader
-  for (const [theme, classes, wsRgb, paperRgb] of [
-    ['Paper', 'body:not(.night, .light)', '25, 25, 25', '251, 250, 247'],
-    ['Night', 'body.night', '25, 25, 25', '35, 34, 33'],
-    ['Light', 'body.light', '239, 237, 232', '251, 250, 247']
+  // Verify all combinations of application theme and manuscript appearance
+  for (const [appTheme, manuscriptAppearance, classes, wsRgb, paperRgb] of [
+    ['Dark', 'Paper', 'body:not(.light, .manuscript-dark)', '25, 25, 25', '251, 250, 247'],
+    ['Dark', 'Follow', 'body.manuscript-dark:not(.light)', '25, 25, 25', '35, 34, 33'],
+    ['Light', 'Follow', 'body.light:not(.manuscript-dark)', '239, 237, 232', '251, 250, 247'],
+    ['Light', 'Paper', 'body.light:not(.manuscript-dark)', '239, 237, 232', '251, 250, 247']
   ]) {
-    await setTheme(theme);
+    await setTheme(appTheme, manuscriptAppearance);
     await until(`document.body.matches('${classes}') &&
       getComputedStyle(document.querySelector('.codex-detail-scroll')).backgroundColor === 'rgb(${wsRgb})'`);
     // Open reader briefly on Paper/Night/Light to verify manuscript paper styling

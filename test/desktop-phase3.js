@@ -221,12 +221,12 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
   assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   await click('Timeline');
 
-  for (const [theme, cssClass, background] of [
-    ['Paper', '', 'rgb(25, 25, 25)'], ['Night', 'night', 'rgb(25, 25, 25)'], ['Light', 'light', 'rgb(239, 237, 232)']
+  for (const [appTheme, manuscriptAppearance, cssClass, background] of [
+    ['Dark', 'Paper', '', 'rgb(25, 25, 25)'], ['Dark', 'Follow', 'manuscript-dark', 'rgb(25, 25, 25)'], ['Light', 'Follow', 'light', 'rgb(239, 237, 232)']
   ]) {
-    await setTheme(theme);
+    await setTheme(appTheme, manuscriptAppearance);
     await until(cssClass ? `document.body.classList.contains('${cssClass}') && document.querySelector('.story-panel')`
-      : "!document.body.classList.contains('night') && !document.body.classList.contains('light') && document.querySelector('.story-panel')");
+      : "!document.body.classList.contains('manuscript-dark') && !document.body.classList.contains('light') && document.querySelector('.story-panel')");
     await until(`getComputedStyle(document.body).backgroundColor === ${JSON.stringify(background)}`);
   }
   await setLanguage('sv');

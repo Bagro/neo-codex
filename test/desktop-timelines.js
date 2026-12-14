@@ -679,9 +679,9 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await evaluate("document.querySelector('.parallel-find').open = false");
   await click('Reset view');
 
-  await setTheme('Night');
-  await until("document.body.classList.contains('night')");
-  await setTheme('Light');
+  await setTheme('Dark', 'Follow');
+  await until("document.body.classList.contains('manuscript-dark')");
+  await setTheme('Light', 'Follow');
   await until("document.body.classList.contains('light')");
   await setAppLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.parallel-controls').textContent.includes('Zooma in')");

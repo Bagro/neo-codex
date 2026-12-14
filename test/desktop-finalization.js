@@ -267,10 +267,11 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
 
   await command('DOM.enable');
   await command('CSS.enable');
-  for (const [theme, cssClass] of [['Paper', ''], ['Night', 'night'], ['Light', 'light']]) {
-    await setTheme(theme);
+  for (const [appTheme, manuscriptAppearance, cssClass] of [['Dark', 'Paper', ''], ['Dark', 'Follow', 'manuscript-dark'], ['Light', 'Follow', 'light']]) {
+    const theme = `${appTheme}+${manuscriptAppearance}`;
+    await setTheme(appTheme, manuscriptAppearance);
     const applied = cssClass ? `document.body.classList.contains('${cssClass}')` :
-      "!document.body.classList.contains('night') && !document.body.classList.contains('light')";
+      "!document.body.classList.contains('manuscript-dark') && !document.body.classList.contains('light')";
     await until(`(${applied}) && !document.querySelector('.codex-tab:disabled')`);
     const { root } = await command('DOM.getDocument');
     for (const selector of ['.entry-name-input', '.category-input', '#codex-tab-object']) {

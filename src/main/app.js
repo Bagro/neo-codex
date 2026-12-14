@@ -118,14 +118,16 @@ async function start() {
   let openCodexId;
   let openCodexLanguage;
   let theme = preferences.theme || 'system';
+  let manuscriptAppearance = preferences.manuscriptAppearance || 'follow';
   let window;
 
   const applyThemeSource = value => {
     nativeTheme.themeSource = value === 'system' ? 'system' : value === 'light' ? 'light' : 'dark';
   };
   const resolveTheme = () => theme === 'system'
-    ? (nativeTheme.shouldUseDarkColors ? 'night' : 'light')
+    ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
     : theme;
+  const appearanceMeta = () => ({ theme, resolvedTheme: resolveTheme(), manuscriptAppearance });
   applyThemeSource(theme);
 
   const label = key => catalogs[activeLanguage][key];
@@ -227,7 +229,7 @@ async function start() {
       if (theme !== 'system' || !window || window.isDestroyed()) return;
       const resolved = resolveTheme();
       window.setBackgroundColor(resolved === 'light' ? '#efede8' : '#191919');
-      window.webContents.send('codex:appearance', { theme, resolvedTheme: resolved });
+      window.webContents.send('codex:appearance', appearanceMeta());
     };
     nativeTheme.on('updated', onNativeThemeUpdated);
     window.on('close', event => {
@@ -288,7 +290,7 @@ async function start() {
     const result = await pickDirectory({ title: (appScoped ? labelApp : label)(title), defaultPath, properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
   };
-  const withMeta = value => value ? { ...value, appLanguage, resolvedTheme: resolveTheme() } : value;
+  const withMeta = value => value ? { ...value, appLanguage, resolvedTheme: resolveTheme(), manuscriptAppearance } : value;
   handle('shelf', async () => withMeta(await run('shelf')));
   handle('openStory', async storyId => {
     const result = await run('openStory', storyId);
@@ -357,6 +359,7 @@ async function start() {
       const result = await run('resetSettings');
       appLanguage = Object.hasOwn(catalogs, systemLanguage) ? systemLanguage : 'en';
       theme = 'system';
+      manuscriptAppearance = 'follow';
       applyThemeSource(theme);
       openCodexId = undefined;
       openCodexLanguage = undefined;
@@ -379,7 +382,12 @@ async function start() {
     applyThemeSource(theme);
     const resolved = resolveTheme();
     window.setBackgroundColor(resolved === 'light' ? '#efede8' : '#191919');
-    return { theme, resolvedTheme: resolved };
+    return appearanceMeta();
+  }, true);
+  handle('manuscriptAppearance', async value => {
+    await run('manuscriptAppearance', value);
+    manuscriptAppearance = value;
+    return appearanceMeta();
   }, true);
   handle('chooseCodex', async () => {
     const location = await choose('chooseCodex', await run('setupLocation'), true);

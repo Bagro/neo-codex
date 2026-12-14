@@ -41,8 +41,10 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   if (scenario === 'phase9-returning') {
     await until(jq('.codex-tile[aria-label="Copper Coast Revised"]'));
     assert.equal(await evaluate('document.documentElement.lang'), 'sv');
+    assert.equal(await evaluate("!document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark')"), true);
     const saved = await readSettings();
-    assert.equal(saved.theme, 'system');
+    assert.equal(saved.theme, 'dark');
+    assert.equal(saved.manuscriptAppearance, 'paper');
     assert.equal(saved.language, 'sv');
 
     // Open English Codex while app language is Swedish.
@@ -52,7 +54,23 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
     await openAppViaMenu();
     assert.equal(await evaluate(`${jq('.settings-modal')}.lang`), 'sv');
     assert.equal(await evaluate(`${jq('.settings-modal h2')}.textContent`), 'Inställningar');
-    assert.equal(await evaluate(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed')`), 'true');
+    assert.equal(await evaluate(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Mörkt').getAttribute('aria-pressed')`), 'true');
+    assert.equal(await evaluate(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Papper').getAttribute('aria-pressed')`), 'true');
+
+    // Switch back to System + Follow application theme and verify live OS response after restart.
+    await click('System');
+    await click('Följ applikationstemat');
+    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed') === 'true' &&
+      [...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Följ applikationstemat').getAttribute('aria-pressed') === 'true'`);
+    const prev = nativeTheme.themeSource;
+    try {
+      nativeTheme.themeSource = 'light';
+      await until("document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark')");
+      nativeTheme.themeSource = 'dark';
+      await until("!document.body.classList.contains('light') && document.body.classList.contains('manuscript-dark')");
+    } finally {
+      nativeTheme.themeSource = prev;
+    }
     await closeModal();
 
     // Return to bookshelf -> restores Swedish app language.
@@ -93,7 +111,7 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   }
   assert.equal(nativeTheme.listenerCount('updated'), 1);
 
-  // Default theme is System; test live OS light/dark updates while Settings is open.
+  // Default preferences are System and Follow application theme; test live OS light/dark updates in both Follow and Paper.
   await evaluate("document.getElementById('shelf-settings').focus()");
   await evaluate("document.getElementById('shelf-settings').click()");
   await until(jq('.settings-modal'));
@@ -101,31 +119,53 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
     await evaluate("[...document.querySelectorAll('.settings-modal .settings-section-title')].map(el => el.textContent)"),
     ['General', 'Appearance', 'Libraries']
   );
+  assert.deepEqual(
+    await evaluate("[...document.querySelectorAll('.settings-modal .settings-label')].map(el => el.textContent)"),
+    ['Application language', 'Application theme', 'Manuscript appearance', 'Codex Library', 'NEO Libraries']
+  );
   assert.equal(await evaluate("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed')"), 'true');
+  assert.equal(await evaluate("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Follow application theme').getAttribute('aria-pressed')"), 'true');
 
   const previousThemeSource = nativeTheme.themeSource;
   try {
     nativeTheme.themeSource = 'dark';
-    await until("document.body.classList.contains('night') && document.querySelector('.settings-modal').textContent.includes('(Night)')");
+    await until("!document.body.classList.contains('light') && document.body.classList.contains('manuscript-dark') && document.querySelector('.settings-modal').textContent.includes('(Dark)')");
     nativeTheme.themeSource = 'light';
-    await until("document.body.classList.contains('light') && document.querySelector('.settings-modal').textContent.includes('(Light)')");
+    await until("document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark') && document.querySelector('.settings-modal').textContent.includes('(Light)')");
+
+    // Switching Manuscript appearance to Paper stays independent of System live tracking.
+    await click('Paper');
+    await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Paper').getAttribute('aria-pressed') === 'true'");
+    assert.equal(await evaluate("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed')"), 'true');
+    nativeTheme.themeSource = 'dark';
+    await until("!document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark') && document.querySelector('.settings-modal').textContent.includes('(Dark)')");
   } finally {
     nativeTheme.themeSource = previousThemeSource;
   }
 
-  // Switch explicit themes without leaving Settings.
-  await click('Paper');
-  await until("!document.body.classList.contains('night') && !document.body.classList.contains('light')");
-  await shot('app-settings-paper');
-  await click('Night');
-  await until("document.body.classList.contains('night')");
-  await shot('app-settings-night');
+  // Test independence and all explicit theme options without leaving Settings.
   await click('Light');
-  await until("document.body.classList.contains('light')");
+  await until("document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark')");
+  assert.equal(await evaluate("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Paper').getAttribute('aria-pressed')"), 'true');
+  await click('Follow application theme');
+  await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Follow application theme').getAttribute('aria-pressed') === 'true'");
   await shot('app-settings-light');
+
+  await click('Dark');
+  await until("!document.body.classList.contains('light') && document.body.classList.contains('manuscript-dark')");
+  await shot('app-settings-dark');
+
+  await click('Paper');
+  await until("!document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark')");
+  await shot('app-settings-paper');
+
+  await click('Follow application theme');
+  await until("document.body.classList.contains('manuscript-dark')");
   await click('System');
   await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed') === 'true'");
-  assert.equal((await readSettings()).theme, 'system');
+  const initialSaved = await readSettings();
+  assert.equal(initialSaved.theme, 'system');
+  assert.equal(initialSaved.manuscriptAppearance, 'follow');
 
   // Verify meaningful NEO source names, locations, and error handling for invalid Codex Library choice.
   const modalText = await evaluate(`${jq('.settings-modal')}.textContent`);
@@ -214,14 +254,87 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   const beforeScroll = await evaluate("document.querySelector('.codex-detail-scroll').scrollTop");
   assert.ok(beforeScroll > 0);
 
-  for (const themeLabel of ['Papper', 'Natt', 'Ljust', 'System']) {
+  for (const label of ['Mörkt', 'Ljust', 'System', 'Papper', 'Följ applikationstemat']) {
     await openAppViaMenu();
-    await click(themeLabel);
-    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(themeLabel)})?.getAttribute('aria-pressed') === 'true'`);
+    await click(label);
+    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
     await closeModal();
     assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
     assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll);
   }
+
+  // Open Natt över sjön in manuscript reader and verify all combinations + live System changes + scroll preservation.
+  await click('Books');
+  await clickAria('Natt över sjön');
+  await until(`${jq('.story-panel button')}`);
+  await click('Read chapter');
+  await until(`${jq('.manuscript .prose')} && ${jq('.reader nav button[data-chapter]')}`);
+  await evaluate("const s = document.querySelector('.reader-scroll'); s.scrollTop = 60; s.dispatchEvent(new Event('scroll'));");
+  const readerScrollBefore = await evaluate("document.querySelector('.reader-scroll').scrollTop");
+
+  const checkReaderColors = async (expectedBodyRgb, expectedPageRgb, expectedInkRgb) => {
+    await until(`getComputedStyle(document.body).backgroundColor === ${JSON.stringify(expectedBodyRgb)} && getComputedStyle(document.querySelector('.manuscript')).backgroundColor === ${JSON.stringify(expectedPageRgb)} && getComputedStyle(document.querySelector('.manuscript')).color === ${JSON.stringify(expectedInkRgb)}`);
+    assert.equal(await evaluate("document.querySelector('.reader-scroll').scrollTop"), readerScrollBefore);
+  };
+
+  // Dark + Paper
+  await openAppViaMenu();
+  await click('Mörkt');
+  await click('Papper');
+  await until("!document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+  await checkReaderColors('rgb(25, 25, 25)', 'rgb(251, 250, 247)', 'rgb(28, 28, 28)');
+  await shot('reader-dark-paper');
+
+  // Dark + Follow application theme
+  await openAppViaMenu();
+  await click('Följ applikationstemat');
+  await until("document.body.classList.contains('manuscript-dark') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+  await checkReaderColors('rgb(25, 25, 25)', 'rgb(35, 34, 33)', 'rgb(214, 210, 198)');
+  await shot('reader-dark-follow');
+
+  // Light + Follow application theme
+  await openAppViaMenu();
+  await click('Ljust');
+  await until("document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+  await checkReaderColors('rgb(239, 237, 232)', 'rgb(251, 250, 247)', 'rgb(28, 28, 28)');
+  await shot('reader-light-follow');
+
+  // Light + Paper
+  await openAppViaMenu();
+  await click('Papper');
+  await until("document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+  await checkReaderColors('rgb(239, 237, 232)', 'rgb(251, 250, 247)', 'rgb(28, 28, 28)');
+
+  // System + Paper & System + Follow live updates inside reader
+  await openAppViaMenu();
+  await click('System');
+  await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System')?.getAttribute('aria-pressed') === 'true'");
+  await closeModal();
+  const prevReaderTheme = nativeTheme.themeSource;
+  try {
+    nativeTheme.themeSource = 'dark';
+    await checkReaderColors('rgb(25, 25, 25)', 'rgb(251, 250, 247)', 'rgb(28, 28, 28)');
+    nativeTheme.themeSource = 'light';
+    await checkReaderColors('rgb(239, 237, 232)', 'rgb(251, 250, 247)', 'rgb(28, 28, 28)');
+
+    await openAppViaMenu();
+    await click('Följ applikationstemat');
+    await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'Följ applikationstemat')?.getAttribute('aria-pressed') === 'true'");
+    await closeModal();
+    nativeTheme.themeSource = 'dark';
+    await checkReaderColors('rgb(25, 25, 25)', 'rgb(35, 34, 33)', 'rgb(214, 210, 198)');
+    nativeTheme.themeSource = 'light';
+    await checkReaderColors('rgb(239, 237, 232)', 'rgb(251, 250, 247)', 'rgb(28, 28, 28)');
+  } finally {
+    nativeTheme.themeSource = prevReaderTheme;
+  }
+  await click('⇤ Back to Codex');
+  await click('Characters');
+  await until(`${jq('.entry-description')}?.value === ${JSON.stringify(expectedDesc)}`);
 
   // Open Codex Settings from workspace while unsaved draft & scroll exist.
   await evaluate("document.getElementById('codex-settings-btn').focus(); document.getElementById('codex-settings-btn').click()");
@@ -343,21 +456,18 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await click('⇤ Bokhylla');
   await until(jq('.codex-tile[aria-label="Copper Coast Revised"]'));
 
-  // Capture bookshelf in Swedish under Paper and Light for Phase 9 inspection, then restore System.
-  await openAppViaMenu();
-  await click('Papper');
-  await until("!document.body.classList.contains('night') && !document.body.classList.contains('light') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
-  await closeModal();
-  await shot('bookshelf-paper-sv');
+  // Capture bookshelf in Swedish under Dark and Light, and persist explicit Dark + Paper across restart.
   await openAppViaMenu();
   await click('Ljust');
   await until("document.body.classList.contains('light') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
   await closeModal();
   await shot('bookshelf-light-sv');
   await openAppViaMenu();
-  await click('System');
-  await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await click('Mörkt');
+  await click('Papper');
+  await until("!document.body.classList.contains('light') && !document.body.classList.contains('manuscript-dark') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
   await closeModal();
+  await shot('bookshelf-dark-sv');
 
   // Check library.json stays clean LF JSON with expected per-codex languages.
   const { codex: libraryRoot } = await readSettings();

@@ -71,19 +71,32 @@ test('system theme default, explicit theme preservation, source summaries and co
   const sourceBBefore = await tree(sourceB);
 
   const run = await workspace(profile, documents, { standalone: true });
-  // Fresh profile defaults to System theme.
-  assert.equal((await run('shelf')).theme, 'system');
+  // Fresh profile defaults to System theme and Follow application theme manuscript appearance.
+  const initialShelf = await run('shelf');
+  assert.equal(initialShelf.theme, 'system');
+  assert.equal(initialShelf.manuscriptAppearance, 'follow');
 
   await run('setupDefault');
   const codexA = await run('changeCodex', null, 'Codex A', { language: 'en' });
   const codexB = await run('changeCodex', null, 'Codex B', { language: 'sv' });
   await run('theme', 'system');
+  await run('manuscriptAppearance', 'paper');
   await run('language', 'sv');
 
-  // Persist explicit 'system' preference rather than resolved theme.
+  // Persist explicit 'system' and 'paper' preferences rather than resolved values.
   const savedSettings = JSON.parse(await fs.readFile(path.join(profile, 'settings.json'), 'utf8'));
   assert.equal(savedSettings.theme, 'system');
+  assert.equal(savedSettings.manuscriptAppearance, 'paper');
   assert.equal(savedSettings.language, 'sv');
+
+  // Changing application theme never overwrites manuscript appearance, and vice versa.
+  await run('theme', 'light');
+  assert.equal((await run('shelf')).manuscriptAppearance, 'paper');
+  await run('manuscriptAppearance', 'follow');
+  assert.equal((await run('shelf')).theme, 'light');
+  await assert.rejects(run('theme', 'paper'), { code: 'malformed' });
+  await assert.rejects(run('theme', 'night'), { code: 'malformed' });
+  await assert.rejects(run('manuscriptAppearance', 'dark'), { code: 'malformed' });
 
   // Connect source A, bind a book, and verify meaningful metadata in overview().
   await run('openStory', codexA);
@@ -135,11 +148,13 @@ test('system theme default, explicit theme preservation, source summaries and co
   await assert.rejects(run('chooseCodex', nonempty), { code: 'nonempty' });
   assert.equal((await run('shelf')).codexLocation, path.join(documents, 'NEO Codex Library'));
 
-  // Reopen profile with explicit 'paper' preference preserved.
-  await run('theme', 'paper');
+  // Reopen profile with explicit 'dark' and 'paper' preferences preserved.
+  await run('theme', 'dark');
+  await run('manuscriptAppearance', 'paper');
   const reopened = await workspace(profile, documents, { standalone: true });
   const reopenedShelf = await reopened('shelf');
-  assert.equal(reopenedShelf.theme, 'paper');
+  assert.equal(reopenedShelf.theme, 'dark');
+  assert.equal(reopenedShelf.manuscriptAppearance, 'paper');
   assert.equal(reopenedShelf.language, 'sv');
   assert.equal(reopenedShelf.sources.length, 2);
 
@@ -150,6 +165,7 @@ test('system theme default, explicit theme preservation, source summaries and co
   await secondRun('chooseCodex', path.join(documents, 'NEO Codex Library'));
   const remoteShelf = await secondRun('shelf');
   assert.equal(remoteShelf.theme, 'system');
+  assert.equal(remoteShelf.manuscriptAppearance, 'follow');
   assert.equal(remoteShelf.sources.length, 2);
   const remoteSourceA = remoteShelf.sources.find(s => s.id === sourceAId);
   assert.ok(remoteSourceA);
@@ -160,4 +176,46 @@ test('system theme default, explicit theme preservation, source summaries and co
 
   assert.deepEqual(await tree(sourceA), sourceABefore);
   assert.deepEqual(await tree(sourceB), sourceBBefore);
+});
+
+test('legacy theme preferences map cleanly and stay independent of Codex metadata', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'neo-legacy-theme-')));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  const documents = path.join(root, 'Documents');
+  await fs.mkdir(documents);
+
+  for (const [legacyTheme, expectedTheme, expectedManuscript, prefManuscript] of [
+    ['system', 'system', 'follow', undefined],
+    ['paper', 'dark', 'paper', 'paper'],
+    ['night', 'dark', 'follow', 'follow'],
+    ['light', 'light', 'follow', undefined]
+  ]) {
+    const profile = path.join(root, 'profile-' + legacyTheme);
+    await fs.mkdir(profile);
+    await fs.writeFile(
+      path.join(profile, 'settings.json'),
+      JSON.stringify({ version: 1, theme: legacyTheme, paths: {} }, null, 2) + '\n'
+    );
+    const run = await workspace(profile, documents, { standalone: true });
+    const shelfState = await run('shelf');
+    assert.equal(shelfState.theme, expectedTheme);
+    assert.equal(shelfState.manuscriptAppearance, expectedManuscript);
+    assert.deepEqual(await run('preferences'), {
+      language: undefined,
+      theme: expectedTheme,
+      manuscriptAppearance: prefManuscript
+    });
+  }
+
+  // Switching application theme on a migrated Paper profile keeps Manuscript appearance as Paper.
+  const paperProfile = path.join(root, 'profile-paper');
+  const paperRun = await workspace(paperProfile, documents, { standalone: true });
+  await paperRun('theme', 'light');
+  await paperRun('language', 'sv');
+  const reloaded = await workspace(paperProfile, documents, { standalone: true });
+  assert.deepEqual(await reloaded('preferences'), {
+    language: 'sv',
+    theme: 'light',
+    manuscriptAppearance: 'paper'
+  });
 });

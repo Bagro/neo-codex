@@ -65,7 +65,7 @@
 
 .btn-gold:hover { filter: brightness(1.08); }
 
-body.night {
+body.manuscript-dark {
   --paper: #232221;
   --ink: #d6d2c6;
 }

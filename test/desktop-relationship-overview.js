@@ -202,11 +202,11 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   await clickAria('Reset view');
   assert.deepEqual(await state(), reset);
 
-  await setTheme('Night');
-  await until("document.body.classList.contains('night')");
+  await setTheme('Dark', 'Follow');
+  await until("document.body.classList.contains('manuscript-dark')");
   assert.deepEqual(await geometry(), baseline);
   await capture('overview-night.png');
-  await setTheme('Light');
+  await setTheme('Light', 'Follow');
   await until("document.body.classList.contains('light')");
   assert.deepEqual(await geometry(), baseline);
   await setAppLanguage('sv');

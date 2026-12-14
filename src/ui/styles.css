@@ -252,7 +252,7 @@ body.in-workspace #content {
 body.light .manuscript {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 6px 28px rgba(0, 0, 0, 0.1);
 }
-body.night .manuscript {
+body.manuscript-dark .manuscript {
   border: 1px solid #2e2d2b;
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.7);
 }

@@ -8,7 +8,9 @@ import { workspacePreferences } from './workspace-preferences.js';
 
 const settingsFile = ['settings.json'];
 const languages = new Set(['en', 'sv']);
-const themes = new Set(['system', 'paper', 'night', 'light']);
+const themes = new Set(['system', 'dark', 'light']);
+const legacyThemes = new Set(['paper', 'night']);
+const manuscriptAppearances = new Set(['follow', 'paper']);
 const sourceId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const emptySettings = () => ({ paths: {} });
 
@@ -25,12 +27,20 @@ function readSettings(raw) {
   if (value?.version !== 1 || (value.codex !== undefined && !absolute(value.codex)) ||
     (value.active !== undefined && (typeof value.active !== 'string' || !sourceId.test(value.active))) ||
     (value.language !== undefined && !languages.has(value.language)) ||
-    (value.theme !== undefined && !themes.has(value.theme)) ||
+    (value.theme !== undefined && !themes.has(value.theme) && !legacyThemes.has(value.theme)) ||
+    (value.manuscriptAppearance !== undefined && !manuscriptAppearances.has(value.manuscriptAppearance)) ||
     !paths || typeof paths !== 'object' || Array.isArray(paths) ||
     Object.entries(paths).some(([id, location]) => !sourceId.test(id) || !absolute(location))) {
     throw fail('malformed');
   }
   const { version, ...settings } = value;
+  if (settings.theme === 'paper' || settings.theme === 'night') {
+    const legacy = settings.theme;
+    settings.theme = 'dark';
+    if (settings.manuscriptAppearance === undefined) {
+      settings.manuscriptAppearance = legacy === 'paper' ? 'paper' : 'follow';
+    }
+  }
   return { ...settings, paths };
 }
 
@@ -90,7 +100,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function overview() {
-    const result = { language: settings.language, theme: settings.theme || 'system', recovery,
+    const result = { language: settings.language, theme: settings.theme || 'system',
+      manuscriptAppearance: settings.manuscriptAppearance || 'follow', recovery,
       hasCodex: Boolean(settings.codex), codexLocation: settings.codex, stories: [], bindingProblems: [] };
     if (recovery) return result;
     if (!settings.codex) {
@@ -382,7 +393,11 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   const operations = {
-    preferences: () => ({ language: settings.language, theme: settings.theme }),
+    preferences: () => ({
+      language: settings.language,
+      theme: settings.theme,
+      manuscriptAppearance: settings.manuscriptAppearance
+    }),
     shelf: () => standalone ? overview() : shelf(),
     openStory: async storyId => {
       const state = await (await store()).load({ tolerateDirectoryError: true });
@@ -504,6 +519,10 @@ export async function workspace(profile, documents, { standalone = false } = {})
     theme: async theme => {
       if (!themes.has(theme)) throw fail('malformed');
       await save({ ...settings, theme });
+    },
+    manuscriptAppearance: async manuscriptAppearance => {
+      if (!manuscriptAppearances.has(manuscriptAppearance)) throw fail('malformed');
+      await save({ ...settings, manuscriptAppearance });
     },
     book: id => readSource(neo.readBook, id),
     chapter: (id, chapter) => readSource(neo.readChapter, id, chapter),
