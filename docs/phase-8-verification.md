@@ -1,6 +1,6 @@
-# Phase 8 verification and owner evaluation
+# Phase 8 verification and closure
 
-The owner approved the Phase 8 requirements and explicitly authorized implementation on December 14, 2026. Phase 7 was closed in `55e4abf`. Following the initial Phase 8 implementation in `e13b0af`, the Phase 8 UI/UX refinements (compact upper-right header placement for entity reference images and natural adaptive cover title/icon styling without opaque labels) were implemented and verified. Phase 8 awaits hands-on owner evaluation.
+**Complete.** The independent technical review of commit `c40ae22` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner approved Phase 8, accepted the documented limitations and authorized closure. Following the initial Phase 8 implementation in `e13b0af` and the UI/UX refinements in `c40ae22`, closure removes the unused book-card menu ID in `src/ui/app.js`, restores indentation, and distinguishes an image exceeding the 1 MB final encoding size limit (`imageEncodedTooLarge`) from an invalid image (`imageInvalid`). [Architecture](architecture.md#managed-images) · [Roadmap](roadmap.md#phase-8--optional-reference-images)
 
 ## Try with a disposable library
 
@@ -43,6 +43,13 @@ The high-entropy image encoded to 870,262 bytes on the first attempt at 1,600 ×
 - Bookshelf in [Light](phase-8-screenshots/phase8-bookshelf-light.png), [Night](phase-8-screenshots/phase8-bookshelf-night.png), [Paper](phase-8-screenshots/phase8-bookshelf-paper.png) and [Paper with Swedish counts](phase-8-screenshots/phase8-bookshelf-paper-sv.png). [Name and icon enabled on dark artwork](phase-8-screenshots/phase8-bookshelf-both-overlays.png).
 - Swedish character detail in [Light](phase-8-screenshots/phase8-character-light-sv.png), [Night](phase-8-screenshots/phase8-character-night-sv.png) and [Paper](phase-8-screenshots/phase8-character-paper-sv.png).
 
-## Open checks
+## Accepted limitations and open checks
 
-Native CachyOS, Windows, manual screen-reader acceptance and system-initiated shutdown remain open. Cross-device synchronization uses Git to resolve concurrent JSON edits. An interrupted operation or failed unlink may require manual recovery after synchronization.
+- **JPEG files containing MPF multi-picture markers.** Preflight validation rejects any JPEG containing an APP2 `MPF\0` marker (`imageAnimated`), including still JPEGs that carry secondary multi-picture metadata (such as some smartphone or camera exports).
+- **Strict JPEG and PNG framing validation.** Preflight checks require strict container framing (`IHDR` first, `IDAT` present, and `IEND` at the exact end of the file for PNG; `SOI`, `SOF0`–`SOF2`, `SOS`, and `FFD9` at the exact end of the file for JPEG). Files with trailing bytes after the end marker or other SOF variants are rejected as invalid.
+- **Write queue during image selection and processing.** `changeImage` runs on the serialized main-process write queue, so the queue is held while the OS file-picker dialog is open and while the hidden Chromium decoder optimizes the image. Orderly close waits for queued operations to finish.
+- **Full catalog loading during managed image authorization.** Authorizing entity image reads (`managedImage`) and writes (`changeImage`) loads the library catalog via `loadRecords()` to verify Codex ownership and current `imageId` references.
+- **Cover image reloading during bookshelf rendering.** Bookshelf rendering requests each custom cover via `managedImage` IPC rather than caching decoded cover data URLs across bookshelf re-renders.
+- **Interrupted operations and manual recovery of orphaned image files.** A killed process, crash, or failed unlink after a metadata commit can leave an unreferenced file in `images/` or a referenced file missing. There is no automatic orphan sweep; follow the [manual recovery steps](architecture.md#managed-images) after synchronization or interruption.
+- **Existing library Git ignore requirements.** Existing Codex libraries and libraries with custom `.gitignore` files are not modified automatically. Add `/images/.codex-publish-*.tmp` and the other [temporary publication ignore rules](../README.md#ignore-temporary-publication-files) manually to `.gitignore` in existing libraries.
+- **Open platform and lifecycle checks.** Native CachyOS, Windows, manual screen-reader acceptance and system-initiated shutdown remain open. The development-only packaging dependency advisories remain open.

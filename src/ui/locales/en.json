@@ -395,5 +395,6 @@
   "imageInvalid": "Could not read the image. Choose a valid JPEG, PNG or WebP file.",
   "imageAnimated": "Choose a still image. Animated and multi-picture files are unsupported.",
   "imageTooLarge": "The image exceeds the import limits. Choose a file up to 20 MiB, 8,192 pixels per side and 24 megapixels.",
+  "imageEncodedTooLarge": "The optimized image exceeds the 1 MB storage limit. Choose a smaller or less detailed image.",
   "imageCleanup": "This file could not be safely removed. Review it after synchronization: {file}"
 }

@@ -178,6 +178,7 @@ If a publication file is already tracked, remove its exact verified path from th
 - [Phase 5 review and closure](docs/phase-5-review.md)
 - [Phase 6 verification and screenshots](docs/phase-6-verification.md)
 - [Phase 7 verification and screenshots](docs/phase-7-verification.md)
+- [Phase 8 verification and screenshots](docs/phase-8-verification.md)
 
 ## License
 

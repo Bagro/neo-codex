@@ -296,8 +296,7 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
         }
       };
       const menuBtn = button('⋯', openBookMenu, 'card-menu-btn');
-      menuBtn.id = 'cover-menu-' + item.id;
-    menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: titleOf(item) }));
+      menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: titleOf(item) }));
       menuBtn.setAttribute('aria-haspopup', 'menu');
       menuBtn.title = t('moreActions');
       frame.append(menuBtn);

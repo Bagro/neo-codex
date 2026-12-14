@@ -54,15 +54,24 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 8 · Optional reference images
 
-The owner approved the detailed requirements and explicitly authorized implementation on December 14, 2026, following the Phase 7 closure in `55e4abf`. Add one optional reference image to Characters, Locations and Objects, and one optional custom cover per Codex with independent title and icon visibility. Use locally optimized and portable WebP images. Preserve the existing appearance for records with no image.
+**Complete.** The owner approved Phase 8 after the independent technical review of `c40ae22` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner accepted the documented limitations and authorized closure. Phase 8 adds one optional reference image to Characters, Locations and Objects, and one optional custom cover per Codex with independent title and icon visibility, using locally optimized and portable WebP images while preserving the existing appearance for records with no image. [Architecture](architecture.md#managed-images) · [Phase 8 verification and closure](phase-8-verification.md)
 
-Implementation stops for owner evaluation. [Architecture](architecture.md#managed-images) · [Phase 8 verification and evaluation](phase-8-verification.md)
+## Phase 9 · Application Settings and Per-Codex Language
 
-## Phase 9 · Per-Codex language
+The owner requested the following direction for Phase 9:
 
-The owner requested a separate interface language for each Codex. Newly created Codices default to the application's configured language. Each Codex can use Swedish or English independently of the global application language.
+- A dedicated application settings interface.
+- Standard `Cmd/Ctrl+,` shortcut opening Settings.
+- Settings accessible from any workspace.
+- Replacement of the existing temporary Libraries panel.
+- Centralized library management.
+- Global application language.
+- Existing Paper, Night and Light themes.
+- A System theme following the operating system.
+- Independent interface language per Codex.
+- Newly created Codices defaulting to the configured application language.
 
-Detailed product requirements are pending.
+Detailed Phase 9 requirements remain pending owner discussion and explicit authorization.
 
 ## Future priorities
 

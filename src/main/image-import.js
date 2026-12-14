@@ -11,7 +11,7 @@ async function encode(source, { type, width, height }, maxSide, preferred, hardL
   try {
     // Orientation can swap the preflight dimensions.
     if (!(bitmap.width === width && bitmap.height === height) &&
-      !(bitmap.width === height && bitmap.height === width)) return null;
+      !(bitmap.width === height && bitmap.height === width)) return { code: 'imageInvalid' };
     const canvas = new OffscreenCanvas(1, 1);
     const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     for (const factor of [1, 0.85, 0.7, 0.55]) {
@@ -22,13 +22,13 @@ async function encode(source, { type, width, height }, maxSide, preferred, hardL
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       for (const quality of [0.85, 0.78, 0.71]) {
         const image = await canvas.convertToBlob({ type: 'image/webp', quality });
-        if (image.type !== 'image/webp') return null;
+        if (image.type !== 'image/webp') return { code: 'imageInvalid' };
         if (image.size <= preferred || (factor === 0.55 && image.size <= hardLimit)) {
-          return new Uint8Array(await image.arrayBuffer()).toBase64();
+          return { data: new Uint8Array(await image.arrayBuffer()).toBase64() };
         }
       }
     }
-    return null;
+    return { code: 'imageEncodedTooLarge' };
   } finally {
     bitmap.close();
   }
@@ -55,19 +55,27 @@ export async function optimizeImage(location) {
       await decoder.loadURL(page);
       return contents.executeJavaScript(`(${encode})(...${JSON.stringify(args)})`);
     };
-    const encoded = await Promise.race([
+    const result = await Promise.race([
       convert(),
       new Promise((_, reject) => {
         timer = setTimeout(() => reject(fail('timeout')), 20_000);
         contents.once('render-process-gone', () => reject(fail('imageInvalid')));
       })
     ]);
-    if (typeof encoded !== 'string' || encoded.length > Math.ceil(storedBytes / 3) * 4) throw fail('imageInvalid');
+    if (result?.code === 'imageEncodedTooLarge') throw fail('imageEncodedTooLarge');
+    const encoded = result?.data;
+    if (typeof encoded !== 'string') throw fail('imageInvalid');
+    if (encoded.length > Math.ceil(storedBytes / 3) * 4) throw fail('imageEncodedTooLarge');
     const optimized = stripWebpMetadata(Buffer.from(encoded, 'base64'));
-    inspectImage(optimized, { managed: true });
+    try {
+      inspectImage(optimized, { managed: true });
+    } catch (error) {
+      if (error.code === 'imageTooLarge') throw fail('imageEncodedTooLarge');
+      throw error;
+    }
     return optimized;
   } catch (error) {
-    if (error.code === 'timeout') throw error;
+    if (error.code === 'timeout' || error.code === 'imageEncodedTooLarge') throw error;
     throw fail('imageInvalid');
   } finally {
     clearTimeout(timer);

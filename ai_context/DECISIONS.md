@@ -42,6 +42,7 @@
 - NEO Codex is a public GitHub repository. Committed examples, fixtures and screenshots use synthetic data. [GitHub](https://github.com/Bagro/neo-codex) · [Repository rules](../AGENTS.md)
 
 - The owner authorized Phase 8 on December 14, 2026, after Phase 7 closure in `55e4abf`. Add one optional reference image per Character, Location or Object and one optional custom Codex cover with independent name and icon settings. Preserve text-first detail, read-only NEO and local portable image storage. Stop for hands-on owner evaluation. [Roadmap](../docs/roadmap.md#phase-8--optional-reference-images)
+- The owner approved and closed Phase 8 after the independent technical review of `c40ae22` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner accepted the documented image limitations and retained open platform and lifecycle checks. [Phase 8 verification](../docs/phase-8-verification.md)
 
 ## Deferred
 
@@ -50,5 +51,5 @@
 
 ## Pending owner decisions
 
-- Phase 9 detailed product requirements remain pending. Each Codex is to support Swedish and English independently of the global application language, with new Codices defaulting to the application's configured language. [Phase 9 roadmap](../docs/roadmap.md#phase-9--per-codex-language)
+- Phase 9 (**Application Settings and Per-Codex Language**) detailed product requirements remain pending owner discussion and explicit authorization. Owner-requested direction covers a dedicated application settings interface (`Cmd/Ctrl+,`, accessible from any workspace, replacing the temporary Libraries panel with centralized library management), global application language, existing Paper, Night and Light themes plus a System theme, and independent interface language per Codex with newly created Codices defaulting to the configured application language. [Phase 9 roadmap](../docs/roadmap.md#phase-9--application-settings-and-per-codex-language)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

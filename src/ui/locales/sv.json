@@ -395,5 +395,6 @@
   "imageInvalid": "Bilden kunde inte läsas. Välj en giltig JPEG-, PNG- eller WebP-fil.",
   "imageAnimated": "Välj en stillbild. Animerade filer och filer med flera bilder stöds inte.",
   "imageTooLarge": "Bilden överskrider importgränserna. Välj en fil på högst 20 MiB, 8 192 pixlar per sida och 24 megapixlar.",
+  "imageEncodedTooLarge": "Den optimerade bilden överskrider lagringsgränsen på 1 MB. Välj en mindre eller mindre detaljerad bild.",
   "imageCleanup": "Filen kunde inte tas bort säkert. Kontrollera den efter synkronisering: {file}"
 }

@@ -21,7 +21,7 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
   'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership',
-  'imageInvalid', 'imageAnimated', 'imageTooLarge', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
+  'imageInvalid', 'imageAnimated', 'imageTooLarge', 'imageEncodedTooLarge', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
   'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 const icon = fileURLToPath(new URL('../assets/icon.png', import.meta.url));
