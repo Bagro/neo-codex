@@ -10,8 +10,9 @@ const content = $('content');
 const status = $('status');
 const catalogs = Object.fromEntries(await Promise.all(['en', 'sv'].map(async language =>
   [language, await (await fetch(`locales/${language}.json`)).json()])));
-let language = navigator.languages[0]?.toLowerCase().split('-')[0];
-if (!Object.hasOwn(catalogs, language)) language = 'en';
+let appLanguage = navigator.languages[0]?.toLowerCase().split('-')[0];
+if (!Object.hasOwn(catalogs, appLanguage)) appLanguage = 'en';
+let resolvedTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'night' : 'light';
 let shelf;
 let currentStory;
 let codexView;
@@ -24,11 +25,18 @@ let request = 0;
 let working = false;
 let closing = false;
 let shelfScroll = 0;
+let appSettingsModal;
+let codexSettingsModal;
 
-function t(key, args = {}) {
-  return (catalogs[language][key] || catalogs[language].unreadable)
-    .replace(/\{(\w+)\}/g, (_, key) => args[key] ?? '');
+const effectiveLanguage = () => currentStory ? (currentStory.language || appLanguage) : appLanguage;
+
+function formatIn(lang, key, args = {}) {
+  return (catalogs[lang][key] || catalogs[lang].unreadable)
+    .replace(/\{(\w+)\}/g, (_, k) => args[k] ?? '');
 }
+
+const t = (key, args = {}) => formatIn(effectiveLanguage(), key, args);
+const tApp = (key, args = {}) => formatIn(appLanguage, key, args);
 
 function node(tag, text, className) {
   const item = document.createElement(tag);
@@ -45,18 +53,25 @@ function button(label, action, className) {
   return item;
 }
 
+function applyTheme() {
+  const active = shelf?.resolvedTheme || resolvedTheme;
+  document.body.classList.toggle('light', active === 'light');
+  document.body.classList.toggle('night', active === 'night');
+}
+
 function setLabels() {
-  document.documentElement.lang = language;
+  const lang = effectiveLanguage();
+  document.documentElement.lang = lang;
   for (const item of document.querySelectorAll('[data-label]')) {
-    item.textContent = t(item.dataset.label);
+    item.textContent = formatIn(lang, item.dataset.label);
   }
   document.body.classList.toggle('mac-bar', navigator.platform.toLowerCase().includes('mac'));
-  document.body.classList.toggle('light', shelf?.theme === 'light');
-  document.body.classList.toggle('night', shelf?.theme === 'night');
+  applyTheme();
   document.body.classList.toggle('in-workspace', Boolean(reader || codexView));
   const activeBook = reader?.book || currentStory;
   document.title = activeBook ? `${titleOf(activeBook)} — NEO Codex` : 'NEO Codex';
   $('home').setAttribute('aria-label', 'NEO Codex · ' + t('shelf'));
+  $('shelf-settings').disabled = working;
 }
 
 async function invoke(name, ...args) {
@@ -77,36 +92,55 @@ function selectBox(items, label) {
   return select;
 }
 
-function renderLibraries() {
-  const actions = $('library-actions');
-  actions.replaceChildren();
-  if (shelf?.recovery) return;
-  actions.append(button(t('chooseCodex'), () => update('chooseCodex', true)));
-  if (!shelf?.hasCodex || shelf.needsMigration) return;
-  actions.append(button(t('chooseSource'), () => update('chooseSource')));
-  if (shelf.sources.length) {
-    const select = selectBox(shelf.sources.map(sourceOption), t('sourceLabel'));
-    if (shelf.active) select.value = shelf.active;
-    actions.append(select, button(t('remap'), async () => {
-      if (await confirm({ title: t('remap'), message: t('remapSourceDetail'), confirmLabel: t('remap') })) {
-        await update('chooseSource', false, select.value);
-      }
-    }));
+function svgIcon(paths, circle) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.8');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  if (circle) {
+    const c = document.createElementNS(ns, 'circle');
+    for (const [k, v] of Object.entries(circle)) c.setAttribute(k, v);
+    svg.append(c);
   }
+  for (const d of paths) {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    svg.append(p);
+  }
+  return svg;
 }
+
+const appSettingsIcon = () => svgIcon(
+  ['M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z'],
+  { cx: '12', cy: '12', r: '3' }
+);
+
+const codexSettingsIcon = () => svgIcon([
+  'M4 7h10', 'M18 7h2', 'M14 5v4',
+  'M4 12h4', 'M12 12h8', 'M8 10v4',
+  'M4 17h12', 'M20 17h0', 'M16 15v4'
+]);
 
 function titleOf(item) {
   return item.title || t('untitled');
 }
 
 const confirm = options => confirmWorkspaceModal({ node, button, t, ...options });
+const confirmApp = options => confirmWorkspaceModal({ node, button, t: tApp, ...options });
 const { openMenuAt } = createWorkspaceMenu(node);
 
-function formatCount(count, oneKey, manyKey) {
+function formatCount(count, oneKey, manyKey, lang = effectiveLanguage()) {
   const value = count || 0;
-  const formatted = new Intl.NumberFormat(language).format(value);
-  const key = new Intl.PluralRules(language).select(value) === 'one' ? oneKey : manyKey;
-  return t(key, { n: formatted });
+  const formatted = new Intl.NumberFormat(lang).format(value);
+  const key = new Intl.PluralRules(lang).select(value) === 'one' ? oneKey : manyKey;
+  return formatIn(lang, key, { n: formatted });
 }
 
 function codexCoverStyle(id) {
@@ -210,8 +244,16 @@ function showGroup(container, name, items, tile, gridClass = '') {
   container.append(group);
 }
 
-function sourceOption(source, index) {
-  return [source.id, t('source', { n: new Intl.NumberFormat(language).format(index + 1) })];
+function sourceSummary(source, index, lang) {
+  const n = new Intl.NumberFormat(lang).format(index + 1);
+  const name = source.folderName || (source.sampleTitles?.length
+    ? source.sampleTitles.slice(0, 2).join(', ')
+    : formatIn(lang, 'source', { n }));
+  const count = source.bookCount
+    ? formatCount(source.bookCount, 'bookCountOne', 'bookCountMany', lang) +
+      (source.sampleTitles?.length ? ' · ' + source.sampleTitles.join(', ') : '')
+    : '';
+  return { name, count };
 }
 
 function showProblems(panel, problems) {
@@ -331,11 +373,11 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
   }
 }
 
-function editCodex(item) {
-  const { modal, close } = openWorkspaceModal(node, t(item ? 'renameStoryCodex' : 'newStoryCodex'));
+function editCodex() {
+  const { modal, close } = openWorkspaceModal(node, t('newStoryCodex'));
   const input = node('input', '', 'inline-text-input');
   input.type = 'text';
-  input.value = item?.title || '';
+  input.value = '';
   input.maxLength = 512;
   input.setAttribute('aria-label', t('recordName'));
   const actions = node('div', '', 'codex-modal-actions');
@@ -344,14 +386,14 @@ function editCodex(item) {
     const name = input.value;
     close();
     try {
-      const id = await invoke('changeCodex', item?.id ?? null, name);
+      const id = await invoke('changeCodex', null, name, { language: appLanguage });
       await update('shelf');
-      if (!item) await openStory(shelf.stories.find(story => story.id === id));
+      await openStory(shelf.stories.find(story => story.id === id));
     } catch (error) {
       status.textContent = t(error.message);
     }
   }, 'btn-gold');
-  save.disabled = !input.value.trim();
+  save.disabled = true;
   input.addEventListener('input', () => { save.disabled = !input.value.trim(); });
   input.addEventListener('keydown', event => { if (event.key === 'Enter' && !save.disabled) save.click(); });
   actions.append(button(t('cancel'), () => close(), 'btn-quiet'), save);
@@ -449,28 +491,12 @@ async function renderMigration(panel) {
   panel.append(nameRows, actions, feedback, assignmentRows);
 }
 
-async function changeCover(item, action) {
-  if (working || closing || codexView) return;
-  const scroll = $('bookshelf-view').scrollTop;
-  const focus = document.activeElement?.classList.contains('card-menu-btn');
-  working = true;
-  render();
-  try {
-    const result = await invoke('changeImage', shelf.libraryId, item.id, null, shelf.revision, action);
-    if (result) {
-      status.textContent = result.cleanup ? t('imageCleanup', { file: result.cleanup }) : '';
-      shelf = await invoke('shelf');
-    }
-  } catch (error) {
-    status.textContent = t(error.message) + (error.details?.cleanup
-      ? ' ' + t('imageCleanup', { file: error.details.cleanup }) : '');
-    if (error.message === 'conflict') shelf = await invoke('shelf').catch(() => shelf);
-  } finally {
-    working = false;
-    render();
-    $('bookshelf-view').scrollTop = scroll;
-    if (focus && !closing) document.getElementById('cover-menu-' + item.id)?.focus({ preventScroll: true });
-  }
+function applyTileTone(tile, id) {
+  const coverTone = codexCoverStyle(id);
+  tile.style.setProperty('--codex-hue', String(coverTone.hue));
+  tile.style.setProperty('--codex-sat', coverTone.sat + '%');
+  tile.style.setProperty('--codex-lit-dark', coverTone.litDark + '%');
+  tile.style.setProperty('--codex-lit-light', coverTone.litLight + '%');
 }
 
 function coverInk(image, tile) {
@@ -505,7 +531,7 @@ function coverInk(image, tile) {
   };
 }
 
-function showCover(item, tile, frame, icon, title) {
+function showCover(item, tile, frame, icon, title, onUnavailable) {
   const image = node('img', '', 'codex-cover-image');
   image.alt = '';
   image.setAttribute('aria-hidden', 'true');
@@ -516,8 +542,8 @@ function showCover(item, tile, frame, icon, title) {
     image.remove();
     icon.removeAttribute('hidden');
     title.hidden = false;
-    const caption = frame.parentElement.querySelector('.codex-card-caption');
-    caption.append(node('span', t('coverUnavailable'), 'cover-unavailable'));
+    if (onUnavailable) onUnavailable();
+    else frame.parentElement?.querySelector('.codex-card-caption')?.append(node('span', t('coverUnavailable'), 'cover-unavailable'));
   };
   image.hidden = true;
   tile.prepend(image);
@@ -536,6 +562,521 @@ function showCover(item, tile, frame, icon, title) {
     icon.toggleAttribute('hidden', !item.cover.showIcon);
     title.hidden = !item.cover.showName;
   }).catch(unavailable);
+}
+
+function openAppSettings() {
+  if (closing) return;
+  if (appSettingsModal) {
+    appSettingsModal.focus();
+    return;
+  }
+  if (document.querySelector('.codex-modal:not(.relationship-map, .image-preview)')) return;
+
+  let busy = false;
+  let errorMsg = '';
+  const { modal, heading, close } = openWorkspaceModal(node, tApp('settings'), {
+    onClose: () => { appSettingsModal = undefined; },
+    canClose: () => !busy,
+    fallbackFocus: () => document.getElementById('app-settings-btn') || document.getElementById('shelf-settings')
+  });
+  modal.classList.add('settings-modal');
+
+  function segButton(label, pressed, focusKey, action, disabled = false) {
+    const item = button(label, action, 'settings-seg-btn');
+    item.setAttribute('aria-pressed', String(Boolean(pressed)));
+    item.dataset.settingsFocus = focusKey;
+    item.disabled = busy || working || disabled;
+    return item;
+  }
+
+  async function runAction(focusKey, task) {
+    if (busy || working) return;
+    busy = true;
+    errorMsg = '';
+    renderBody(focusKey);
+    try {
+      await task();
+    } catch (error) {
+      errorMsg = tApp(error.message) + (error.details?.cleanup
+        ? ' ' + tApp('imageCleanup', { file: error.details.cleanup }) : '');
+    } finally {
+      busy = false;
+      if (modal.isConnected) renderBody(focusKey);
+    }
+  }
+
+  function renderBody(focusKey) {
+    const lang = appLanguage;
+    const activeTheme = shelf?.theme || 'system';
+    const currentResolved = shelf?.resolvedTheme || resolvedTheme;
+    const recoveryMode = Boolean(shelf?.recovery);
+
+    heading.textContent = tApp('settings');
+    modal.lang = lang;
+    modal.replaceChildren(heading);
+
+    if (errorMsg) {
+      const alert = node('div', '', 'settings-feedback');
+      alert.setAttribute('role', 'alert');
+      alert.append(node('span', errorMsg));
+      modal.append(alert);
+    }
+
+    const general = node('section', '', 'settings-section');
+    general.append(node('h3', tApp('settingsGeneral'), 'settings-section-title'));
+    const langRow = node('div', '', 'settings-field-row');
+    langRow.append(node('span', tApp('appLanguage'), 'settings-label'));
+    const langGroup = node('div', '', 'settings-segmented');
+    langGroup.setAttribute('role', 'group');
+    langGroup.setAttribute('aria-label', tApp('appLanguage'));
+    for (const [code, label] of [['en', 'English'], ['sv', 'Svenska']]) {
+      langGroup.append(segButton(label, appLanguage === code, 'lang:' + code, () => {
+        if (appLanguage === code) return;
+        void runAction('lang:' + code, async () => {
+          await invoke('language', code);
+          appLanguage = code;
+          if (shelf) shelf.language = code;
+          if (!currentStory) {
+            setLabels();
+            renderShelf();
+          } else if (!currentStory.language) {
+            setLabels();
+            if (reader) renderReader();
+            else codexView?.draw(content);
+          }
+        });
+      }, recoveryMode));
+    }
+    langRow.append(langGroup);
+    general.append(langRow);
+    modal.append(general);
+
+    const appearance = node('section', '', 'settings-section');
+    appearance.append(node('h3', tApp('settingsAppearance'), 'settings-section-title'));
+    const themeRow = node('div', '', 'settings-field');
+    const themeHeader = node('div', '', 'settings-field-row');
+    themeHeader.append(node('span', tApp('theme'), 'settings-label'));
+    const themeGroup = node('div', '', 'settings-segmented');
+    themeGroup.setAttribute('role', 'group');
+    themeGroup.setAttribute('aria-label', tApp('theme'));
+    for (const [value, key] of [['system', 'themeSystem'], ['paper', 'paper'], ['night', 'night'], ['light', 'light']]) {
+      themeGroup.append(segButton(tApp(key), activeTheme === value, 'theme:' + value, () => {
+        if (activeTheme === value) return;
+        void runAction('theme:' + value, async () => {
+          const updated = await invoke('theme', value);
+          resolvedTheme = updated.resolvedTheme;
+          if (shelf) {
+            shelf.theme = updated.theme;
+            shelf.resolvedTheme = updated.resolvedTheme;
+          }
+          applyTheme();
+        });
+      }, recoveryMode));
+    }
+    themeHeader.append(themeGroup);
+    themeRow.append(themeHeader);
+    if (activeTheme === 'system') {
+      themeRow.append(node('p', tApp('themeSystemDetail', { resolved: tApp(currentResolved) }), 'settings-note'));
+    }
+    appearance.append(themeRow);
+    modal.append(appearance);
+
+    const libraries = node('section', '', 'settings-section');
+    libraries.append(node('h3', tApp('libraries'), 'settings-section-title'));
+    if (recoveryMode) {
+      libraries.append(
+        node('p', tApp('settings_' + shelf.recovery.kind), 'settings-note'),
+        node('p', shelf.recovery.file, 'settings-path')
+      );
+    } else {
+      const codexCard = node('div', '', 'settings-library-card');
+      const codexHead = node('div', '', 'settings-library-head');
+      codexHead.append(node('span', tApp('codexLibraryLabel'), 'settings-label'));
+      const chooseCodexBtn = button(tApp('chooseCodex'), () => {
+        void runAction('choose-codex', async () => {
+          if (codexView) {
+            codexView.closeMap?.();
+            if (!(await codexView.canLeave())) return;
+          }
+          const next = await invoke('chooseCodex');
+          if (!next) return;
+          ++request;
+          currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
+          shelf = next;
+          if (next.appLanguage) appLanguage = next.appLanguage;
+          if (next.resolvedTheme) resolvedTheme = next.resolvedTheme;
+          status.textContent = '';
+          render();
+        });
+      }, 'btn-quiet');
+      chooseCodexBtn.dataset.settingsFocus = 'choose-codex';
+      chooseCodexBtn.disabled = busy || working;
+      codexHead.append(chooseCodexBtn);
+      codexCard.append(codexHead, node('p', shelf?.hasCodex ? shelf.codexLocation : tApp('noCodexLibrary'), 'settings-path'));
+      libraries.append(codexCard);
+
+      if (shelf?.hasCodex && !shelf.needsMigration) {
+        const neoHead = node('div', '', 'settings-library-head');
+        neoHead.append(node('span', tApp('neoLibrariesLabel'), 'settings-label'));
+        const addSourceBtn = button(tApp('chooseSource'), () => {
+          void runAction('choose-source', async () => {
+            const next = await invoke('chooseSource');
+            if (!next) return;
+            shelf = next;
+            if (next.appLanguage) appLanguage = next.appLanguage;
+            if (next.resolvedTheme) resolvedTheme = next.resolvedTheme;
+            if (codexView) await refreshOpenWorkspaceAfterSourceChange();
+            else renderShelf();
+          });
+        }, 'btn-quiet');
+        addSourceBtn.dataset.settingsFocus = 'choose-source';
+        addSourceBtn.disabled = busy || working;
+        neoHead.append(addSourceBtn);
+        libraries.append(neoHead);
+
+        if (!shelf.sources.length) {
+          libraries.append(node('p', tApp('noNeoLibraries'), 'settings-note'));
+        } else {
+          const list = node('div', '', 'settings-source-list');
+          for (const [index, source] of shelf.sources.entries()) {
+            const { name, count } = sourceSummary(source, index, lang);
+            const row = node('div', '', 'settings-source-item');
+            const top = node('div', '', 'settings-source-top');
+            const titleWrap = node('span', '', 'settings-source-name');
+            titleWrap.append(node('span', name));
+            if (source.id === shelf.active) titleWrap.append(node('span', tApp('activeSourceBadge'), 'settings-badge'));
+            const actions = node('div', '', 'settings-source-actions');
+            if (source.mapped && source.id !== shelf.active) {
+              const activateBtn = button(tApp('setActiveSource'), () => {
+                void runAction('locate:' + source.id, async () => {
+                  const next = await invoke('activate', source.id);
+                  if (!next) return;
+                  shelf = next;
+                  if (codexView) await refreshOpenWorkspaceAfterSourceChange();
+                  else renderShelf();
+                });
+              }, 'btn-quiet');
+              activateBtn.setAttribute('aria-label', tApp('setActiveSourceFor', { name }));
+              activateBtn.dataset.settingsFocus = 'activate:' + source.id;
+              activateBtn.disabled = busy || working;
+              actions.append(activateBtn);
+            }
+            const locateBtn = button(tApp('locateSource'), async () => {
+              if (!await confirmApp({
+                title: tApp('remap'),
+                message: tApp('remapSourceDetail'),
+                confirmLabel: tApp('remap')
+              })) return;
+              void runAction('locate:' + source.id, async () => {
+                const next = await invoke('chooseSource', source.id);
+                if (!next) return;
+                shelf = next;
+                if (codexView) await refreshOpenWorkspaceAfterSourceChange();
+                else renderShelf();
+              });
+            }, 'btn-quiet');
+            locateBtn.setAttribute('aria-label', tApp('locateSourceFor', { name }));
+            locateBtn.dataset.settingsFocus = 'locate:' + source.id;
+            locateBtn.disabled = busy || working;
+            actions.append(locateBtn);
+            top.append(titleWrap, actions);
+            row.append(top, node('p', source.mapped ? source.location : tApp('sourceNotLocated'), 'settings-path'));
+            if (count) row.append(node('p', count, 'settings-note'));
+            list.append(row);
+          }
+          libraries.append(list);
+        }
+      }
+    }
+    modal.append(libraries);
+
+    const footer = node('div', '', 'codex-modal-actions');
+    const doneBtn = button(tApp('done'), () => close(), 'btn-gold compact');
+    doneBtn.dataset.settingsFocus = 'done';
+    doneBtn.disabled = busy;
+    footer.append(doneBtn);
+    modal.append(footer);
+
+    if (focusKey) {
+      (modal.querySelector(`[data-settings-focus="${CSS.escape(focusKey)}"]`) || modal).focus({ preventScroll: true });
+    }
+  }
+
+  appSettingsModal = {
+    focus: () => modal.focus({ preventScroll: true }),
+    refresh: () => {
+      if (busy) return;
+      const focused = modal.contains(document.activeElement) ? document.activeElement.dataset.settingsFocus : undefined;
+      renderBody(focused);
+    }
+  };
+  renderBody('done');
+}
+
+async function openCodexSettings(storyId) {
+  if (closing || working || codexSettingsModal || document.querySelector('.codex-modal')) return;
+  working = true;
+  try {
+    const latest = await invoke('shelf');
+    shelf = latest;
+    if (latest.appLanguage) appLanguage = latest.appLanguage;
+    if (latest.resolvedTheme) resolvedTheme = latest.resolvedTheme;
+  } catch (error) {
+    status.textContent = t(error.message);
+    return;
+  } finally {
+    working = false;
+  }
+
+  let codex = shelf?.stories.find(item => item.id === storyId);
+  if (!codex) {
+    render();
+    return;
+  }
+  let currentRevision = shelf.revision;
+  let draftName = codex.title;
+  let busy = false;
+  let errorMsg = '';
+  let isConflict = false;
+  let coverStatus = '';
+
+  const codexLang = () => codex.language || appLanguage;
+  const tc = (key, args = {}) => formatIn(codexLang(), key, args);
+
+  const { modal, heading, close } = openWorkspaceModal(node, tc('codexSettings'), {
+    onClose: () => { codexSettingsModal = undefined; },
+    canClose: () => !busy,
+    fallbackFocus: () => document.getElementById('codex-settings-btn') || document.getElementById('cover-menu-' + storyId)
+  });
+  modal.classList.add('settings-modal');
+  codexSettingsModal = { focus: () => modal.focus({ preventScroll: true }) };
+
+  async function refreshMetadata() {
+    const latest = await invoke('shelf');
+    shelf = latest;
+    if (latest.appLanguage) appLanguage = latest.appLanguage;
+    if (latest.resolvedTheme) resolvedTheme = latest.resolvedTheme;
+    currentRevision = latest.revision;
+    const found = latest.stories.find(item => item.id === storyId);
+    if (!found) {
+      close();
+      if (currentStory?.id === storyId) await goHome();
+      else renderShelf();
+      return false;
+    }
+    codex = found;
+    if (currentStory?.id === storyId) {
+      const langChanged = (currentStory.language || appLanguage) !== (found.language || appLanguage);
+      Object.assign(currentStory, found);
+      if (!found.language) delete currentStory.language;
+      if (!found.cover) delete currentStory.cover;
+      if (langChanged) {
+        setLabels();
+        codexView?.draw(content);
+      } else {
+        setLabels();
+        codexView?.updateTitle();
+      }
+    }
+    return true;
+  }
+
+  async function runCodexAction(focusKey, task) {
+    if (busy || working) return;
+    busy = true;
+    errorMsg = '';
+    coverStatus = '';
+    isConflict = false;
+    renderBody(focusKey);
+    try {
+      await task();
+    } catch (error) {
+      isConflict = error.message === 'conflict';
+      errorMsg = tc(error.message) + (error.details?.cleanup
+        ? ' ' + tc('imageCleanup', { file: error.details.cleanup }) : '');
+    } finally {
+      busy = false;
+      if (modal.isConnected) renderBody(focusKey);
+    }
+  }
+
+  function renderBody(focusKey) {
+    const lang = codexLang();
+    heading.textContent = tc('codexSettings');
+    modal.lang = lang;
+    modal.replaceChildren(heading);
+
+    if (errorMsg) {
+      const alert = node('div', '', 'settings-feedback');
+      alert.setAttribute('role', 'alert');
+      alert.append(node('span', errorMsg));
+      if (isConflict) {
+        const refreshBtn = button(tc('refresh'), () => {
+          void runCodexAction('name-input', async () => {
+            if (await refreshMetadata()) draftName = codex.title;
+          });
+        }, 'btn-quiet');
+        refreshBtn.dataset.settingsFocus = 'conflict-refresh';
+        refreshBtn.disabled = busy;
+        alert.append(refreshBtn);
+      }
+      modal.append(alert);
+    }
+
+    const nameSection = node('section', '', 'settings-section');
+    nameSection.append(node('label', tc('recordName'), 'settings-label'));
+    const nameRow = node('div', '', 'settings-name-row');
+    const nameInput = node('input', '', 'inline-text-input');
+    nameInput.type = 'text';
+    nameInput.value = draftName;
+    nameInput.maxLength = 512;
+    nameInput.disabled = busy;
+    nameInput.dataset.settingsFocus = 'name-input';
+    nameInput.setAttribute('aria-label', tc('recordName'));
+    const saveNameBtn = button(tc('saveRecord'), () => {
+      if (!draftName.trim()) {
+        errorMsg = tc('nameRequired');
+        renderBody('name-input');
+        return;
+      }
+      void runCodexAction('name-input', async () => {
+        await invoke('changeCodex', codex.id, draftName.trim(), { expected: currentRevision });
+        if (await refreshMetadata()) {
+          draftName = codex.title;
+          if (!currentStory) renderShelf();
+        }
+      });
+    }, 'btn-gold compact');
+    saveNameBtn.dataset.settingsFocus = 'save-name';
+    const syncSaveState = () => {
+      saveNameBtn.disabled = busy || !draftName.trim() || draftName.trim() === codex.title;
+    };
+    syncSaveState();
+    nameInput.addEventListener('input', () => {
+      draftName = nameInput.value;
+      syncSaveState();
+    });
+    nameInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !saveNameBtn.disabled) {
+        event.preventDefault();
+        saveNameBtn.click();
+      }
+    });
+    nameRow.append(nameInput, saveNameBtn);
+    nameSection.append(nameRow);
+    modal.append(nameSection);
+
+    const langSection = node('section', '', 'settings-section');
+    const langRow = node('div', '', 'settings-field-row');
+    langRow.append(node('span', tc('language'), 'settings-label'));
+    const langGroup = node('div', '', 'settings-segmented');
+    langGroup.setAttribute('role', 'group');
+    langGroup.setAttribute('aria-label', tc('language'));
+    for (const [code, label] of [['en', 'English'], ['sv', 'Svenska']]) {
+      const btn = button(label, () => {
+        if (codex.language === code) return;
+        void runCodexAction('codex-lang:' + code, async () => {
+          await invoke('changeCodex', codex.id, undefined, { language: code, expected: currentRevision });
+          if (await refreshMetadata() && !currentStory) renderShelf();
+        });
+      }, 'settings-seg-btn');
+      btn.setAttribute('aria-pressed', String(lang === code));
+      btn.dataset.settingsFocus = 'codex-lang:' + code;
+      btn.disabled = busy;
+      langGroup.append(btn);
+    }
+    langRow.append(langGroup);
+    langSection.append(langRow);
+    if (!codex.language) {
+      langSection.append(node('p', tc('codexLanguageInherited'), 'settings-note'));
+    }
+    modal.append(langSection);
+
+    const coverSection = node('section', '', 'settings-section');
+    coverSection.append(node('h3', tc('codexCoverHeading'), 'settings-section-title'));
+    const coverRow = node('div', '', 'codex-settings-cover-row');
+    const previewFrame = node('div', '', 'codex-card-frame codex-settings-cover-preview');
+    const previewTile = node('div', '', 'tile codex-tile');
+    applyTileTone(previewTile, codex.id);
+    const previewIcon = bookIcon();
+    const previewTitle = node('span', codex.title, 'codex-tile-title');
+    previewTile.append(previewIcon, previewTitle);
+    previewTile.setAttribute('aria-hidden', 'true');
+    previewFrame.append(previewTile);
+    if (codex.cover) {
+      showCover(codex, previewTile, previewFrame, previewIcon, previewTitle, () => {
+        coverStatus = tc('coverUnavailable');
+        const note = coverSection.querySelector('.settings-cover-status');
+        if (note) {
+          note.textContent = coverStatus;
+          note.hidden = false;
+        }
+      });
+    }
+
+    const controls = node('div', '', 'codex-settings-cover-controls');
+    const btnRow = node('div', '', 'settings-btn-row');
+    const coverAction = (action, focus) => runCodexAction(focus, async () => {
+      const result = await invoke('changeImage', shelf.libraryId, codex.id, null, currentRevision, action);
+      if (!result) return;
+      await refreshMetadata();
+      if (!currentStory) renderShelf();
+      if (result.cleanup) errorMsg = tc('imageCleanup', { file: result.cleanup });
+    });
+    const importBtn = button(tc(codex.cover ? 'replaceCover' : 'addCover'), () => {
+      void coverAction('import', 'cover-import');
+    }, 'btn-quiet');
+    importBtn.dataset.settingsFocus = 'cover-import';
+    importBtn.disabled = busy;
+    btnRow.append(importBtn);
+    if (codex.cover) {
+      const removeBtn = button(tc('removeCover'), () => {
+        void coverAction('remove', 'cover-import');
+      }, 'btn-quiet');
+      removeBtn.dataset.settingsFocus = 'cover-remove';
+      removeBtn.disabled = busy;
+      btnRow.append(removeBtn);
+    }
+    controls.append(btnRow);
+
+    const checks = node('div', '', 'settings-checks');
+    for (const [action, key, checked] of [
+      ['name', 'coverShowName', codex.cover ? codex.cover.showName : true],
+      ['icon', 'coverShowIcon', codex.cover ? codex.cover.showIcon : false]
+    ]) {
+      const labelEl = node('label', '', 'settings-check');
+      const box = node('input');
+      box.type = 'checkbox';
+      box.checked = Boolean(checked);
+      box.disabled = busy || !codex.cover;
+      box.dataset.settingsFocus = 'cover-' + action;
+      box.addEventListener('change', () => {
+        void coverAction(action, 'cover-' + action);
+      });
+      labelEl.append(box, node('span', tc(key)));
+      checks.append(labelEl);
+    }
+    controls.append(checks);
+    const statusNote = node('p', coverStatus, 'settings-note settings-cover-status');
+    statusNote.hidden = !coverStatus;
+    controls.append(statusNote);
+    coverRow.append(previewFrame, controls);
+    coverSection.append(coverRow);
+    modal.append(coverSection);
+
+    const footer = node('div', '', 'codex-modal-actions');
+    const closeBtn = button(tc('close'), () => close(), 'btn-quiet');
+    closeBtn.dataset.settingsFocus = 'close';
+    closeBtn.disabled = busy;
+    footer.append(closeBtn);
+    modal.append(footer);
+
+    if (focusKey) {
+      (modal.querySelector(`[data-settings-focus="${CSS.escape(focusKey)}"]`) || modal).focus({ preventScroll: true });
+    }
+  }
+
+  renderBody('name-input');
 }
 
 function renderShelf() {
@@ -566,18 +1107,14 @@ function renderShelf() {
   }
   content.append(node('h1', t('shelf'), 'sr-only'));
   showProblems(content, shelf.bindingProblems);
-  const stories = [...shelf.stories].sort((a, b) => a.title.localeCompare(b.title, language));
+  const stories = [...shelf.stories].sort((a, b) => a.title.localeCompare(b.title, effectiveLanguage()));
   const shelfSection = node('section', '', 'shelf codex-shelf');
   const shelfGrid = node('div', '', 'shelf-books codex-shelf-books');
   for (const item of stories) {
     const card = node('article', '', 'book-card codex-card codex-cover');
     const frame = node('div', '', 'codex-card-frame');
     const tile = button('', () => openStory(item), 'tile codex-tile');
-    const coverTone = codexCoverStyle(item.id);
-    tile.style.setProperty('--codex-hue', String(coverTone.hue));
-    tile.style.setProperty('--codex-sat', coverTone.sat + '%');
-    tile.style.setProperty('--codex-lit-dark', coverTone.litDark + '%');
-    tile.style.setProperty('--codex-lit-light', coverTone.litLight + '%');
+    applyTileTone(tile, item.id);
     tile.setAttribute('aria-label', item.title);
     tile.title = item.title;
     const icon = bookIcon();
@@ -589,19 +1126,11 @@ function renderShelf() {
       frame.classList.add('is-menu-open');
       try {
         const chosen = await openMenuAt(event, [
-          { label: t('rename'), value: 'rename' },
-          '-',
-          { label: t(item.cover ? 'replaceCover' : 'addCover'), value: 'import' },
-          ...(item.cover ? [
-            { label: t('removeCover'), value: 'remove' },
-            { label: t('coverShowName'), value: 'name', checked: item.cover.showName, toggle: true },
-            { label: t('coverShowIcon'), value: 'icon', checked: item.cover.showIcon, toggle: true }
-          ] : []),
+          { label: t('codexSettings'), value: 'settings' },
           '-',
           { label: t('delete'), value: 'delete', danger: true }
         ], item.title);
-        if (['import', 'remove', 'name', 'icon'].includes(chosen)) await changeCover(item, chosen);
-        else if (chosen === 'rename') editCodex(item);
+        if (chosen === 'settings') await openCodexSettings(item.id);
         else if (chosen === 'delete') {
           if (!await confirm({
             title: t('deleteStoryCodex'),
@@ -644,7 +1173,7 @@ function renderShelf() {
 }
 
 function chapterLabel(item) {
-  return formatChapterLabel(item, { t, catalogs, language });
+  return formatChapterLabel(item, { t, catalogs, language: effectiveLanguage() });
 }
 
 function renderManuscript() {
@@ -667,7 +1196,7 @@ function renderManuscript() {
   for (const [index, scene] of manuscript.scenes.entries()) {
     const section = node('section', '', 'scene');
     if (manuscript.story) {
-      section.append(node('h3', t('scene', { n: new Intl.NumberFormat(language).format(index + 1) })));
+      section.append(node('h3', t('scene', { n: new Intl.NumberFormat(effectiveLanguage()).format(index + 1) })));
     }
     for (const [blockIndex, block] of scene.blocks.entries()) {
       const paragraph = node('p', block, 'prose');
@@ -684,6 +1213,7 @@ function renderManuscript() {
 }
 
 function renderReader() {
+  const previousScroll = content.querySelector('.reader-scroll')?.scrollTop;
   const bar = node('header', '', 'codex-topbar');
   bar.setAttribute('aria-label', t('manuscriptReader'));
   const left = node('div', '', 'codex-topbar-left');
@@ -697,7 +1227,14 @@ function renderReader() {
     if (scroller && detailScroll !== undefined) scroller.scrollTop = detailScroll;
   }, 'codex-shelf-back'), node('span', '·', 'codex-topbar-sep'),
   node('span', titleOf(reader.book), 'codex-book-title'));
-  bar.append(left);
+  const right = node('div', '', 'codex-topbar-right');
+  const appBtn = button('', () => openAppSettings(), 'topbar-icon-btn');
+  appBtn.id = 'app-settings-btn';
+  appBtn.setAttribute('aria-label', t('settings'));
+  appBtn.title = t('settings');
+  appBtn.append(appSettingsIcon());
+  right.append(appBtn);
+  bar.append(left, right);
   content.replaceChildren(bar);
   const layout = node('div', '', 'reader');
   const nav = node('nav');
@@ -720,21 +1257,45 @@ function renderReader() {
   layout.append(nav, scrollWrap);
   content.append(layout);
   renderManuscript();
+  if (previousScroll !== undefined) scrollWrap.scrollTop = previousScroll;
 }
 
 function render() {
   setLabels();
-  renderLibraries();
   if (reader) renderReader();
   else if (codexView) codexView.draw(content);
   else renderShelf();
+}
+
+async function refreshOpenWorkspaceAfterSourceChange() {
+  if (codexView) await codexView.load({ refreshSource: true });
+  if (!reader) return;
+  const current = reader;
+  try {
+    const updated = await invoke('boundBook', reader.libraryId, reader.bindingId);
+    if (current !== reader) return;
+    const next = updated.chapters.find(item => item.id === chapter?.id && !item.issue);
+    reader.book = updated;
+    renderReader();
+    if (next) await openChapter(next, passage);
+    else {
+      chapter = manuscript = chapterError = passage = undefined;
+      renderManuscript();
+    }
+  } catch (error) {
+    if (current === reader) {
+      chapterError = error.message;
+      manuscript = undefined;
+      renderManuscript();
+    }
+  }
 }
 
 async function update(action, leave = false, ...args) {
   if (working) return;
   if (leave && codexView && !(await codexView.canLeave())) return;
   working = true;
-  for (const control of document.querySelectorAll('#library-actions :is(button, select), #content :is(button, select)')) {
+  for (const control of document.querySelectorAll('#shelf-settings, #content :is(button, select)')) {
     if (control.disabled) continue;
     control.disabled = true;
   }
@@ -747,7 +1308,9 @@ async function update(action, leave = false, ...args) {
       currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
     }
     shelf = result;
-    if (result.language) language = result.language;
+    if (result.appLanguage) appLanguage = result.appLanguage;
+    else if (result.language) appLanguage = result.language;
+    if (result.resolvedTheme) resolvedTheme = result.resolvedTheme;
     status.textContent = result.settingsBackup ? t('settingsBackup', { file: result.settingsBackup }) : '';
   } catch (error) {
     status.textContent = t(error.message);
@@ -755,28 +1318,10 @@ async function update(action, leave = false, ...args) {
     if (status.textContent === t('loading')) status.textContent = '';
     working = false;
     render();
+    appSettingsModal?.refresh();
   }
-  if (codexView) await codexView.load({ refreshSource: true });
-  if (reader && ['shelf', 'chooseSource'].includes(action)) {
-    const current = reader;
-    try {
-      const updated = await invoke('boundBook', reader.libraryId, reader.bindingId);
-      if (current !== reader) return;
-      const next = updated.chapters.find(item => item.id === chapter?.id && !item.issue);
-      reader.book = updated;
-      renderReader();
-      if (next) await openChapter(next, passage);
-      else {
-        chapter = manuscript = chapterError = passage = undefined;
-        renderManuscript();
-      }
-    } catch (error) {
-      if (current === reader) {
-        chapterError = error.message;
-        manuscript = undefined;
-        renderManuscript();
-      }
-    }
+  if (['shelf', 'chooseSource', 'activate'].includes(action)) {
+    await refreshOpenWorkspaceAfterSourceChange();
   }
 }
 
@@ -784,14 +1329,19 @@ async function openStory(item) {
   if (working || !item) return;
   working = true;
   try {
-    const { libraryId, preferences } = await invoke('openStory', item.id);
+    const { libraryId, preferences, codex, revision } = await invoke('openStory', item.id);
     shelfScroll = $('bookshelf-view').scrollTop;
-    currentStory = item;
+    currentStory = { ...item, ...codex };
+    if (shelf) shelf.revision = revision;
     const view = createWorkspace({
-      codex: item, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader, drawBooks: showBooks,
+      codex: currentStory, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader, drawBooks: showBooks,
       isVisible: () => codexView === view && !reader,
       refresh: render,
-      setStatus: message => { if (codexView === view) status.textContent = message; }
+      setStatus: message => { if (codexView === view) status.textContent = message; },
+      openAppSettings,
+      openCodexSettings: () => { void openCodexSettings(currentStory.id); },
+      appSettingsIcon,
+      codexSettingsIcon
     });
     codexView = view;
     status.textContent = '';
@@ -871,6 +1421,8 @@ async function goHome() {
     codexView?.pause();
     currentStory = codexView = reader = chapter = manuscript = chapterError = passage = undefined;
     shelf = await invoke('shelf');
+    if (shelf.appLanguage) appLanguage = shelf.appLanguage;
+    if (shelf.resolvedTheme) resolvedTheme = shelf.resolvedTheme;
     status.textContent = '';
   } catch (error) {
     status.textContent = t(error.message);
@@ -883,28 +1435,21 @@ async function goHome() {
 }
 
 $('home').addEventListener('click', goHome);
-$('close-libraries').addEventListener('click', () => { $('library-panel').hidden = true; });
-window.codex.onMenu(async (action, value) => {
+$('shelf-settings').addEventListener('click', () => openAppSettings());
+window.codex.onMenu(async action => {
   if (closing) return;
   if (action === 'home') await goHome();
   if (action === 'shelf') await update('shelf');
-  if (action === 'chooseSource' && shelf?.hasCodex && !shelf.needsMigration) await update('chooseSource');
-  if (action === 'libraries') {
-    const panel = $('library-panel');
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) $('close-libraries').focus();
+  if (action === 'settings') openAppSettings();
+});
+window.codex.onAppearance(({ theme, resolvedTheme: nextResolved }) => {
+  resolvedTheme = nextResolved;
+  if (shelf) {
+    shelf.theme = theme;
+    shelf.resolvedTheme = nextResolved;
   }
-  if (action === 'language' || action === 'theme') {
-    try {
-      await invoke(action, value);
-      if (action === 'language') language = value;
-      if (shelf) shelf[action] = value;
-    } catch (error) {
-      status.textContent = t(error.message);
-    } finally {
-      render();
-    }
-  }
+  applyTheme();
+  appSettingsModal?.refresh();
 });
 await window.codex.onCloseRequest(async () => {
   closing = true;

@@ -27,7 +27,7 @@ const emptyTypeLabels = {
 };
 
 export function createWorkspace({ codex, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, drawBooks,
-  titleOf, isVisible, refresh, openReader, goHome, setStatus }) {
+  titleOf, isVisible, refresh, openReader, goHome, setStatus, openAppSettings, openCodexSettings, appSettingsIcon, codexSettingsIcon }) {
   let catalog;
   let loadError;
   let reloadAfterWrite = false;
@@ -1669,6 +1669,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   function draw(container) {
     relationshipMap?.refresh();
     overview.capture();
+    captureScroll.forEach(capture => capture());
     captureScroll = [];
     const previousStory = story.remember(container);
     const activeElement = document.activeElement;
@@ -1681,10 +1682,16 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     bar.setAttribute('aria-label', t('codexWorkspace'));
 
     const left = node('div', '', 'codex-topbar-left');
+    const codexBtn = button('', () => openCodexSettings(), 'topbar-icon-btn');
+    codexBtn.id = 'codex-settings-btn';
+    codexBtn.setAttribute('aria-label', t('codexSettings'));
+    codexBtn.title = t('codexSettings');
+    codexBtn.append(codexSettingsIcon());
     left.append(
       button('⇤ ' + t('shelf'), () => { void goHome(); }, 'codex-shelf-back'),
       node('span', '·', 'codex-topbar-sep'),
-      node('span', titleOf(codex), 'codex-book-title')
+      node('span', titleOf(codex), 'codex-book-title'),
+      codexBtn
     );
 
     const tabs = node('div', '', 'codex-tabs');
@@ -1725,7 +1732,12 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const right = node('div', '', 'codex-topbar-right');
     saveStateEl = node('span', '', 'codex-save-state');
     saveStateEl.setAttribute('aria-live', 'polite');
-    right.append(saveStateEl);
+    const appBtn = button('', () => openAppSettings(), 'topbar-icon-btn');
+    appBtn.id = 'app-settings-btn';
+    appBtn.setAttribute('aria-label', t('settings'));
+    appBtn.title = t('settings');
+    appBtn.append(appSettingsIcon());
+    right.append(saveStateEl, appBtn);
     updateSaveIndicator();
 
     bar.append(left, tabs, right);
@@ -1860,6 +1872,13 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       // Capture changes whose scroll event or animation frame has not run yet.
       await persist();
       return true;
+    },
+    closeMap() {
+      relationshipMap?.close();
+    },
+    updateTitle() {
+      const el = document.querySelector('.codex-book-title');
+      if (el) el.textContent = titleOf(codex);
     },
     pause() {
       overview.capture();

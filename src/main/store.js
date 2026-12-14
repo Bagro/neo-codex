@@ -496,6 +496,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
           nextId = undefined;
         }
         let record;
+        let cover;
         if (entityId !== null) {
           const { id, version, ...fields } = owner.record;
           delete fields.imageId;
@@ -510,13 +511,17 @@ export async function openStore(location, exclusions, { create = true, link = fs
             codex.cover = { imageId: nextId, showName: action === 'name' ? !showName : showName,
               showIcon: action === 'icon' ? !showIcon : showIcon };
           }
+          cover = codex.cover;
           bytes = libraryBytes({ ...owner.state.data, codices: { ...owner.state.data.codices, [codexId]: codex } });
         }
         await replace(root, owner.parts, owner.raw, bytes, { guard: checkWrite, rename: imageRename });
         const cleanup = owner.imageId && owner.imageId !== nextId
           ? await cleanupImage(imageParts(codexId, entityId, owner.imageId), () => assertBytes(bytes))
           : undefined;
-        return { ...(record ? { record: { ...record, revision: revision(bytes) } } : {}), cleanup };
+        return {
+          ...(record ? { record: { ...record, revision: revision(bytes) } } : { cover, revision: revision(bytes) }),
+          cleanup
+        };
       } catch (error) {
         if (published) {
           const cleanup = await cleanupImage(candidate, async () => {
@@ -588,16 +593,30 @@ export async function openStore(location, exclusions, { create = true, link = fs
         throw error;
       });
     },
-    async changeCodex(id, name) {
+    async changeCodex(id, name, options = {}) {
+      if (options === null || typeof options !== 'object' || Array.isArray(options)) throw fail('malformed');
+      const { language, expected } = options;
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.version !== 2) throw fail('migrationRequired');
       if (id !== null) requireCodex(state, id);
-      if (name !== null && !storyName(name)) throw fail('malformed');
-      if (name === null && id === null) throw fail('malformed');
+      if (expected !== undefined) {
+        if (typeof expected !== 'string' || !/^[0-9a-f]{64}$/u.test(expected)) throw fail('malformed');
+        if (revision(state.metadata) !== expected) throw fail('conflict');
+      }
+      if (name !== undefined && name !== null && !storyName(name)) throw fail('malformed');
+      if ((name === null || name === undefined) && id === null) throw fail('malformed');
+      if (language !== undefined && !['en', 'sv'].includes(language)) throw fail('malformed');
+      if (name === null && language !== undefined) throw fail('malformed');
       const codexId = id ?? randomUUID();
       const previous = state.data.codices[codexId];
-      const codices = { ...state.data.codices, [codexId]: name === null
-        ? { ...previous, deleted: true } : { ...previous, name: name.trim() } };
+      const nextCodex = name === null
+        ? { ...previous, deleted: true }
+        : {
+          ...previous,
+          name: name !== undefined ? name.trim() : previous.name,
+          ...(language !== undefined ? { language } : {})
+        };
+      const codices = { ...state.data.codices, [codexId]: nextCodex };
       const books = Object.fromEntries(Object.entries(state.data.books).map(([id, item]) =>
         [id, name === null && item.owner === codexId ? { ...item, active: false } : item]));
       await updateMetadata(state, { codices, books });

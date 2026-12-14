@@ -8,7 +8,7 @@ import { workspacePreferences } from './workspace-preferences.js';
 
 const settingsFile = ['settings.json'];
 const languages = new Set(['en', 'sv']);
-const themes = new Set(['paper', 'night', 'light']);
+const themes = new Set(['system', 'paper', 'night', 'light']);
 const sourceId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 const emptySettings = () => ({ paths: {} });
 
@@ -90,8 +90,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function overview() {
-    const result = { language: settings.language, theme: settings.theme || 'paper', recovery,
-      hasCodex: Boolean(settings.codex), stories: [], bindingProblems: [] };
+    const result = { language: settings.language, theme: settings.theme || 'system', recovery,
+      hasCodex: Boolean(settings.codex), codexLocation: settings.codex, stories: [], bindingProblems: [] };
     if (recovery) return result;
     if (!settings.codex) {
       result.suggestedCodex = await suggestedLibrary();
@@ -101,7 +101,21 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const state = await library.load({ tolerateDirectoryError: true });
     result.bindingProblems = state.problems;
     result.needsMigration = state.data.version === 1;
-    result.sources = state.data.sources.map(id => ({ id, mapped: !!source(id) }));
+    result.sources = state.data.sources.map(id => {
+      const location = source(id);
+      const titles = state.bindings
+        .filter(({ binding }) => binding.sourceId === id)
+        .map(({ binding }) => binding.lastKnownTitle);
+      const sampleTitles = [...new Set(titles.filter(Boolean))].sort((a, b) => a.localeCompare(b)).slice(0, 3);
+      return {
+        id,
+        mapped: Boolean(location),
+        location,
+        folderName: location ? path.basename(location) : undefined,
+        bookCount: titles.length,
+        sampleTitles
+      };
+    });
     result.active = settings.active;
     const counts = new Map();
     for (const { binding } of state.bindings) {
@@ -111,7 +125,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
     result.libraryId = state.data.id;
     result.revision = createHash('sha256').update(state.metadata).digest('hex');
     result.stories = Object.entries(state.data.codices || {}).filter(([, item]) => !item.deleted)
-      .map(([id, { name, cover }]) => ({ id, title: name, bookCount: counts.get(id) || 0,
+      .map(([id, { name, language, cover }]) => ({ id, title: name, bookCount: counts.get(id) || 0,
+        ...(language ? { language } : {}),
         ...(cover ? { cover } : {}) }));
     return result;
   }
@@ -203,7 +218,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function shelf(initialScan) {
-    const result = { language: settings.language, theme: settings.theme || 'paper', sources: [],
+    const result = { language: settings.language, theme: settings.theme || 'system', sources: [],
       active: null, hasCodex: false, books: [], shelves: [], warnings: [], bindingProblems: [],
       relinkTargets: [], recovery };
     if (recovery) return result;
@@ -375,8 +390,19 @@ export async function workspace(profile, documents, { standalone = false } = {})
         state.data.codices[storyId].deleted) throw fail('conflict');
       pickerBooks = undefined;
       const libraryId = state.data.id;
+      const codex = state.data.codices[storyId];
       currentCodex = { id: storyId, libraryId };
-      return { libraryId, preferences: workspacePreferences(settings.workspaces?.[libraryId]?.[storyId]) };
+      return {
+        libraryId,
+        preferences: workspacePreferences(settings.workspaces?.[libraryId]?.[storyId]),
+        codex: {
+          id: storyId,
+          title: codex.name,
+          ...(codex.language ? { language: codex.language } : {}),
+          ...(codex.cover ? { cover: codex.cover } : {})
+        },
+        revision: createHash('sha256').update(state.metadata).digest('hex')
+      };
     },
     saveWorkspace: async (libraryId, storyId, preferences) => {
       if (!currentCodex || libraryId !== currentCodex.libraryId || storyId !== currentCodex.id) return;
@@ -421,16 +447,20 @@ export async function workspace(profile, documents, { standalone = false } = {})
       return storyBooks();
     },
     managedImage: async (libraryId, codexId, entityId, imageId) => {
-      if (!standalone || (entityId === null ? Boolean(currentCodex)
-        : currentCodex?.id !== codexId || currentCodex.libraryId !== libraryId)) throw fail('conflict');
+      if (!standalone || (currentCodex ? (currentCodex.id !== codexId || currentCodex.libraryId !== libraryId)
+        : entityId !== null)) throw fail('conflict');
       return (await store()).managedImage(libraryId, codexId, entityId, imageId);
     },
     changeImage: async (libraryId, codexId, entityId, expected, action, optimize) => {
-      if (!standalone || (entityId === null ? Boolean(currentCodex)
-        : currentCodex?.id !== codexId || currentCodex.libraryId !== libraryId)) throw fail('conflict');
+      if (!standalone || (currentCodex ? (currentCodex.id !== codexId || currentCodex.libraryId !== libraryId)
+        : entityId !== null)) throw fail('conflict');
       return (await store()).changeImage(libraryId, codexId, entityId, expected, action, optimize);
     },
-    changeCodex: async (id, name) => (await store()).changeCodex(id, name),
+    changeCodex: async (id, name, options) => {
+      const codexId = await (await store()).changeCodex(id, name, options);
+      if (name === null && currentCodex?.id === id) operations.closeStory();
+      return codexId;
+    },
     migration: async () => (await store()).migration(),
     migrate: async plan => { await (await store()).migrate(plan); return overview(); },
     setupLocation: suggestedLibrary,
@@ -446,6 +476,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
       saved = bytes;
       settings = next;
       recovery = undefined;
+      operations.closeStory();
       return { ...(await operations.shelf()), settingsBackup: path.join(profile, backup[0]) };
     },
     chooseCodex: async location => {
@@ -464,7 +495,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     activate: async id => {
       if (!(await (await store()).load()).data.sources.includes(id)) throw fail('missing');
       await save({ ...settings, active: id });
-      return shelf();
+      return standalone ? overview() : shelf();
     },
     language: async language => {
       if (!languages.has(language)) throw fail('malformed');

@@ -93,7 +93,7 @@ function drawFixture(type, width, height, scene) {
     new Uint8Array(await blob.arrayBuffer()).toBase64());
 }
 
-export async function checkImages({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker }) {
+export async function checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setPicker }) {
   const debug = window.webContents.debugger;
   await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   const press = async (key, code, windowsVirtualKeyCode) => {
@@ -364,16 +364,16 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await until(`!${jq('.image-preview')} && document.activeElement === ${jq('.reference-image-trigger')}`);
 
   for (const [theme, selector] of [['Paper', 'body:not(.night, .light)'], ['Night', 'body.night'], ['Light', 'body.light']]) {
-    menu('View', 'Theme', theme);
+    await setTheme(theme);
     await until(jq(selector));
     await rendered(620);
-    menu('View', 'Interface language', 'Svenska');
+    await setLanguage('sv');
     await until("document.documentElement.lang === 'sv'");
     await evaluate(jq('.entry-menu-btn') + '.click()');
     await until(`[...document.querySelectorAll('.pop-menu button')].some(item => item.textContent === 'Byt bild')`);
     await evaluate(`${jq('.pop-menu')}.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     await shot('character-' + theme.toLowerCase() + '-sv');
-    menu('Visa', 'Gränssnittsspråk', 'English');
+    await setLanguage('en');
     await until("document.documentElement.lang === 'en'");
   }
 
@@ -383,7 +383,19 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
     const frame = `${jq(`.codex-tile[aria-label="${codex}"]`)}.parentElement`;
     await until(`${frame}.querySelector('.card-menu-btn').disabled === false`);
     await evaluate(`${frame}.querySelector('.card-menu-btn').click()`);
-    await select(label);
+    await select('Codex settings');
+    await until("document.querySelector('.settings-modal')");
+    if (['Show Codex name', 'Show book icon'].includes(label)) {
+      const check = `[...document.querySelectorAll('.settings-modal .settings-check')].find(l => l.textContent === ${JSON.stringify(label)})?.querySelector('input')`;
+      await until(`(${check})?.disabled === false`);
+      await evaluate(`(${check}).click()`);
+      await until(`(${check})?.disabled === false`);
+    } else {
+      await select(label);
+      await until("!document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+    }
+    await evaluate("document.querySelector('.settings-modal .codex-modal-actions button:last-child').click()");
+    await until("!document.querySelector('.settings-modal')");
   };
   const cover = jq('.codex-tile[aria-label="Copper Coast"]');
   const visibility = (name, icon, tile = cover) => until(`${tile}?.parentElement.classList.contains('has-custom-cover')
@@ -451,26 +463,26 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await visibility(true, false);
   await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
   await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
-  menu('View', 'Theme', 'Night');
+  await setTheme('Night');
   await until(jq('body.night'));
   await visibility(true, false);
   await visibility(false, true, midnight);
   await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
   await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
   await shot('bookshelf-night');
-  menu('View', 'Theme', 'Paper');
+  await setTheme('Paper');
   await until(jq('body:not(.night, .light)'));
   await visibility(true, false);
   await visibility(false, true, midnight);
   await checkCoverStyle('.codex-tile[aria-label="Copper Coast"]', 'is-cover-dark');
   await checkCoverStyle('.codex-tile[aria-label="Midnight Archive"]', 'is-cover-light');
   await shot('bookshelf-paper');
-  menu('View', 'Interface language', 'Svenska');
+  await setAppLanguage('sv');
   await until("document.documentElement.lang === 'sv'");
   await visibility(true, false);
   await visibility(false, true, midnight);
   await shot('bookshelf-paper-sv');
-  menu('Visa', 'Gränssnittsspråk', 'English');
+  await setAppLanguage('en');
   await until("document.documentElement.lang === 'en'");
   for (const [source, bytes] of originals) assert.deepEqual(await readFile(source), bytes);
 }

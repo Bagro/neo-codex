@@ -8,7 +8,7 @@ import { pressPointer } from './desktop-pointer.js';
 import { tree } from './fixture.js';
 import { measureTimeline } from './desktop-timeline-measure.js';
 
-export async function checkTimelines({ scenario, evaluate, until, click, clickAria, menu, run, window, setDispatch }) {
+export async function checkTimelines({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setDispatch }) {
   const panel = "document.querySelector('.story-panel')";
   const select = "document.querySelector('[data-story-focus=timeline-select]')";
   const dialog = "document.querySelector('.modal-backdrop:last-child .codex-modal')";
@@ -181,7 +181,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   };
   const start = async title => {
     if (await evaluate("document.documentElement.lang === 'sv'")) {
-      menu('Visa', 'Gränssnittsspråk', 'English');
+      await setAppLanguage('en');
     }
     await clickAria(title);
     await until("document.querySelector('.codex-tab:not(:disabled)')");
@@ -679,14 +679,14 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await evaluate("document.querySelector('.parallel-find').open = false");
   await click('Reset view');
 
-  menu('View', 'Theme', 'Night');
+  await setTheme('Night');
   await until("document.body.classList.contains('night')");
-  menu('View', 'Theme', 'Light');
+  await setTheme('Light');
   await until("document.body.classList.contains('light')");
-  menu('View', 'Interface language', 'Svenska');
+  await setAppLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.parallel-controls').textContent.includes('Zooma in')");
   await capture('parallel-light-sv.png');
-  menu('Visa', 'Gränssnittsspråk', 'English');
+  await setAppLanguage('en');
   await until("document.documentElement.lang === 'en'");
   const firstZoomSaved = Promise.withResolvers();
   setDispatch(async (name, dispatch) => {

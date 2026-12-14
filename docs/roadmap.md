@@ -58,20 +58,17 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 9 · Application Settings and Per-Codex Language
 
-The owner requested the following direction for Phase 9:
+**Implemented; awaiting owner evaluation and formal closure.** On top of Phase 8 (`fa81d8f`), Phase 9 replaces the temporary Libraries panel with a dedicated Application Settings modal accessible via the bookshelf header, any Codex topbar, and native Settings menus (`CmdOrCtrl+,`; `NEO Codex → Settings` on macOS, `Edit → Settings` on Linux and Windows). It adds the `System` theme preference alongside `Paper`, `Night` and `Light`, introduces a per-Codex Settings modal (name, interface language, custom cover image, and title/icon toggles), and stores optional per-Codex interface language metadata in `library.json` so each Codex opens in its configured language while global UI and Settings remain in the application language. [Architecture](architecture.md#workspace-and-storage) · [Phase 9 verification and screenshots](phase-9-verification.md)
 
-- A dedicated application settings interface.
-- Standard `Cmd/Ctrl+,` shortcut opening Settings.
-- Settings accessible from any workspace.
-- Replacement of the existing temporary Libraries panel.
-- Centralized library management.
-- Global application language.
-- Existing Paper, Night and Light themes.
-- A System theme following the operating system.
-- Independent interface language per Codex.
-- Newly created Codices defaulting to the configured application language.
+The owner authorized implementation scope covers:
 
-Detailed Phase 9 requirements remain pending owner discussion and explicit authorization.
+- Dedicated Application Settings modal (General, Appearance, Libraries) with meaningful NEO source names and locations.
+- Platform-conventional `CmdOrCtrl+,` shortcut and localized native menus (`NEO Codex → Settings` on macOS; `Edit → Settings` on Linux/Windows).
+- `System` theme preference following OS appearance live, default for new profiles while preserving existing theme choices.
+- Per-Codex Settings modal consolidating Codex name, interface language, and custom cover controls while keeping Codex deletion separate.
+- Per-Codex interface language inheriting the application language for newly created Codices and unconfigured legacy Codices without mutating authored content.
+
+Future features such as Markdown export and fictional calendars remain out of scope for Phase 9.
 
 ## Future priorities
 

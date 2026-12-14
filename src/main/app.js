@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, protocol, session } from 'electron';
 import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -112,35 +112,70 @@ async function start() {
     [language, JSON.parse(await readFile(path.join(ui, 'locales', language + '.json'), 'utf8'))])));
   const systemLanguage = app.getLocale().split('-')[0];
   const preferences = await run('preferences');
-  let language = Object.hasOwn(catalogs, preferences.language) ? preferences.language
+  let appLanguage = Object.hasOwn(catalogs, preferences.language) ? preferences.language
     : Object.hasOwn(catalogs, systemLanguage) ? systemLanguage : 'en';
-  let theme = preferences.theme || 'paper';
+  let activeLanguage = appLanguage;
+  let openCodexId;
+  let openCodexLanguage;
+  let theme = preferences.theme || 'system';
   let window;
 
-  const label = key => catalogs[language][key];
+  const applyThemeSource = value => {
+    nativeTheme.themeSource = value === 'system' ? 'system' : value === 'light' ? 'light' : 'dark';
+  };
+  const resolveTheme = () => theme === 'system'
+    ? (nativeTheme.shouldUseDarkColors ? 'night' : 'light')
+    : theme;
+  applyThemeSource(theme);
+
+  const label = key => catalogs[activeLanguage][key];
+  const labelApp = key => catalogs[appLanguage][key];
   const command = (name, value) => window?.webContents.send('codex:menu', name, value);
   function setMenu() {
+    const editItems = [
+      { role: 'undo', label: label('undo') },
+      { role: 'redo', label: label('redo') },
+      { type: 'separator' },
+      { role: 'cut', label: label('cut') },
+      { role: 'copy', label: label('copy') },
+      { role: 'paste', label: label('paste') },
+      { role: 'selectAll', label: label('selectAll') }
+    ];
     const template = [
       { label: label('fileMenu'), submenu: [
-        { label: label('libraries'), accelerator: 'CmdOrCtrl+,', click: () => command('libraries') },
-        { label: label('chooseSource'), click: () => command('chooseSource') },
-        { type: 'separator' }, { role: process.platform === 'darwin' ? 'close' : 'quit',
+        { role: process.platform === 'darwin' ? 'close' : 'quit',
           label: label(process.platform === 'darwin' ? 'closeWindow' : 'quit') }
+      ] },
+      { label: label('editMenu'), submenu: process.platform === 'darwin' ? editItems : [
+        ...editItems,
+        { type: 'separator' },
+        { label: label('settings'), accelerator: 'CmdOrCtrl+,', click: () => command('settings') }
       ] },
       { label: label('viewMenu'), submenu: [
         { label: label('shelf'), click: () => command('home') },
         { label: label('refresh'), accelerator: 'CmdOrCtrl+R', click: () => command('shelf') },
         { type: 'separator' },
-        { label: label('theme'), submenu: ['paper', 'night', 'light'].map(value => ({
-          label: label(value), type: 'radio', checked: theme === value, click: () => command('theme', value)
-        })) },
-        { label: label('language'), submenu: [['en', 'English'], ['sv', 'Svenska']].map(([value, name]) => ({
-          label: name, type: 'radio', checked: language === value, click: () => command('language', value)
-        })) },
         { role: 'togglefullscreen', label: label('fullScreen') }
       ] }
     ];
-    if (process.platform === 'darwin') template.unshift({ role: 'appMenu', label: 'NEO Codex' });
+    if (process.platform === 'darwin') {
+      template.unshift({
+        label: 'NEO Codex',
+        submenu: [
+          { role: 'about', label: label('aboutApp') },
+          { type: 'separator' },
+          { label: label('settings'), accelerator: 'CmdOrCtrl+,', click: () => command('settings') },
+          { type: 'separator' },
+          { role: 'services' },
+          { type: 'separator' },
+          { role: 'hide', label: label('hideApp') },
+          { role: 'hideOthers', label: label('hideOthers') },
+          { role: 'unhide', label: label('showAll') },
+          { type: 'separator' },
+          { role: 'quit', label: label('quitApp') }
+        ]
+      });
+    }
     Menu.setApplicationMenu(Menu.buildFromTemplate(template));
   }
   setMenu();
@@ -181,19 +216,27 @@ async function start() {
       width: 1060, height: 760, minWidth: 400, minHeight: 470, show: false,
       title: 'NEO Codex',
       ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' } : {}),
-      backgroundColor: theme === 'light' ? '#efede8' : '#191919',
+      backgroundColor: resolveTheme() === 'light' ? '#efede8' : '#191919',
       icon,
       webPreferences: {
         preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
         sandbox: true, nodeIntegration: false, contextIsolation: true, spellcheck: false
       }
     });
+    const onNativeThemeUpdated = () => {
+      if (theme !== 'system' || !window || window.isDestroyed()) return;
+      const resolved = resolveTheme();
+      window.setBackgroundColor(resolved === 'light' ? '#efede8' : '#191919');
+      window.webContents.send('codex:appearance', { theme, resolvedTheme: resolved });
+    };
+    nativeTheme.on('updated', onNativeThemeUpdated);
     window.on('close', event => {
       if (allowClose) return;
       event.preventDefault();
       requestClose();
     });
     window.once('closed', () => {
+      nativeTheme.off('updated', onNativeThemeUpdated);
       window = undefined;
       rendererReady = false;
       closeRequest = undefined;
@@ -241,16 +284,51 @@ async function start() {
   });
   let pickDirectory = options => dialog.showOpenDialog(window, options);
   let confirmReset = options => dialog.showMessageBox(window, options);
-  const choose = async (title, defaultPath) => {
-    const result = await pickDirectory({ title: label(title), defaultPath, properties: ['openDirectory'] });
+  const choose = async (title, defaultPath, appScoped = false) => {
+    const result = await pickDirectory({ title: (appScoped ? labelApp : label)(title), defaultPath, properties: ['openDirectory'] });
     return result.canceled ? undefined : result.filePaths[0];
   };
-  for (const name of ['shelf', 'records', 'boundBook', 'boundChapter', 'openStory', 'closeStory',
+  const withMeta = value => value ? { ...value, appLanguage, resolvedTheme: resolveTheme() } : value;
+  handle('shelf', async () => withMeta(await run('shelf')));
+  handle('openStory', async storyId => {
+    const result = await run('openStory', storyId);
+    openCodexId = storyId;
+    openCodexLanguage = result.codex.language;
+    activeLanguage = openCodexLanguage || appLanguage;
+    setMenu();
+    return result;
+  });
+  handle('closeStory', async () => {
+    await run('closeStory');
+    openCodexId = undefined;
+    openCodexLanguage = undefined;
+    activeLanguage = appLanguage;
+    setMenu();
+  });
+  for (const name of ['records', 'boundBook', 'boundChapter',
     'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration']) {
     handle(name, (...args) => run(name, ...args));
   }
-  for (const name of ['relink', 'changeRecord', 'saveEntity', 'setupDefault', 'addBook', 'removeBook',
-    'changeCodex', 'migrate', 'saveWorkspace']) {
+  for (const name of ['setupDefault', 'migrate', 'activate']) {
+    handle(name, async (...args) => withMeta(await run(name, ...args)), true);
+  }
+  handle('changeCodex', async (id, name, options) => {
+    const result = await run('changeCodex', id, name, options);
+    if (id !== null && id === openCodexId) {
+      if (name === null) {
+        openCodexId = undefined;
+        openCodexLanguage = undefined;
+        activeLanguage = appLanguage;
+        setMenu();
+      } else if (options?.language !== undefined) {
+        openCodexLanguage = options.language;
+        activeLanguage = openCodexLanguage;
+        setMenu();
+      }
+    }
+    return result;
+  }, true);
+  for (const name of ['relink', 'changeRecord', 'saveEntity', 'addBook', 'removeBook', 'saveWorkspace']) {
     handle(name, (...args) => run(name, ...args), true);
   }
   handle('managedImage', async (libraryId, codexId, entityId, imageId) => {
@@ -272,29 +350,51 @@ async function start() {
   handle('resetSettings', async () => {
     if (!(await run('shelf')).recovery?.canReset) return;
     const { response } = await confirmReset({
-      type: 'warning', message: label('resetSettings'), detail: label('resetSettingsDetail'),
-      buttons: [label('cancel'), label('resetSettings')], defaultId: 0, cancelId: 0
+      type: 'warning', message: labelApp('resetSettings'), detail: labelApp('resetSettingsDetail'),
+      buttons: [labelApp('cancel'), labelApp('resetSettings')], defaultId: 0, cancelId: 0
     });
-    if (response === 1) return run('resetSettings');
-  }, true);
-  for (const name of ['language', 'theme']) {
-    handle(name, async value => {
-      await run(name, value);
-      if (name === 'language') language = value;
-      else {
-        theme = value;
-        window.setBackgroundColor(theme === 'light' ? '#efede8' : '#191919');
-      }
+    if (response === 1) {
+      const result = await run('resetSettings');
+      appLanguage = Object.hasOwn(catalogs, systemLanguage) ? systemLanguage : 'en';
+      theme = 'system';
+      applyThemeSource(theme);
+      openCodexId = undefined;
+      openCodexLanguage = undefined;
+      activeLanguage = appLanguage;
+      window.setBackgroundColor(resolveTheme() === 'light' ? '#efede8' : '#191919');
       setMenu();
-    }, true);
-  }
+      return withMeta(result);
+    }
+  }, true);
+  handle('language', async value => {
+    await run('language', value);
+    appLanguage = value;
+    if (!openCodexId || !openCodexLanguage) activeLanguage = appLanguage;
+    setMenu();
+    return appLanguage;
+  }, true);
+  handle('theme', async value => {
+    await run('theme', value);
+    theme = value;
+    applyThemeSource(theme);
+    const resolved = resolveTheme();
+    window.setBackgroundColor(resolved === 'light' ? '#efede8' : '#191919');
+    return { theme, resolvedTheme: resolved };
+  }, true);
   handle('chooseCodex', async () => {
-    const location = await choose('chooseCodex', await run('setupLocation'));
-    if (location) return run('chooseCodex', location);
+    const location = await choose('chooseCodex', await run('setupLocation'), true);
+    if (location) {
+      const result = await run('chooseCodex', location);
+      openCodexId = undefined;
+      openCodexLanguage = undefined;
+      activeLanguage = appLanguage;
+      setMenu();
+      return withMeta(result);
+    }
   }, true);
   handle('chooseSource', async existingId => {
-    const location = await choose('chooseSource', documents);
-    if (location) return run('selectSource', location, existingId);
+    const location = await choose('chooseSource', documents, true);
+    if (location) return withMeta(await run('selectSource', location, existingId));
   }, true);
   show();
 

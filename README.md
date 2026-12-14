@@ -20,7 +20,9 @@ Phase 6 is complete. The owner approved the Codex-wide Relationships tab and sha
 
 Phase 7 is complete. The owner approved custom timelines, parallel comparison and standalone event planning after the independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. [Phase 7 verification and screenshots](docs/phase-7-verification.md) · [Roadmap](docs/roadmap.md#phase-8--optional-reference-images)
 
-Phase 8 adds optional entity reference images and per-Codex covers. The owner authorized implementation on December 14, 2026. Hands-on owner evaluation is pending. [Phase 8 evaluation](docs/phase-8-verification.md)
+Phase 8 is complete (`fa81d8f`). It added optional entity reference images and per-Codex covers. [Phase 8 verification and closure](docs/phase-8-verification.md)
+
+Phase 9 adds a dedicated Application Settings modal (`CmdOrCtrl+,`), live System theme support, per-Codex Settings and independent per-Codex interface languages. Implementation is complete and awaiting owner evaluation and formal closure. [Phase 9 evaluation and screenshots](docs/phase-9-verification.md)
 
 ## Install locally
 
@@ -79,11 +81,19 @@ The version check should print `v45.7.0`, the Electron pin in `package.json` and
 
 1. Select an existing **NEO Codex Library** or accept the suggested location. When the standard NEO Library is present, the suggestion is its sibling. Otherwise the app uses the Documents directory.
 2. Select **New Codex**, give the story bible a name and open it. Its six views include **Characters**, **Locations**, **Objects**, **Events**, **Timeline** and **Books**. Use **+** to create a record and edit existing records inline. Object categories and relationship endpoints come from the open Codex. The default list includes standalone records, and the optional book filter narrows the list.
-3. To connect manuscripts, select **Open NEO Library…** in **Books** or in the native **File** menu. Keep the two libraries in separate, non-nested folders. Choose **Associate books** and select books from the NEO shelves. A book can be associated with one Codex at a time. Open a cover in **Books** to reach the chapter and scene structure.
+3. To connect manuscripts, select **Open NEO Library…** in **Books** or open **Settings** (`CmdOrCtrl+,`: **NEO Codex → Settings** on macOS, **Edit → Settings** on Linux and Windows, or the settings button on the bookshelf and workspace topbar). Keep the two libraries in separate, non-nested folders. Choose **Associate books** and select books from the NEO shelves. A book can be associated with one Codex at a time. Open a cover in **Books** to reach the chapter and scene structure.
 4. Use **Link book** in an entry to associate it with any member book. Expand manuscript mentions by book, chapter and scene, and open a mention to see its passage. Character mentions match derived first names when the manuscript occurrence begins with an uppercase letter. Add explicit aliases for other forms.
 5. The book card's **Remove book from Codex** action preserves inactive book links, dates and event references. Associating the same manuscript again restores them. The book chip's removal action removes just that entry's link.
 
-Use **View** to refresh, switch between English and Svenska or select Paper, Night or Light. In **File → Libraries**, select a saved NEO source and use **Locate this NEO Library…** when restoring access to the same source. Existing books remain unavailable when another source is active. For a moved book folder within the active source, use **Relink book** from the association picker. If local settings are malformed, resetting them saves the original settings in a local backup. If the configured portable library has moved, use **File → Libraries → Choose Codex Library…**.
+Use **View → Refresh** to reload the libraries, and open **Settings** (`CmdOrCtrl+,`) from the bookshelf or any Codex workspace to configure:
+
+- **General**: application language (English or Svenska) for the bookshelf and global settings.
+- **Appearance**: **System** (follows OS light/dark as Light/Night automatically), **Paper**, **Night** or **Light**.
+- **Libraries**: inspect or change the active **NEO Codex Library**, manage saved NEO sources by folder name and book summary, set the active source or locate a moved NEO Library, and reset malformed local settings while keeping a local backup.
+
+For a moved book folder within the active source, use **Relink book** from the association picker. Existing books remain unavailable when another NEO source is active.
+
+Each Codex also has **Codex settings** (from the bookshelf card's **⋯** menu or the open Codex topbar) for its name, independent interface language (inherited from the application language unless overridden), and custom cover image options. Destructive Codex deletion stays separate in the bookshelf card's **⋯** menu.
 
 When a record changes externally, **Review conflict** allows keeping local changes, accepting the latest record or continuing to edit the draft. A deleted record can be explicitly replaced with a new UUID. Existing relationships keep their original reference. After a successful write with a failed catalog reload, use **Retry refresh** to resume saving.
 
@@ -95,7 +105,7 @@ Copy the portable library or commit it to Git, then open it in Codex. The migrat
 
 ### Phase 3 owner evaluation
 
-Use disposable local libraries and launch with `npm start`. In an existing installation, select the disposable Codex Library through **File → Libraries** before running the evaluation. Use a fresh OS user profile to exercise first launch with no existing settings.
+Use disposable local libraries and launch with `npm start`. In an existing installation, select the disposable Codex Library through **Settings** (`CmdOrCtrl+,`) before running the evaluation. Use a fresh OS user profile to exercise first launch with no existing settings.
 
 1. Set up without selecting NEO. Create two Codices, add a standalone character with a birth date and a dated event, and check the Timeline. Add categories and a two-way relationship with independent descriptions. Confirm the second Codex has its own lists and selections.
 2. Connect NEO from **Books**. Associate two books with the first Codex and one with the second. Check covers and shelf order. Attempt to add a book already assigned to the other Codex. Move one book between shelves in the disposable NEO Library and refresh.
@@ -109,7 +119,7 @@ Launch the current checkout using the commands under [Launch on macOS](#launch-o
 
 1. In any saved record, open **Relationships → View map**. Compare the direct connections with the textual list. Add two relationships to the same record in the workspace and leave one description blank. Check that the map draws both connections.
 2. Select a related node. Check the descriptions by both endpoints, use **Back** to retrace your selections, and use **Open details** to open its full record. Use **Close** or **Escape** to return to the originating workspace. Tab to a node and press Enter to select it with the keyboard.
-3. Try a busy map and a long name. Scroll or drag the background to pan, use **−** and **+** to zoom, and use **Reset view** to restore the starting view. With the map viewport focused, the arrow keys pan. Resize the window and switch between Paper, Night and Light or between English and Svenska from the native **View** menu.
+3. Try a busy map and a long name. Scroll or drag the background to pan, use **−** and **+** to zoom, and use **Reset view** to restore the starting view. With the map viewport focused, the arrow keys pan. Resize the window and switch between System, Paper, Night and Light or between English and Svenska from **Settings** (`CmdOrCtrl+,`) or **Codex settings**.
 4. To check draft preservation, clear a saved record’s name so its current edit cannot autosave. Open and explore the map, then close it and confirm the draft text, selection and filters are still present. Opening another record’s details uses the existing unsaved-changes confirmation.
 
 The [Phase 5 review record](docs/phase-5-review.md) includes layout measurements and remaining collisions for synthetic neighborhoods up to 160 neighbors.
@@ -135,7 +145,7 @@ Open **Compare timelines** and choose the tracks to show. Use the date field or 
 
 Open a saved Character, Location or Object and use **⋯ → Add image**. The image appears below the description. Click it or focus it and press Enter or Space to open a larger preview. Press Escape or choose **Close** to return. The same menu replaces or removes the image. When an image is unavailable, you can retry after synchronization or replace or remove it from the menu.
 
-Use **⋯ → Add cover image** on a Codex bookshelf card. The cover initially shows the Codex name and hides the book icon. Toggle **Show Codex name** and **Show book icon** independently in the same menu. The card retains its book count and exposes its name on hover and to assistive technology. **Remove cover image** restores the generated cover.
+Open a Codex's **Codex settings** from the bookshelf card's **⋯ → Codex settings** item or the workspace topbar's settings button to set a custom cover image, replace or remove it, and toggle **Show Codex name** and **Show book icon** independently. The card retains its book count and exposes its name on hover and to assistive technology. **Remove cover image** restores the generated cover.
 
 Import a local, still JPEG, PNG or WebP up to 20 MiB, 8,192 pixels per side and 24 megapixels. NEO Codex stores an optimized WebP in the portable library. Synchronize or back up the `images/` directory along with the JSON records. [Image storage and recovery](docs/architecture.md#managed-images) · [Evaluation checklist and screenshots](docs/phase-8-verification.md)
 
@@ -146,7 +156,7 @@ npm test
 npm run test:desktop
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Phase 8 checks image formats, optimization, ownership, failure recovery, workspace and shelf interactions, restart persistence and orderly close with an image import in progress. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Phase 8 checks image formats, optimization, ownership, failure recovery, workspace and shelf interactions, restart persistence and orderly close with an image import in progress. Phase 9 checks Application Settings (`CmdOrCtrl+,`), platform native menus, System theme live switching and explicit theme preservation, Codex Settings, per-Codex language inheritance and isolation, draft and scroll preservation, and restart persistence. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
@@ -179,6 +189,7 @@ If a publication file is already tracked, remove its exact verified path from th
 - [Phase 6 verification and screenshots](docs/phase-6-verification.md)
 - [Phase 7 verification and screenshots](docs/phase-7-verification.md)
 - [Phase 8 verification and screenshots](docs/phase-8-verification.md)
+- [Phase 9 verification and screenshots](docs/phase-9-verification.md)
 
 ## License
 

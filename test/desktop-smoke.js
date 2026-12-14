@@ -12,6 +12,7 @@ import { checkImages } from './desktop-images.js';
 import { checkShutdown } from './desktop-shutdown.js';
 import { checkTimelines } from './desktop-timelines.js';
 import { checkRelationshipMap } from './desktop-relationship-map.js';
+import { checkSettings } from './desktop-settings.js';
 
 export async function smoke(window, load, run, setPicker, setConfirm, setDispatch) {
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
@@ -103,6 +104,51 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     }
   }
 
+  const settingsMenuPath = () => {
+    const sv = Menu.getApplicationMenu().items.some(item => item.label === 'Visa');
+    if (process.platform === 'darwin') return ['NEO Codex', sv ? 'Inställningar' : 'Settings'];
+    return [sv ? 'Redigera' : 'Edit', sv ? 'Inställningar' : 'Settings'];
+  };
+  async function openAppSettingsModal() {
+    menu(...settingsMenuPath());
+    await until("document.querySelector('.settings-modal')");
+  }
+  async function closeSettingsModal() {
+    await evaluate("document.querySelector('.settings-modal .codex-modal-actions button:last-child').click()");
+    await until("!document.querySelector('.settings-modal')");
+  }
+  async function setTheme(theme) {
+    await openAppSettingsModal();
+    const sv = await evaluate("document.querySelector('.settings-modal')?.lang === 'sv'");
+    const labels = {
+      System: 'System',
+      Paper: sv ? 'Papper' : 'Paper',
+      Night: sv ? 'Natt' : 'Night',
+      Light: sv ? 'Ljust' : 'Light'
+    };
+    const label = labels[theme] || theme;
+    await click(label);
+    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
+    await closeSettingsModal();
+  }
+  async function setAppLanguage(targetLang) {
+    await openAppSettingsModal();
+    await click(targetLang === 'sv' ? 'Svenska' : 'English');
+    await until(`document.querySelector('.settings-modal')?.lang === ${JSON.stringify(targetLang)}`);
+    await closeSettingsModal();
+  }
+  async function setLanguage(targetLang) {
+    if (await evaluate("Boolean(document.getElementById('codex-settings-btn')) && !document.getElementById('bookshelf-view').inert")) {
+      await evaluate("document.getElementById('codex-settings-btn').click()");
+      await until("document.querySelector('.settings-modal')");
+      await click(targetLang === 'sv' ? 'Svenska' : 'English');
+      await until(`document.documentElement.lang === ${JSON.stringify(targetLang)}`);
+      await closeSettingsModal();
+    } else {
+      await setAppLanguage(targetLang);
+    }
+  }
+
   const control = label => `[...document.querySelectorAll('button')].find(b => b.querySelector('.entity-list-name')?.textContent === ${JSON.stringify(label)} || b.textContent.trim() === ${JSON.stringify(label)})`;
   async function click(label) {
     const expression = control(label);
@@ -147,8 +193,13 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await clickAria(story);
     await until("document.querySelector('.codex-tab')");
   };
+  if (scenario.startsWith('phase9-')) {
+    await checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario.startsWith('phase8-')) {
-    await checkImages({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker });
+    await checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setPicker });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -158,7 +209,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario.startsWith('phase7-')) {
-    await checkTimelines({ scenario, evaluate, until, click, clickAria, menu, run, window, setDispatch });
+    await checkTimelines({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -168,12 +219,12 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario.startsWith('relationship-overview')) {
-    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, run, window });
+    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario === 'relationship-map') {
-    await checkRelationshipMap({ evaluate, until, click, clickAria, menu, run,
+    await checkRelationshipMap({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, run,
       command: (method, params) => window.webContents.debugger.sendCommand(method, params),
       resize: (width, height) => window.setSize(width, height) });
     assert.deepEqual(remoteRequests, []);
@@ -181,7 +232,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
   if (scenario === 'standalone') {
     await until("document.querySelector('.setup .location')");
-    if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
+    if (await evaluate("document.documentElement.lang === 'sv'")) await setAppLanguage('en');
     await click('Use this location');
     await clickAria('New Codex');
     await evaluate(`const name = document.querySelector('.codex-modal input');
@@ -201,8 +252,9 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
   if (scenario === 'isolation') {
     await until("document.querySelector('.codex-cover .tile')");
-    if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
+    if (await evaluate("document.documentElement.lang === 'sv'")) await setAppLanguage('en');
     await openStory();
+    if (await evaluate("document.documentElement.lang === 'sv'")) await setLanguage('en');
     await click('Characters');
     const first = await run('records');
     const foreign = first.entities.find(entity => entity.type === 'character');
@@ -305,11 +357,13 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await click('⇤ Bookshelf');
     await clickAria('Actions for Recovered story');
     await until("document.querySelector('.pop-menu')");
-    await click('Rename');
-    await evaluate(`const name = document.querySelector('.codex-modal input');
+    await click('Codex settings');
+    await until("document.querySelector('.settings-modal')");
+    await evaluate(`const name = document.querySelector('.settings-modal input[type="text"]');
       name.value = 'Renamed story'; name.dispatchEvent(new Event('input'))`);
     await click('Save');
     await until("document.querySelector('.codex-cover .tile')?.getAttribute('aria-label') === 'Renamed story'");
+    await closeSettingsModal();
     await clickAria('Actions for Renamed story');
     await until("document.querySelector('.pop-menu')");
     await click('Delete');
@@ -368,13 +422,13 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
   if (scenario === 'phase3') {
     await until("document.querySelector('.codex-cover .tile')");
-    await checkPhase3({ evaluate, until, click, clickAria, menu, run, resize: (width, height) => window.setSize(width, height) });
+    await checkPhase3({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, resize: (width, height) => window.setSize(width, height) });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario === 'phase2-finalization') {
     await until("document.querySelector('.codex-cover .tile')");
-    await checkFinalization({ evaluate, until, click, clickAria, menu, run, setDispatch,
+    await checkFinalization({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, setDispatch,
       command: (method, params) => window.webContents.debugger.sendCommand(method, params),
       portable: path.join(path.dirname(source), 'NEO Codex Library') });
     assert.deepEqual(remoteRequests, []);
@@ -382,7 +436,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
   if (scenario === 'phase2' || scenario === 'phase2-returning') {
     await until("document.querySelector('.codex-cover .tile')");
-    await checkWorkspace({ evaluate, until, click, clickAria, menu, run, returning: scenario === 'phase2-returning' });
+    await checkWorkspace({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, returning: scenario === 'phase2-returning' });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -390,7 +444,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   const portable = scenario === 'custom' ? custom : path.join(path.dirname(source), 'NEO Codex Library');
   if (scenario !== 'returning') {
     await until("document.querySelector('.setup h1')");
-    if (await evaluate("document.documentElement.lang === 'sv'")) menu('Visa', 'Gränssnittsspråk', 'English');
+    if (await evaluate("document.documentElement.lang === 'sv'")) await setAppLanguage('en');
     await until("document.documentElement.lang === 'en'");
     assert.equal(await evaluate("document.querySelector('.setup .location').textContent"),
       path.join(path.dirname(source), 'NEO Codex Library'));
@@ -419,26 +473,28 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
         .fill(path.join(path.dirname(source), 'NEO Codex Library')));
       menu('View', 'Refresh');
       await openStory();
+      if (await evaluate("document.documentElement.lang === 'sv'")) await setLanguage('en');
     }
   } else {
     await until("document.querySelector('.codex-cover .tile')");
     assert.equal(await evaluate("Boolean(document.querySelector('.setup'))"), false);
     assert.equal(await evaluate("document.documentElement.lang"), 'sv');
     assert.equal(await evaluate("getComputedStyle(document.body).backgroundColor"), 'rgb(239, 237, 232)');
-    menu('Visa', 'Gränssnittsspråk', 'English');
+    await setAppLanguage('en');
     await until("document.documentElement.lang === 'en'");
     await openStory();
+    if (await evaluate("document.documentElement.lang === 'sv'")) await setLanguage('en');
   }
 
   await click('Books');
   setPicker(async () => ({ canceled: false, filePaths: [source] }));
   if (scenario === 'custom') {
-    menu('File', 'Libraries');
-    await click('Locate this NEO Library…');
-    await until("document.querySelector('.codex-modal .btn-gold')");
-    await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
+    await openAppSettingsModal();
+    await click('Locate…');
+    await until("document.querySelectorAll('.codex-modal').length === 2");
+    await evaluate("document.querySelectorAll('.codex-modal')[1].querySelector('.btn-gold').click()");
     await until("document.querySelector('.codex-books canvas')");
-    await click('Done');
+    await closeSettingsModal();
   } else if (scenario !== 'returning') {
     await click('Open NEO Library…');
     await until("document.querySelector('.codex-books')?.textContent.includes('Associate books')");
@@ -492,15 +548,16 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   menu('View', 'Refresh');
   await until("document.getElementById('status').textContent === '' && document.querySelector('.codex-book-title')?.textContent === 'Natt över sjön' && !document.querySelector('.codex-tab')?.disabled");
 
-  menu('View', 'Theme', 'Night');
+  await setTheme('Night');
   await until("document.body.classList.contains('night') && !document.querySelector('.codex-tab')?.disabled");
-  menu('View', 'Theme', 'Light');
+  await setTheme('Light');
   await until("getComputedStyle(document.body).backgroundColor === 'rgb(239, 237, 232)' && !document.querySelector('.codex-tab')?.disabled");
-  menu('View', 'Interface language', 'Svenska');
+  await setAppLanguage('sv');
+  await setLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab').textContent === 'Karaktärer'");
   assert.equal((await run('shelf')).language, 'sv');
-  menu('Arkiv', 'Bibliotek');
-  await until("!document.getElementById('library-panel').hidden");
+  await openAppSettingsModal();
+  await closeSettingsModal();
   const profile = await realpath(process.env.NEO_CODEX_TEST_PROFILE);
   assert.equal(app.getName(), 'NEO Codex');
   assert.equal(app.getPath('userData'), profile);
@@ -511,13 +568,16 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', '.gitignore', 'books', 'library.json']);
 }
 
-async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, returning }) {
-  await until("document.documentElement.lang === 'sv'");
-  menu('Visa', 'Gränssnittsspråk', 'English');
-  await until("document.documentElement.lang === 'en'");
+async function checkWorkspace({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, returning }) {
+  if (await evaluate("document.documentElement.lang === 'sv'")) {
+    await setAppLanguage('en');
+    await until("document.documentElement.lang === 'en'");
+  }
   const open = async title => {
     await until(`document.querySelector('.tile[aria-label="${title}"]')`);
     await evaluate(`document.querySelector('.tile[aria-label="${title}"]').click()`);
+    await until("document.querySelector('.codex-tab')");
+    if (await evaluate("document.documentElement.lang === 'sv'")) await setLanguage('en');
     await click('Characters');
     await until("document.querySelector('.codex-sidebar')");
   };
@@ -599,7 +659,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
     await selectedName('North Harbour');
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(el => el.textContent)"),
       ['North Harbour', 'North Harbour’s']);
-    menu('View', 'Interface language', 'Svenska');
+    await setLanguage('sv');
     await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab[aria-selected=true]').textContent === 'Platser'");
     await clickAria('Ny plats');
     await until("document.querySelector('.entry-name-input')?.placeholder === 'Platsens namn'");
@@ -892,7 +952,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
     ['Night', 'body.night', '25, 25, 25', '35, 34, 33'],
     ['Light', 'body.light', '239, 237, 232', '251, 250, 247']
   ]) {
-    menu('View', 'Theme', theme);
+    await setTheme(theme);
     await until(`document.body.matches('${classes}') &&
       getComputedStyle(document.querySelector('.codex-detail-scroll')).backgroundColor === 'rgb(${wsRgb})'`);
     // Open reader briefly on Paper/Night/Light to verify manuscript paper styling
@@ -920,7 +980,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, run, re
     await selectedName('Åsa Öberg');
   }
 
-  menu('View', 'Interface language', 'Svenska');
+  await setLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.codex-tab').textContent === 'Karaktärer'");
   assert.ok(await evaluate("document.querySelector('.codex-detail').textContent.includes('Kopplade böcker')"));
   await click('Objekt');

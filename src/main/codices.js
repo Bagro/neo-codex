@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { bindingUuid, parseVersioned, uuid } from './records.js';
 import { fail } from './paths.js';
 
+const languages = new Set(['en', 'sv']);
 const map = (value, key, item) => value && typeof value === 'object' && !Array.isArray(value) &&
   Object.entries(value).every(([id, entry]) => key(id) && item(entry));
 export const storyName = value => typeof value === 'string' && value.trim().length > 0 && value.length <= 512 && !/[\r\n\x00]/u.test(value);
@@ -25,8 +26,9 @@ export function libraryData(raw) {
   const { codices, books, legacy } = value;
   const owner = id => uuid(id) && Object.hasOwn(codices, id);
   if (Object.keys(value).length !== 6 || !map(codices, uuid, item => item &&
-    storyName(item.name) && (item.deleted === undefined || item.deleted === true) &&
-    Object.keys(item).every(key => ['name', 'deleted', 'cover'].includes(key))) ||
+    storyName(item.name) && (item.language === undefined || languages.has(item.language)) &&
+    (item.deleted === undefined || item.deleted === true) &&
+    Object.keys(item).every(key => ['name', 'language', 'deleted', 'cover'].includes(key))) ||
     !map(books, bindingUuid, item => item && owner(item.owner) &&
       typeof item.active === 'boolean' && Object.keys(item).length === 2) ||
     !map(legacy, uuid, owner)) throw fail('malformed');
@@ -39,8 +41,8 @@ export function libraryData(raw) {
 export function libraryBytes({ id, sources, codices, books, legacy }) {
   const data = { version: codices ? 2 : 1, id, sources: [...sources].sort() };
   if (codices) {
-    data.codices = sorted(Object.fromEntries(Object.entries(codices).map(([id, { name, deleted, cover }]) =>
-      [id, { name, ...(deleted ? { deleted } : {}), ...(cover ? { cover: coverData(cover) } : {}) }])));
+    data.codices = sorted(Object.fromEntries(Object.entries(codices).map(([id, { name, language, deleted, cover }]) =>
+      [id, { name, ...(language ? { language } : {}), ...(deleted ? { deleted } : {}), ...(cover ? { cover: coverData(cover) } : {}) }])));
     data.books = sorted(Object.fromEntries(Object.entries(books).map(([id, { owner, active }]) =>
       [id, { owner, active }])));
     data.legacy = sorted(legacy);

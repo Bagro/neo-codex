@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-export async function checkFinalization({ evaluate, until, click, clickAria, menu, run, setDispatch, command, portable }) {
+export async function checkFinalization({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, setDispatch, command, portable }) {
   const nameInput = '.entry-name-input';
   const description = '.entry-description';
   const key = (selector, value, shift = false) => evaluate(`
@@ -23,9 +23,14 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
     await until("document.querySelector('.codex-modal')");
   };
 
-  menu('Visa', 'Gränssnittsspråk', 'English');
+  await setAppLanguage('en');
   await until("document.documentElement.lang === 'en'");
   await evaluate("document.querySelector('.tile[aria-label=\"Natt över sjön\"]').click()");
+  await until("document.querySelector('.codex-tab')");
+  if (await evaluate("document.documentElement.lang === 'sv'")) {
+    await setLanguage('en');
+    await until("document.documentElement.lang === 'en'");
+  }
   await click('Characters');
   await until("document.querySelector('.codex-sidebar')");
   await edit('.sidebar-search', '');
@@ -263,7 +268,7 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   await command('DOM.enable');
   await command('CSS.enable');
   for (const [theme, cssClass] of [['Paper', ''], ['Night', 'night'], ['Light', 'light']]) {
-    menu('View', 'Theme', theme);
+    await setTheme(theme);
     const applied = cssClass ? `document.body.classList.contains('${cssClass}')` :
       "!document.body.classList.contains('night') && !document.body.classList.contains('light')";
     await until(`(${applied}) && !document.querySelector('.codex-tab:disabled')`);

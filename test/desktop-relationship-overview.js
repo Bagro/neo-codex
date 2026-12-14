@@ -4,7 +4,7 @@ import path from 'node:path';
 import { pressPointer } from './desktop-pointer.js';
 import { measureRelationshipOverview } from './desktop-relationship-overview-measure.js';
 
-export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, run, window }) {
+export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window }) {
   const panel = "document.querySelector('.relationship-overview')";
   const viewport = panel + ".querySelector('.relationship-map-viewport')";
   const scene = panel + ".querySelector('.relationship-map-scene')";
@@ -202,18 +202,18 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   await clickAria('Reset view');
   assert.deepEqual(await state(), reset);
 
-  menu('View', 'Theme', 'Night');
+  await setTheme('Night');
   await until("document.body.classList.contains('night')");
   assert.deepEqual(await geometry(), baseline);
   await capture('overview-night.png');
-  menu('View', 'Theme', 'Light');
+  await setTheme('Light');
   await until("document.body.classList.contains('light')");
   assert.deepEqual(await geometry(), baseline);
-  menu('View', 'Interface language', 'Svenska');
+  await setAppLanguage('sv');
   await until("document.querySelector('#codex-tab-relationships').textContent === 'Relationer'");
   assert.match(await inspectAX(), /Ivo beskriver Mira som ”Mentor”\./u);
   await capture('overview-light-sv.png');
-  menu('Visa', 'Gränssnittsspråk', 'English');
+  await setAppLanguage('en');
   await until("document.documentElement.lang === 'en'");
 
   await evaluate(graphButton('Mira') + ".dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))");

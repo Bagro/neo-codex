@@ -17,7 +17,7 @@ const custom = path.join(root, 'Existing Codex Library');
 const migrationLibrary = path.join(root, 'Legacy Codex Library');
 const results = [];
 
-async function launch(scenario, localProfile = profile, verify = async () => {}) {
+async function launch(scenario, localProfile = profile, verify = async () => {}, extraEnv = {}) {
   console.log(`RUN  ${scenario}`);
   const child = spawn(process.env.NEO_CODEX_TEST_ELECTRON || require('electron'),
     [fileURLToPath(new URL('../', import.meta.url)), '--disable-background-networking'], {
@@ -28,7 +28,8 @@ async function launch(scenario, localProfile = profile, verify = async () => {})
         NEO_CODEX_TEST_PROFILE: localProfile,
         NEO_CODEX_TEST_DOCUMENTS: documents,
         NEO_CODEX_TEST_CUSTOM: custom,
-        NEO_CODEX_TEST_LEGACY: migrationLibrary
+        NEO_CODEX_TEST_LEGACY: migrationLibrary,
+        ...extraEnv
       },
       stdio: 'inherit'
     });
@@ -53,6 +54,52 @@ async function launch(scenario, localProfile = profile, verify = async () => {})
 
 try {
   await mkdir(documents);
+  const settingsProfile = path.join(root, 'settings-profile');
+  const remoteSettingsProfile = path.join(root, 'remote-settings-profile');
+  const settingsLibrary = path.join(root, 'Phase 9 Codex Library');
+  const mainSource = path.join(root, 'Main Novels');
+  const secondSource = path.join(root, 'Side Drafts');
+  await fixture(mainSource);
+  await mkdir(path.join(secondSource, 'book-side', 'chapters'), { recursive: true });
+  await writeFile(path.join(secondSource, 'book-side', 'book.json'), JSON.stringify({
+    id: 'book-side', title: 'Side Book', author: 'A. Writer', chapterOrder: ['ch-1']
+  }));
+  await writeFile(path.join(secondSource, 'book-side', 'chapters', 'ch-1.html'), '<p>Side story prose.</p>');
+  const mainSourceBefore = await tree(mainSource);
+  const secondSourceBefore = await tree(secondSource);
+  await mkdir(settingsProfile);
+  await mkdir(remoteSettingsProfile);
+  const settingsRun = await workspace(settingsProfile, documents, { standalone: true });
+  await settingsRun('chooseCodex', settingsLibrary);
+  await settingsRun('language', 'en');
+  const englishCodex = await settingsRun('changeCodex', null, 'English Codex', { language: 'en' });
+  const legacyCodex = await settingsRun('changeCodex', null, 'Legacy Codex');
+  await settingsRun('openStory', englishCodex);
+  await settingsRun('selectSource', mainSource);
+  await settingsRun('availableBooks');
+  await settingsRun('addBook', 'book-night');
+  await settingsRun('changeRecord', englishCodex, 'entities', null, null, {
+    type: 'character', name: 'Aria Stone', aliases: [], description: 'Detailed notes.\n'.repeat(80), bookIds: []
+  });
+  await settingsRun('changeRecord', englishCodex, 'entities', null, null, {
+    type: 'event', name: 'Harbour Bell', aliases: [], description: '', bookIds: [],
+    moment: { date: '1924-10-28' }, manuscriptIds: []
+  });
+  await settingsRun('closeStory');
+  const remoteRun = await workspace(remoteSettingsProfile, documents, { standalone: true });
+  await remoteRun('chooseCodex', settingsLibrary);
+  await remoteRun('openStory', legacyCodex);
+  await remoteRun('selectSource', secondSource);
+  await remoteRun('availableBooks');
+  await remoteRun('addBook', 'book-side');
+  await remoteRun('closeStory');
+  for (const scenario of ['phase9-settings', 'phase9-returning']) {
+    await launch(scenario, settingsProfile, async () => {
+      assert.deepEqual(await tree(mainSource), mainSourceBefore);
+      assert.deepEqual(await tree(secondSource), secondSourceBefore);
+    }, { NEO_CODEX_TEST_SECOND_SOURCE: secondSource });
+  }
+
   const imageProfile = path.join(root, 'images-profile');
   const imageLibrary = path.join(root, 'Image Codex Library');
   const imageSource = path.join(root, 'Phase 8 NEO Library');

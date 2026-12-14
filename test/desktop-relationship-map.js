@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { measureRelationshipMaps } from './desktop-relationship-map-measure.js';
 
-export async function checkRelationshipMap({ evaluate, until, click, clickAria, menu, run, command, resize }) {
+export async function checkRelationshipMap({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, run, command, resize }) {
   const panel = '.relationship-map';
   const hub = '.relationship-map-center';
   const viewport = '.relationship-map-viewport';
@@ -133,18 +133,18 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   const initialGeometry = await geometry();
   const background = () => evaluate(`getComputedStyle(${query(viewport)}).backgroundColor`);
   const paper = await background();
-  menu('View', 'Theme', 'Night');
+  await setTheme('Night');
   await until("document.body.classList.contains('night')");
   assert.equal(await background(), paper);
   assert.equal(await evaluate(noOverlap), true);
   assert.deepEqual(await geometry(), initialGeometry);
-  menu('View', 'Theme', 'Light');
+  await setTheme('Light');
   await until("document.body.classList.contains('light')");
   assert.notEqual(await background(), paper);
   assert.equal(await evaluate(noOverlap), true);
   assert.deepEqual(await geometry(), initialGeometry);
 
-  menu('View', 'Interface language', 'Svenska');
+  await setLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.relationship-map h2')?.textContent === 'Relationskarta'");
   assert.match(await text(panel), /Öppna posten/u);
   assert.match(await text(panel), /Posten saknas/u);
@@ -154,7 +154,7 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   assert.match(swedish.description, /Cartographer 01 beskriver North Harbour som/u);
   assert.match(swedish.description, /Relation utan beskrivning/u);
   assert.match((await accessibility(hub)).name, /^Vald post:/u);
-  menu('Visa', 'Gränssnittsspråk', 'English');
+  await setLanguage('en');
   await until("document.documentElement.lang === 'en'");
 
   resize(1060, 760);

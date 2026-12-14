@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-export async function checkPhase3({ evaluate, until, click, clickAria, menu, run, resize }) {
+export async function checkPhase3({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, resize }) {
   const selector = value => 'document.querySelector(' + JSON.stringify(value) + ')';
   const typeValue = (where, value, event = 'change') => evaluate(`(() => {
     const control = ${selector(where)};
@@ -23,10 +23,15 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   const timeInput = '.story-date-field input[type=time]';
 
   if (await evaluate("document.documentElement.lang === 'sv'")) {
-    menu('Visa', 'Gränssnittsspråk', 'English');
+    await setAppLanguage('en');
     await until("document.documentElement.lang === 'en'");
   }
   await press("[...document.querySelectorAll('.book-card')].find(item => item.textContent.includes('Natt över sjön'))?.querySelector('.tile')");
+  await until("document.querySelector('.codex-tab')");
+  if (await evaluate("document.documentElement.lang === 'sv'")) {
+    await setLanguage('en');
+    await until("document.documentElement.lang === 'en'");
+  }
   await click('Characters');
   await until("document.querySelector('.codex-sidebar')");
   await clickAria('New character');
@@ -219,12 +224,12 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, run
   for (const [theme, cssClass, background] of [
     ['Paper', '', 'rgb(25, 25, 25)'], ['Night', 'night', 'rgb(25, 25, 25)'], ['Light', 'light', 'rgb(239, 237, 232)']
   ]) {
-    menu('View', 'Theme', theme);
+    await setTheme(theme);
     await until(cssClass ? `document.body.classList.contains('${cssClass}') && document.querySelector('.story-panel')`
       : "!document.body.classList.contains('night') && !document.body.classList.contains('light') && document.querySelector('.story-panel')");
     await until(`getComputedStyle(document.body).backgroundColor === ${JSON.stringify(background)}`);
   }
-  menu('View', 'Interface language', 'Svenska');
+  await setLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.story-panel h2')?.textContent === 'Tidslinje'");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
     ['Karaktärer', 'Platser', 'Objekt', 'Händelser', 'Relationer', 'Tidslinje', 'Böcker']);

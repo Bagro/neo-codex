@@ -1,0 +1,372 @@
+import assert from 'node:assert/strict';
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { Menu, nativeTheme } from 'electron';
+
+export async function checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker }) {
+  const debug = window.webContents.debugger;
+  await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
+    for (const type of ['keyDown', 'keyUp']) {
+      await debug.sendCommand('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode, modifiers });
+    }
+  };
+  const profile = process.env.NEO_CODEX_TEST_PROFILE;
+  const settingsPath = path.join(profile, 'settings.json');
+  const readSettings = async () => JSON.parse(await readFile(settingsPath, 'utf8'));
+  const jq = selector => `document.querySelector(${JSON.stringify(selector)})`;
+  const shot = async file => {
+    const directory = process.env.NEO_CODEX_TEST_SCREENSHOTS;
+    if (!directory) return;
+    await mkdir(directory, { recursive: true });
+    await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+    const capture = await window.webContents.capturePage();
+    assert.ok(!capture.isEmpty());
+    await writeFile(path.join(directory, 'phase9-' + file + '.png'), capture.toPNG());
+  };
+  const settingsMenuPath = () => {
+    const sv = Menu.getApplicationMenu().items.some(item => item.label === 'Visa');
+    if (process.platform === 'darwin') return ['NEO Codex', sv ? 'Inställningar' : 'Settings'];
+    return [sv ? 'Redigera' : 'Edit', sv ? 'Inställningar' : 'Settings'];
+  };
+  const openAppViaMenu = async () => {
+    menu(...settingsMenuPath());
+    await until(jq('.settings-modal'));
+  };
+  const closeModal = async () => {
+    await press('Escape', 'Escape', 27);
+    await until(`!${jq('.settings-modal')}`);
+  };
+
+  if (scenario === 'phase9-returning') {
+    await until(jq('.codex-tile[aria-label="Copper Coast Revised"]'));
+    assert.equal(await evaluate('document.documentElement.lang'), 'sv');
+    const saved = await readSettings();
+    assert.equal(saved.theme, 'system');
+    assert.equal(saved.language, 'sv');
+
+    // Open English Codex while app language is Swedish.
+    await clickAria('Copper Coast Revised');
+    await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
+    await until(`${jq('.codex-book-title')}?.textContent === 'Copper Coast Revised'`);
+    await openAppViaMenu();
+    assert.equal(await evaluate(`${jq('.settings-modal')}.lang`), 'sv');
+    assert.equal(await evaluate(`${jq('.settings-modal h2')}.textContent`), 'Inställningar');
+    assert.equal(await evaluate(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed')`), 'true');
+    await closeModal();
+
+    // Return to bookshelf -> restores Swedish app language.
+    await click('⇤ Bookshelf');
+    await until("document.documentElement.lang === 'sv' && document.querySelector('#shelf-settings').textContent.includes('Inställningar')");
+
+    // Open Svensk Kodex -> Swedish; open Legacy Codex -> inherits Swedish app language.
+    await clickAria('Svensk Kodex');
+    await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+    await click('⇤ Bokhylla');
+    await until(jq('.codex-tile[aria-label="Legacy Codex"]'));
+    await clickAria('Legacy Codex');
+    await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+    await click('⇤ Bokhylla');
+    await until(jq('.codex-tile[aria-label="Copper Coast Revised"]'));
+    await until(`${jq('.codex-tile[aria-label="Copper Coast Revised"]')}?.parentElement.classList.contains('has-custom-cover')`);
+    return;
+  }
+
+  // phase9-settings
+  await until(jq('.codex-tile[aria-label="English Codex"]'));
+  assert.equal(await evaluate("Boolean(document.getElementById('library-panel'))"), false);
+
+  // Verify native menu structure and absence of obsolete Libraries / View->Theme / View->Language items.
+  const topMenus = Menu.getApplicationMenu().items;
+  assert.equal(topMenus.find(item => item.label === 'File')?.submenu.items.some(item => item.label === 'Libraries'), false);
+  const viewItems = topMenus.find(item => item.label === 'View')?.submenu.items || [];
+  assert.equal(viewItems.some(item => item.label === 'Theme' || item.label === 'Interface language'), false);
+  if (process.platform === 'darwin') {
+    const appMenu = topMenus[0];
+    assert.equal(appMenu.label, 'NEO Codex');
+    const settingsItem = appMenu.submenu.items.find(item => item.label === 'Settings');
+    assert.equal(settingsItem?.accelerator, 'CmdOrCtrl+,');
+    assert.equal(topMenus.find(item => item.label === 'Edit')?.submenu.items.some(item => item.label === 'Settings'), false);
+  } else {
+    const editMenu = topMenus.find(item => item.label === 'Edit');
+    assert.equal(editMenu?.submenu.items.find(item => item.label === 'Settings')?.accelerator, 'CmdOrCtrl+,');
+  }
+  assert.equal(nativeTheme.listenerCount('updated'), 1);
+
+  // Default theme is System; test live OS light/dark updates while Settings is open.
+  await evaluate("document.getElementById('shelf-settings').focus()");
+  await evaluate("document.getElementById('shelf-settings').click()");
+  await until(jq('.settings-modal'));
+  assert.deepEqual(
+    await evaluate("[...document.querySelectorAll('.settings-modal .settings-section-title')].map(el => el.textContent)"),
+    ['General', 'Appearance', 'Libraries']
+  );
+  assert.equal(await evaluate("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed')"), 'true');
+
+  const previousThemeSource = nativeTheme.themeSource;
+  try {
+    nativeTheme.themeSource = 'dark';
+    await until("document.body.classList.contains('night') && document.querySelector('.settings-modal').textContent.includes('(Night)')");
+    nativeTheme.themeSource = 'light';
+    await until("document.body.classList.contains('light') && document.querySelector('.settings-modal').textContent.includes('(Light)')");
+  } finally {
+    nativeTheme.themeSource = previousThemeSource;
+  }
+
+  // Switch explicit themes without leaving Settings.
+  await click('Paper');
+  await until("!document.body.classList.contains('night') && !document.body.classList.contains('light')");
+  await shot('app-settings-paper');
+  await click('Night');
+  await until("document.body.classList.contains('night')");
+  await shot('app-settings-night');
+  await click('Light');
+  await until("document.body.classList.contains('light')");
+  await shot('app-settings-light');
+  await click('System');
+  await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System').getAttribute('aria-pressed') === 'true'");
+  assert.equal((await readSettings()).theme, 'system');
+
+  // Verify meaningful NEO source names, locations, and error handling for invalid Codex Library choice.
+  const modalText = await evaluate(`${jq('.settings-modal')}.textContent`);
+  assert.match(modalText, /Main Novels/u);
+  assert.match(modalText, /Natt över sjön/u);
+  assert.match(modalText, /Side Book/u);
+  assert.match(modalText, /Not located on this computer/u);
+  assert.doesNotMatch(modalText, /Source library 1/u);
+
+  const nonemptyDir = path.join(path.dirname(profile), 'nonempty-dir');
+  await mkdir(nonemptyDir, { recursive: true });
+  await writeFile(path.join(nonemptyDir, 'keep.txt'), 'keep');
+  setPicker(async () => ({ canceled: false, filePaths: [nonemptyDir] }));
+  await click('Choose Codex Library…');
+  await until(`${jq('.settings-modal .settings-feedback')}?.textContent.includes('empty folder')`);
+
+  // Escape closes Application Settings and restores focus to #shelf-settings.
+  await closeModal();
+  assert.equal(await evaluate("document.activeElement.id"), 'shelf-settings');
+
+  // Switch Application language to Swedish -> create new Codex -> defaults to Swedish!
+  await openAppViaMenu();
+  await click('Svenska');
+  await until(`${jq('.settings-modal')}?.lang === 'sv'`);
+  await closeModal();
+  assert.equal(await evaluate("document.documentElement.lang"), 'sv');
+  await clickAria('Ny Codex');
+  await until(jq('.codex-modal input'));
+  await evaluate(`(() => { const input = document.querySelector('.codex-modal input');
+    input.value = 'Svensk Kodex'; input.dispatchEvent(new Event('input')); })()`);
+  await click('Spara');
+  await until("document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+  assert.equal(await evaluate("document.documentElement.lang"), 'sv');
+  assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'Visa'));
+  await click('⇤ Bokhylla');
+  await until(jq('.codex-tile[aria-label="English Codex"]'));
+
+  // Open English Codex while appLanguage is Swedish -> activates English workspace & native menus!
+  await clickAria('English Codex');
+  await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
+  assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'View'));
+  await click('Timeline');
+  await until(`${jq('.story-day h3')}?.textContent.includes('Oct 28, 1924')`);
+
+  // Open Global Settings while inside English Codex -> Global Settings remains in Swedish!
+  await evaluate("document.getElementById('app-settings-btn').focus(); document.getElementById('app-settings-btn').click()");
+  await until(jq('.settings-modal'));
+  assert.equal(await evaluate(`${jq('.settings-modal')}.lang`), 'sv');
+  assert.equal(await evaluate(`${jq('.settings-modal h2')}.textContent`), 'Inställningar');
+
+  // Changing Application language inside Global Settings does NOT override English Codex!
+  await click('English');
+  await until(`${jq('.settings-modal')}.lang === 'en'`);
+  assert.equal(await evaluate("document.documentElement.lang"), 'en');
+  assert.equal(await evaluate("document.querySelector('#codex-tab-character').textContent"), 'Characters');
+  await click('Svenska');
+  await until(`${jq('.settings-modal')}.lang === 'sv'`);
+
+  // Locate unmapped Side NEO Library from within active Codex workspace, then switch active back to Main Novels.
+  const secondSource = process.env.NEO_CODEX_TEST_SECOND_SOURCE;
+  setPicker(async () => ({ canceled: false, filePaths: [secondSource] }));
+  await clickAria('Hitta Side Book…');
+  await until("document.querySelectorAll('.codex-modal').length === 2");
+  await evaluate("document.querySelectorAll('.codex-modal')[1].querySelector('.btn-gold').click()");
+  await until(`${jq('.settings-modal')}.textContent.includes(${JSON.stringify(secondSource)})`);
+  await clickAria('Aktivera Main Novels');
+  await until("!document.querySelector('.settings-modal button[aria-label=\"Aktivera Main Novels\"]')");
+  await closeModal();
+  assert.equal(await evaluate("document.activeElement.id"), 'app-settings-btn');
+
+  // Select Aria Stone, scroll detail, edit description (unsaved draft), and verify theme switching preserves everything.
+  await click('Characters');
+  await click('Aria Stone');
+  await until(`${jq('.entry-name-input')}?.value === 'Aria Stone'`);
+  await until("document.querySelector('.codex-detail-scroll').scrollHeight > document.querySelector('.codex-detail-scroll').clientHeight + 100");
+  await evaluate(`(() => {
+    const desc = document.querySelector('.entry-description');
+    desc.value = desc.value + 'Unsaved draft note';
+    desc.dispatchEvent(new Event('input'));
+    const scroller = document.querySelector('.codex-detail-scroll');
+    scroller.scrollTop = 140;
+    scroller.dispatchEvent(new Event('scroll'));
+  })()`);
+  const expectedDesc = await evaluate("document.querySelector('.entry-description').value");
+  assert.ok(expectedDesc.endsWith('Unsaved draft note'));
+  const beforeScroll = await evaluate("document.querySelector('.codex-detail-scroll').scrollTop");
+  assert.ok(beforeScroll > 0);
+
+  for (const themeLabel of ['Papper', 'Natt', 'Ljust', 'System']) {
+    await openAppViaMenu();
+    await click(themeLabel);
+    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(themeLabel)})?.getAttribute('aria-pressed') === 'true'`);
+    await closeModal();
+    assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
+    assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll);
+  }
+
+  // Open Codex Settings from workspace while unsaved draft & scroll exist.
+  await evaluate("document.getElementById('codex-settings-btn').focus(); document.getElementById('codex-settings-btn').click()");
+  await until(jq('.settings-modal'));
+  assert.equal(await evaluate(`${jq('.settings-modal')}.textContent.includes('Delete Codex')`), false);
+
+  // Rename Codex in place -> updates topbar without losing Aria Stone's draft or scroll!
+  await evaluate(`(() => { const input = document.querySelector('.settings-modal input[type="text"]');
+    input.value = 'Copper Coast Revised'; input.dispatchEvent(new Event('input')); })()`);
+  await click('Save');
+  await until(`${jq('.codex-book-title')}?.textContent === 'Copper Coast Revised'`);
+  assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
+  assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll);
+
+  // Add and configure custom cover inside active Codex workspace!
+  const coverImage = path.join(profile, 'synthetic-cover.png');
+  const encodedCover = await evaluate(`(async () => {
+    const canvas = new OffscreenCanvas(440, 640);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#253948';
+    ctx.fillRect(0, 0, 440, 640);
+    ctx.fillStyle = '#c9a86a';
+    ctx.beginPath();
+    ctx.arc(220, 220, 80, 0, Math.PI * 2);
+    ctx.fill();
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    return new Uint8Array(await blob.arrayBuffer()).toBase64();
+  })()`);
+  await writeFile(coverImage, Buffer.from(encodedCover, 'base64'));
+  setPicker(async () => ({ canceled: false, filePaths: [coverImage] }));
+  await click('Add cover image');
+  await until(`${jq('.codex-settings-cover-preview .codex-cover-image')}?.naturalWidth > 0`);
+  const iconBox = "[...document.querySelectorAll('.settings-modal .settings-check')].find(l => l.textContent === 'Show book icon').querySelector('input')";
+  await evaluate(`(${iconBox}).click()`);
+  await until(`(${iconBox})?.checked === true && !(${iconBox})?.disabled`);
+
+  // Switch Codex language to Svenska -> updates workspace, menus, and Codex Settings immediately while keeping draft & scroll!
+  await click('Svenska');
+  await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+  await shot('codex-settings-sv');
+  assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
+  assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll);
+  assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'Visa'));
+  await closeModal();
+  assert.equal(await evaluate("document.activeElement.id"), 'codex-settings-btn');
+
+  // Verify Swedish date formatting in Timeline, then switch Codex back to English.
+  await click('Tidslinje');
+  await until(`${jq('.story-day h3')}?.textContent.includes('okt.')`);
+  await evaluate("document.getElementById('codex-settings-btn').click()");
+  await until(jq('.settings-modal'));
+  await click('English');
+  await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
+  await shot('codex-settings-en');
+
+  // Revision conflict detection inside Codex Settings preserves draftName and supports Refresh.
+  const { stories } = await run('shelf');
+  const other = stories.find(item => item.title === 'Svensk Kodex');
+  await evaluate(`(() => { const input = document.querySelector('.settings-modal input[type="text"]');
+    input.value = 'Conflicted Rename'; input.dispatchEvent(new Event('input')); })()`);
+  await run('changeCodex', other.id, 'Svensk Kodex Updated');
+  await click('Save');
+  await until(`${jq('.settings-modal .settings-feedback')}?.textContent.includes('changed during this operation')`);
+  assert.equal(await evaluate("document.querySelector('.settings-modal input[type=\"text\"]').value"), 'Conflicted Rename');
+  await click('Refresh');
+  await until(`!${jq('.settings-modal .settings-feedback')} && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')`);
+  await closeModal();
+  await run('changeCodex', other.id, 'Svensk Kodex');
+
+  // Responsive check at narrow window size (440x720).
+  window.setSize(440, 720);
+  await until('window.innerWidth <= 460');
+  assert.ok(await evaluate("document.getElementById('codex-settings-btn').getBoundingClientRect().width > 0"));
+  assert.ok(await evaluate("document.getElementById('app-settings-btn').getBoundingClientRect().width > 0"));
+  await openAppViaMenu();
+  assert.equal(await evaluate("document.querySelector('.settings-modal').scrollWidth <= document.querySelector('.settings-modal').clientWidth + 1"), true);
+  await closeModal();
+  window.setSize(1060, 760);
+  await until('window.innerWidth >= 1000');
+
+  // Verify unsaved-edit safeguard when attempting Choose Codex Library from inside workspace.
+  await click('Characters');
+  await clickAria('New character');
+  await evaluate(`(() => { const input = document.querySelector('.entry-name-input');
+    input.value = 'Unsaved Char'; input.dispatchEvent(new Event('input')); })()`);
+  await openAppViaMenu();
+  await click('Välj Codex-bibliotek…');
+  await until("document.querySelectorAll('.codex-modal').length === 2");
+  await evaluate("document.querySelectorAll('.codex-modal')[1].querySelector('.btn-quiet').click()");
+  await until("document.querySelectorAll('.codex-modal').length === 1");
+  await closeModal();
+  assert.equal(await evaluate("document.querySelector('.entry-name-input').value"), 'Unsaved Char');
+  await click('Cancel');
+  await until("document.querySelector('.codex-modal .btn-danger')");
+  await evaluate("document.querySelector('.codex-modal .btn-danger').click()");
+  await until("!document.querySelector('.codex-modal')");
+
+  // Return to Bookshelf -> restores Swedish app language; verify Legacy Codex fallback and bookshelf menu separation.
+  await click('⇤ Bookshelf');
+  await until("document.documentElement.lang === 'sv'");
+  await until(`${jq('.codex-tile[aria-label="Copper Coast Revised"]')}?.parentElement.classList.contains('has-custom-cover')`);
+  await clickAria('Åtgärder för Copper Coast Revised');
+  await until(jq('.pop-menu'));
+  assert.deepEqual(
+    await evaluate("[...document.querySelectorAll('.pop-menu button')].map(b => b.textContent)"),
+    ['Kodexinställningar', 'Ta bort']
+  );
+  await press('Escape', 'Escape', 27);
+  await until(`!${jq('.pop-menu')}`);
+
+  await clickAria('Legacy Codex');
+  await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+  await openAppViaMenu();
+  await click('English');
+  await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
+  await click('Svenska');
+  await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+  await closeModal();
+  await click('⇤ Bokhylla');
+  await until(jq('.codex-tile[aria-label="Copper Coast Revised"]'));
+
+  // Capture bookshelf in Swedish under Paper and Light for Phase 9 inspection, then restore System.
+  await openAppViaMenu();
+  await click('Papper');
+  await until("!document.body.classList.contains('night') && !document.body.classList.contains('light') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+  await shot('bookshelf-paper-sv');
+  await openAppViaMenu();
+  await click('Ljust');
+  await until("document.body.classList.contains('light') && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+  await shot('bookshelf-light-sv');
+  await openAppViaMenu();
+  await click('System');
+  await until("[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === 'System')?.getAttribute('aria-pressed') === 'true' && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')");
+  await closeModal();
+
+  // Check library.json stays clean LF JSON with expected per-codex languages.
+  const { codex: libraryRoot } = await readSettings();
+  const libRaw = await readFile(path.join(libraryRoot, 'library.json'));
+  assert.ok(!libRaw.includes('\r'));
+  const lib = JSON.parse(libRaw);
+  const byName = Object.fromEntries(Object.values(lib.codices).map(item => [item.name, item]));
+  assert.equal(byName['Copper Coast Revised'].language, 'en');
+  assert.equal(byName['Svensk Kodex'].language, 'sv');
+  assert.equal(byName['Legacy Codex'].language, undefined);
+  assert.ok((await readdir(path.join(libraryRoot, 'images'))).length >= 1);
+}
