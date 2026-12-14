@@ -20,6 +20,8 @@ Phase 6 is complete. The owner approved the Codex-wide Relationships tab and sha
 
 Phase 7 is complete. The owner approved custom timelines, parallel comparison and standalone event planning after the independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. [Phase 7 verification and screenshots](docs/phase-7-verification.md) · [Roadmap](docs/roadmap.md#phase-8--optional-reference-images)
 
+Phase 8 adds optional entity reference images and per-Codex covers. The owner authorized implementation on December 14, 2026. Hands-on owner evaluation is pending. [Phase 8 evaluation](docs/phase-8-verification.md)
+
 ## Install locally
 
 Build from a checkout. Builds need access to the npm registry and GitHub Releases. After installation, the app runs offline from Applications or the system package. Both development and installed builds use the same local `neo-codex` profile, so existing library locations and workspace preferences carry over.
@@ -129,6 +131,14 @@ Open **Timeline** in any Codex. **Main Timeline** contains the Codex chronology 
 
 Open **Compare timelines** and choose the tracks to show. Use the date field or **Find entry** to navigate, and use the slider, horizontal scroll or arrow keys on the chart to pan. Cluster buttons show entries crowded together. Dashed connectors identify shared entries. Undated entries are grouped below the tracks. [Phase 7 evaluation and screenshots](docs/phase-7-verification.md)
 
+### Add a reference image or Codex cover
+
+Open a saved Character, Location or Object and use **⋯ → Add image**. The image appears below the description. Click it or focus it and press Enter or Space to open a larger preview. Press Escape or choose **Close** to return. The same menu replaces or removes the image. When an image is unavailable, you can retry after synchronization or replace or remove it from the menu.
+
+Use **⋯ → Add cover image** on a Codex bookshelf card. The cover initially shows the Codex name and hides the book icon. Toggle **Show Codex name** and **Show book icon** independently in the same menu. The card retains its book count and exposes its name on hover and to assistive technology. **Remove cover image** restores the generated cover.
+
+Import a local, still JPEG, PNG or WebP up to 20 MiB, 8,192 pixels per side and 24 megapixels. NEO Codex stores an optimized WebP in the portable library. Synchronize or back up the `images/` directory along with the JSON records. [Image storage and recovery](docs/architecture.md#managed-images) · [Evaluation checklist and screenshots](docs/phase-8-verification.md)
+
 ### Run checks
 
 ```sh
@@ -136,7 +146,7 @@ npm test
 npm run test:desktop
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Phase 8 checks image formats, optimization, ownership, failure recovery, workspace and shelf interactions, restart persistence and orderly close with an image import in progress. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
@@ -152,6 +162,7 @@ New Codex libraries get the following root `.gitignore` rules when no file exist
 /relationships/.codex-publish-*.tmp
 /manuscript/.codex-publish-*.tmp
 /timelines/.codex-publish-*.tmp
+/images/.codex-publish-*.tmp
 ```
 
 If a publication file is already tracked, remove its exact verified path from the Git index with `git rm --cached -- <path>`. This leaves the file on disk for any active or recoverable publication. The ignore rules apply once the path leaves the index.

@@ -1,10 +1,11 @@
 # Agent handoff
 
+**Phase 8 was authorized on December 14, 2026.** Optional entity images and custom Codex covers are implemented. macOS arm64 passed 76 unit tests and 28 Electron scenarios. Both audits match Phase 7, with 11 moderate development-only packaging findings and zero production vulnerabilities. Representative screenshots were inspected across Paper, Night and Light, and English and Swedish. The owner evaluation is next. [Architecture](../docs/architecture.md#managed-images) · [Phase 8 verification](../docs/phase-8-verification.md)
+
 **Phase 7 is complete.** The owner approved it after the independent targeted re-review of `187098d` returned **APPROVED** with no remaining blocking defects. The verified baseline was 69 passing unit tests, 26 passing Electron desktop scenarios, 11 moderate development-only packaging vulnerabilities and zero production dependency vulnerabilities. [Phase 7 verification and owner acceptance](../docs/phase-7-verification.md#targeted-re-review-and-owner-acceptance)
 
 - Remaining checks cover system-initiated shutdown, native CachyOS and Windows acceptance, and manual screen-reader testing. The verification record describes the unresponsive renderer and sequential draft-discard observations and the unresolved cause of the intermittent manuscript preference restoration failure. [Limits and open checks](../docs/phase-7-verification.md#limits-and-open-checks)
 - NEO Codex is public on GitHub. The owner requested a local documentation-only closure commit and retains responsibility for publication. [GitHub](https://github.com/Bagro/neo-codex)
-- The next decision is the Phase 8 product requirements for optional reference images. Begin Phase 8 only after discussing those requirements with the owner and obtaining explicit authorization. Phase 9 per-Codex language requirements are also pending. [Roadmap](../docs/roadmap.md#phase-8--optional-reference-images)
 
 **Phase 6 is complete.** The owner approved closure after the independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The benchmark and limitations now reflect the shared endpoint-label adjustment. [Verification and screenshots](../docs/phase-6-verification.md)
 

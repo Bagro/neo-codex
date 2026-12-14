@@ -54,9 +54,9 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 8 · Optional reference images
 
-The owner requested optional reference images for Characters, Locations and Objects. Images are entirely optional. Entity views show no placeholder and reserve no space when an entity has no image.
+The owner approved the detailed requirements and explicitly authorized implementation on December 14, 2026, following the Phase 7 closure in `55e4abf`. Add one optional reference image to Characters, Locations and Objects, and one optional custom cover per Codex with independent title and icon visibility. Use locally optimized and portable WebP images. Preserve the existing appearance for records with no image.
 
-Detailed product requirements are pending. Phase 8 may begin only after those requirements have been discussed and explicitly authorized by the owner.
+Implementation stops for owner evaluation. [Architecture](architecture.md#managed-images) · [Phase 8 verification and evaluation](phase-8-verification.md)
 
 ## Phase 9 · Per-Codex language
 
