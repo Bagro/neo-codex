@@ -53,6 +53,34 @@ async function launch(scenario, localProfile = profile, verify = async () => {})
 
 try {
   await mkdir(documents);
+  const imageProfile = path.join(root, 'images-profile');
+  const imageLibrary = path.join(root, 'Image Codex Library');
+  const imageSource = path.join(root, 'Phase 8 NEO Library');
+  await fixture(imageSource);
+  const imageSourceBefore = await tree(imageSource);
+  await mkdir(imageProfile);
+  const imageRun = await workspace(imageProfile, documents, { standalone: true });
+  await imageRun('chooseCodex', imageLibrary);
+  await imageRun('language', 'en');
+  const imageCodex = await imageRun('changeCodex', null, 'Copper Coast');
+  await imageRun('changeCodex', null, 'Default Stories');
+  await imageRun('changeCodex', null, 'Midnight Archive');
+  await imageRun('openStory', imageCodex);
+  await imageRun('selectSource', imageSource);
+  await imageRun('availableBooks');
+  await imageRun('addBook', 'book-night');
+  for (const [type, name, description] of [
+    ['character', 'Mira Vale', 'Mira charts the coastline from the old signal station. She keeps a journal of tides and writes a weather report before each voyage.'],
+    ['location', 'Copper Inlet', 'The inlet opens between two low ridges. At dusk the pilot boats follow the last strip of sunlight into the harbour.'],
+    ['object', 'Signal Lantern', 'A brass lantern with a weathered handle. The glass is tinted ochre so its signal stands out from nearby lights.']
+  ]) {
+    await imageRun('changeRecord', imageCodex, 'entities', null, null,
+      { type, name, aliases: [], description, bookIds: [] });
+  }
+  for (const scenario of ['phase8-images', 'phase8-returning']) {
+    await launch(scenario, imageProfile, async () => assert.deepEqual(await tree(imageSource), imageSourceBefore));
+  }
+
   const planningLibrary = path.join(root, 'Planning Codex Library');
   const planningProfile = path.join(root, 'planning-profile');
   const planning = await openStore(planningLibrary, () => [], { standalone: true });

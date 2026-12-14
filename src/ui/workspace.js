@@ -570,15 +570,16 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     if (layout) layout.inert = true;
     setStatus(t('loading'));
     try {
-      await saveQueue.run(async () => {
+      const cleanup = await saveQueue.run(async () => {
         if (loadError) return;
         if (libraryId !== catalog.libraryId) throw new Error('conflict');
-        const id = await invoke('changeRecord', libraryId, collection,
+        const result = await invoke('changeRecord', libraryId, collection,
           existing?.id ?? null, existing?.revision ?? null, fields);
-        done(id);
+        done(result?.id ?? result);
         await loadCatalog({ afterWrite: true });
+        return result?.cleanup;
       });
-      setStatus('');
+      setStatus(cleanup ? t('imageCleanup', { file: cleanup }) : '');
     } catch (error) {
       setStatus(t(error.message));
     } finally {
@@ -1383,6 +1384,94 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     if (current()) drawOccurrences();
   }
 
+  async function changeReferenceImage(entity, action) {
+    if (writing || loadError || draft?.id !== entity.id) return;
+    const target = draft;
+    const layout = document.querySelector('.codex-layout');
+    writing = true;
+    if (layout) layout.inert = true;
+    try {
+      if (!await flushEntitySave() || draft !== target) return;
+      await saveQueue.run(async () => {
+        const result = await invoke('changeImage', libraryId, codex.id, target.id, target.base.revision, action);
+        if (!result) return;
+        target.base = result.record;
+        await loadCatalog({ afterWrite: true });
+        setStatus(result.cleanup ? t('imageCleanup', { file: result.cleanup }) : '');
+      });
+    } catch (error) {
+      if (error.message === 'conflict') await refreshCatalog();
+      setStatus(t(error.message) + (error.details?.cleanup
+        ? ' ' + t('imageCleanup', { file: error.details.cleanup }) : ''));
+    } finally {
+      writing = false;
+      if (layout) layout.inert = false;
+      redraw();
+      if (isVisible() && !document.getElementById('bookshelf-view').inert) {
+        document.querySelector('.entry-menu-btn')?.focus({ preventScroll: true });
+      }
+    }
+  }
+
+  function referenceImage(entity) {
+    const section = node('div', '', 'entry-reference-image');
+    section.hidden = true;
+    const label = t('imagePreview');
+    const image = node('img');
+    image.alt = '';
+    const preview = button('', () => {
+      const { modal, close } = openWorkspaceModal(node, label, {
+        fallbackFocus: () => document.querySelector('.entry-reference-image button')
+      });
+      modal.classList.add('image-preview');
+      const enlarged = node('img');
+      enlarged.alt = t('imagePreviewAlt', { name: entity.name });
+      enlarged.src = image.src;
+      const longest = Math.max(image.naturalWidth, image.naturalHeight);
+      if (longest < 320) enlarged.width = Math.round(image.naturalWidth * 320 / longest);
+      const done = button(t('close'), () => close(), 'btn-quiet');
+      modal.append(enlarged, done);
+      done.focus();
+    }, 'reference-image-trigger');
+    preview.setAttribute('aria-label', label);
+    preview.append(image);
+    section.append(preview);
+
+    let retrying = false;
+    const unavailable = () => {
+      if (!section.isConnected) return;
+      const retry = button(t('retry'), () => {
+        retrying = true;
+        section.hidden = true;
+        section.replaceChildren(preview);
+        void load();
+      }, 'quiet-action');
+      section.replaceChildren(node('span', t('imageUnavailable')), retry);
+      section.hidden = false;
+      if (retrying && document.activeElement === document.body) retry.focus({ preventScroll: true });
+      retrying = false;
+    };
+    image.addEventListener('load', () => {
+      section.hidden = false;
+      if (retrying && document.activeElement === document.body) preview.focus({ preventScroll: true });
+      retrying = false;
+    });
+    image.addEventListener('error', unavailable);
+    const load = async () => {
+      try {
+        const src = await invoke('managedImage', libraryId, codex.id, entity.id, entity.imageId);
+        if (section.isConnected) {
+          image.removeAttribute('src');
+          image.src = src;
+        }
+      } catch {
+        unavailable();
+      }
+    };
+    void load();
+    return section;
+  }
+
   function detail(entity) {
     const scroller = node('div', '', 'codex-detail-scroll');
     const panel = node('article', '', 'codex-detail');
@@ -1449,10 +1538,14 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     } else if (entity) {
       const moreBtn = button('⋯', async event => {
         const chosen = await openMenuAt(event, [
-          ...(entity.type === 'event' && story.canAddEvent(entity) ? [{ label: t('timelineAddTo'), value: 'timeline' }] : []),
+          ...(entity.type === 'event'
+            ? (story.canAddEvent(entity) ? [{ label: t('timelineAddTo'), value: 'timeline' }] : [])
+            : [{ label: t(entity.imageId ? 'replaceImage' : 'addImage'), value: 'import' },
+                ...(entity.imageId ? [{ label: t('removeImage'), value: 'remove' }] : []), '-']),
           { label: t('deleteEntity'), value: 'delete', danger: true }
         ], entity.name);
         if (chosen === 'timeline') story.addEvent(entity);
+        if (['import', 'remove'].includes(chosen)) await changeReferenceImage(entity, chosen);
         if (chosen === 'delete') {
           await saveQueue.idle();
           if (draft?.id !== entity.id || loadError) return;
@@ -1554,6 +1647,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     });
 
     if (entity && draft.id) {
+      if (entity.imageId) panel.append(referenceImage(entity));
       panel.append(relationships.render(entity), associatedBooksSection(entity));
       if (type === 'event') panel.append(story.eventSection(draft));
       if (entity.type !== 'event') {

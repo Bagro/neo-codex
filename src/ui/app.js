@@ -296,7 +296,8 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
         }
       };
       const menuBtn = button('⋯', openBookMenu, 'card-menu-btn');
-      menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: titleOf(item) }));
+      menuBtn.id = 'cover-menu-' + item.id;
+    menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: titleOf(item) }));
       menuBtn.setAttribute('aria-haspopup', 'menu');
       menuBtn.title = t('moreActions');
       frame.append(menuBtn);
@@ -449,6 +450,58 @@ async function renderMigration(panel) {
   panel.append(nameRows, actions, feedback, assignmentRows);
 }
 
+async function changeCover(item, action) {
+  if (working || closing || codexView) return;
+  const scroll = $('bookshelf-view').scrollTop;
+  const focus = document.activeElement?.classList.contains('card-menu-btn');
+  working = true;
+  render();
+  try {
+    const result = await invoke('changeImage', shelf.libraryId, item.id, null, shelf.revision, action);
+    if (result) {
+      status.textContent = result.cleanup ? t('imageCleanup', { file: result.cleanup }) : '';
+      shelf = await invoke('shelf');
+    }
+  } catch (error) {
+    status.textContent = t(error.message) + (error.details?.cleanup
+      ? ' ' + t('imageCleanup', { file: error.details.cleanup }) : '');
+    if (error.message === 'conflict') shelf = await invoke('shelf').catch(() => shelf);
+  } finally {
+    working = false;
+    render();
+    $('bookshelf-view').scrollTop = scroll;
+    if (focus && !closing) document.getElementById('cover-menu-' + item.id)?.focus({ preventScroll: true });
+  }
+}
+
+function showCover(item, tile, frame, icon, title) {
+  const image = node('img', '', 'codex-cover-image');
+  image.alt = '';
+  image.setAttribute('aria-hidden', 'true');
+  const unavailable = () => {
+    if (!frame.isConnected) return;
+    frame.classList.remove('has-custom-cover');
+    image.remove();
+    icon.removeAttribute('hidden');
+    title.hidden = false;
+    const caption = frame.parentElement.querySelector('.codex-card-caption');
+    caption.append(node('span', t('coverUnavailable'), 'cover-unavailable'));
+  };
+  image.addEventListener('load', () => {
+    if (!frame.isConnected) return;
+    frame.classList.add('has-custom-cover');
+    image.hidden = false;
+    icon.toggleAttribute('hidden', !item.cover.showIcon);
+    title.hidden = !item.cover.showName;
+  }, { once: true });
+  image.addEventListener('error', unavailable, { once: true });
+  image.hidden = true;
+  tile.prepend(image);
+  void invoke('managedImage', shelf.libraryId, item.id, null, item.cover.imageId).then(src => {
+    if (frame.isConnected) image.src = src;
+  }, unavailable);
+}
+
 function renderShelf() {
   content.replaceChildren();
   if (!shelf) return;
@@ -491,15 +544,28 @@ function renderShelf() {
     tile.style.setProperty('--codex-lit-light', coverTone.litLight + '%');
     tile.setAttribute('aria-label', item.title);
     tile.title = item.title;
-    tile.append(bookIcon(), node('span', item.title, 'codex-tile-title'));
+    const icon = bookIcon();
+    const title = node('span', item.title, 'codex-tile-title');
+    tile.append(icon, title);
+    if (item.cover) showCover(item, tile, frame, icon, title);
     const openCodexMenu = async event => {
+      if (working || closing) return;
       frame.classList.add('is-menu-open');
       try {
         const chosen = await openMenuAt(event, [
           { label: t('rename'), value: 'rename' },
+          '-',
+          { label: t(item.cover ? 'replaceCover' : 'addCover'), value: 'import' },
+          ...(item.cover ? [
+            { label: t('removeCover'), value: 'remove' },
+            { label: t('coverShowName'), value: 'name', checked: item.cover.showName, toggle: true },
+            { label: t('coverShowIcon'), value: 'icon', checked: item.cover.showIcon, toggle: true }
+          ] : []),
+          '-',
           { label: t('delete'), value: 'delete', danger: true }
         ], item.title);
-        if (chosen === 'rename') editCodex(item);
+        if (['import', 'remove', 'name', 'icon'].includes(chosen)) await changeCover(item, chosen);
+        else if (chosen === 'rename') editCodex(item);
         else if (chosen === 'delete') {
           if (!await confirm({
             title: t('deleteStoryCodex'),
@@ -519,6 +585,7 @@ function renderShelf() {
       }
     };
     const menuBtn = button('⋯', openCodexMenu, 'card-menu-btn');
+    menuBtn.id = 'cover-menu-' + item.id;
     menuBtn.setAttribute('aria-label', t('codexCardMenu', { name: item.title }));
     menuBtn.setAttribute('aria-haspopup', 'menu');
     menuBtn.title = t('moreActions');

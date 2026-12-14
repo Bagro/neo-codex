@@ -3,7 +3,8 @@ import { lstatSync, mkdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { samePath, separate } from './paths.js';
+import { canonical, fail, samePath, separate } from './paths.js';
+import { optimizeImage } from './image-import.js';
 import { workspace } from './workspace.js';
 import { issue } from './neo.js';
 
@@ -20,7 +21,7 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
   'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership',
-  'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
+  'imageInvalid', 'imageAnimated', 'imageTooLarge', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
   'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 const icon = fileURLToPath(new URL('../assets/icon.png', import.meta.url));
@@ -228,7 +229,7 @@ async function start() {
       } catch (error) {
         if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
         const code = publicErrors.has(error.code) ? error.code : issue(error);
-        return { error: code, ...(name === 'migrate' && error.details ? { details: error.details } : {}) };
+        return { error: code, ...(['migrate', 'changeImage'].includes(name) && error.details ? { details: error.details } : {}) };
       }
     });
   }
@@ -252,6 +253,22 @@ async function start() {
     'changeCodex', 'migrate', 'saveWorkspace']) {
     handle(name, (...args) => run(name, ...args), true);
   }
+  handle('managedImage', async (libraryId, codexId, entityId, imageId) => {
+    const data = await run('managedImage', libraryId, codexId, entityId, imageId);
+    return 'data:image/webp;base64,' + data.toString('base64');
+  });
+  handle('changeImage', (libraryId, codexId, entityId, revision, action) =>
+    run('changeImage', libraryId, codexId, entityId, revision, action, async root => {
+      const result = await pickDirectory({
+        title: label(entityId === null ? 'chooseCover' : 'chooseImage'), properties: ['openFile'],
+        filters: [{ name: label('imageFormats'), extensions: ['jpg', 'jpeg', 'png', 'webp'] },
+          { name: label('allFiles'), extensions: ['*'] }]
+      });
+      const location = !result.canceled && result.filePaths[0];
+      if (!location) return;
+      separate(root, await canonical(location));
+      return optimizeImage(location);
+    }), true);
   handle('resetSettings', async () => {
     if (!(await run('shelf')).recovery?.canReset) return;
     const { response } = await confirmReset({

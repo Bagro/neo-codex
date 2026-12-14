@@ -2027,3 +2027,21 @@ body.light .story-select select { color-scheme: light; }
   grid-template-columns: minmax(0, 1fr);
 }
 .codex-modal-actions { flex-wrap: wrap; }
+
+.entry-reference-image { margin-block: 4px 18px; color: var(--muted); font-size: 13px; }
+.entry-reference-image > .quiet-action { margin-inline-start: 8px; }
+.reference-image-trigger {
+  display: block; padding: 0; border: 0; border-radius: 4px; background: transparent;
+  cursor: zoom-in; max-width: 100%;
+}
+.reference-image-trigger img {
+  display: block; max-width: min(100%, 300px); max-height: 200px; border-radius: inherit;
+}
+.image-preview.codex-modal {
+  width: fit-content; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
+}
+.image-preview img {
+  display: block; max-width: min(1200px, calc(100vw - 96px)); max-height: calc(100vh - 160px);
+  object-fit: contain; margin: 0 auto 12px;
+}
+.image-preview > button { display: block; margin-inline-start: auto; }

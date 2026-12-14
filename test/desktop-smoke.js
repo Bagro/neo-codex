@@ -8,6 +8,7 @@ import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
 import { checkRelationshipOverview } from './desktop-relationship-overview.js';
+import { checkImages } from './desktop-images.js';
 import { checkShutdown } from './desktop-shutdown.js';
 import { checkTimelines } from './desktop-timelines.js';
 import { checkRelationshipMap } from './desktop-relationship-map.js';
@@ -146,6 +147,11 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await clickAria(story);
     await until("document.querySelector('.codex-tab')");
   };
+  if (scenario.startsWith('phase8-')) {
+    await checkImages({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario.startsWith('shutdown-')) {
     await checkShutdown({ scenario, evaluate, until, click, clickAria, run, window, setDispatch });
     assert.deepEqual(remoteRequests, []);

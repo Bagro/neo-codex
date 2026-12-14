@@ -48,7 +48,7 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
     await click('⇤ Bookshelf');
     await clickAria('Empty story');
     await click('Relationships');
-    await until(`${panel}.querySelector('.overview-empty').textContent.includes('Add entities')`);
+    await until(`${panel}?.querySelector('.overview-empty')?.textContent.includes('Add entities')`);
     assert.equal(await evaluate(`${cards}.length`), 0);
     assert.equal(await evaluate(`[...${panel}.querySelectorAll('.story-filter-choices input[type=checkbox]')]
       .filter(el => el.checked).length`), 4);

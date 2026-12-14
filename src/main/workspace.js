@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 import * as neo from './neo.js';
@@ -108,8 +108,11 @@ export async function workspace(profile, documents, { standalone = false } = {})
       const membership = state.data.books?.[binding.id];
       if (membership?.active) counts.set(membership.owner, (counts.get(membership.owner) || 0) + 1);
     }
+    result.libraryId = state.data.id;
+    result.revision = createHash('sha256').update(state.metadata).digest('hex');
     result.stories = Object.entries(state.data.codices || {}).filter(([, item]) => !item.deleted)
-      .map(([id, { name }]) => ({ id, title: name, bookCount: counts.get(id) || 0 }));
+      .map(([id, { name, cover }]) => ({ id, title: name, bookCount: counts.get(id) || 0,
+        ...(cover ? { cover } : {}) }));
     return result;
   }
 
@@ -416,6 +419,16 @@ export async function workspace(profile, documents, { standalone = false } = {})
       const { library, id } = await scope();
       await library.membership(id, bindingId, false);
       return storyBooks();
+    },
+    managedImage: async (libraryId, codexId, entityId, imageId) => {
+      if (!standalone || (entityId === null ? Boolean(currentCodex)
+        : currentCodex?.id !== codexId || currentCodex.libraryId !== libraryId)) throw fail('conflict');
+      return (await store()).managedImage(libraryId, codexId, entityId, imageId);
+    },
+    changeImage: async (libraryId, codexId, entityId, expected, action, optimize) => {
+      if (!standalone || (entityId === null ? Boolean(currentCodex)
+        : currentCodex?.id !== codexId || currentCodex.libraryId !== libraryId)) throw fail('conflict');
+      return (await store()).changeImage(libraryId, codexId, entityId, expected, action, optimize);
     },
     changeCodex: async (id, name) => (await store()).changeCodex(id, name),
     migration: async () => (await store()).migration(),

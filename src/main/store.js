@@ -6,13 +6,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { bookFolder } from './neo.js';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 
-import { emptyOwnership, libraryBytes, libraryData, migrationOwnership, storyName } from './codices.js';
+import { coverData, emptyOwnership, libraryBytes, libraryData, migrationOwnership, storyName } from './codices.js';
 export { libraryBytes } from './codices.js';
 
+import { inspectImage, storedBytes } from './image-format.js';
 import { bindingUuid, collections, parseVersioned, readRecord, recordData, uuid, validateReferences } from './records.js';
 
 const bindingNamespace = Buffer.from('033b309086d7446db4c5c6e2952f4868', 'hex');
-const publicationIgnore = Buffer.from(['', 'books', ...collections]
+const publicationIgnore = Buffer.from(['', 'books', ...collections, 'images']
   .map(directory => (directory ? '/' + directory : '') + '/.codex-publish-*.tmp\n').join(''));
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
@@ -66,7 +67,7 @@ async function recoverPublication(root, parts, guard, info) {
   if (!sameEntry(info, published.info) || published.info.nlink !== 1) throw fail('unsafe');
 }
 
-export async function snapshot(root, parts, { guard } = {}) {
+export async function snapshot(root, parts, { guard, maxBytes = 4 * 1024 * 1024 } = {}) {
   try {
     let { location, info } = await entry(root, parts);
     if (guard && info.nlink === 2) {
@@ -77,7 +78,7 @@ export async function snapshot(root, parts, { guard } = {}) {
     try {
       const current = await file.stat();
       if (!current.isFile() || current.ino !== info.ino || current.dev !== info.dev ||
-        current.nlink !== 1 || current.size > 4 * 1024 * 1024) throw fail('unsafe');
+        current.nlink !== 1 || current.size > maxBytes) throw fail('unsafe');
       const data = Buffer.alloc(current.size + 1);
       let offset = 0;
       while (offset < data.length) {
@@ -213,7 +214,7 @@ async function checkAncestors(root) {
   }
 }
 
-export async function openStore(location, exclusions, { create = true, link = fs.link, standalone = false } = {}) {
+export async function openStore(location, exclusions, { create = true, link = fs.link, standalone = false, imageRename = fs.rename, imageUnlink = fs.unlink } = {}) {
   const root = await canonical(location);
   const guard = async () => {
     if (!samePath(root, await canonical(root))) throw fail('unsafe');
@@ -351,6 +352,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
             (state.data.legacy[id] && state.data.legacy[id] !== owner)) throw fail('recordReference');
         };
         const record = readRecord(collection, raw, id, state.data.version === 2 ? resolveOwner : undefined);
+        if (record.imageId && !owner) throw fail('recordReference');
         catalog[collection].push({ record, revision: revision(raw), raw, owner });
       } catch (error) {
         problems.push({ file, kind: diagnostic(error) });
@@ -393,8 +395,139 @@ export async function openStore(location, exclusions, { create = true, link = fs
     await replace(root, ['library.json'], state.metadata, libraryBytes({ ...state.data, ...fields }), { guard });
   }
 
+  // A reference can resolve only within its own immutable Codex and record identity.
+  const imageParts = (codexId, entityId, id) => ['images', `${codexId}.${entityId ?? 'cover'}.${id}.webp`];
+
+  async function cleanupImage(parts, authorize) {
+    try {
+      await guard();
+      const parent = await entry(root, ['images'], true).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!parent) return;
+      const original = await entry(root, parts).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (!original) return;
+      // Recheck the relevant record immediately before unlinking. An unresolved
+      // owner, a changed revision, or a link outside the managed entry stops cleanup.
+      await authorize();
+      await guard();
+      const current = await entry(root, ['images'], true);
+      const target = await entry(root, parts);
+      if (!sameEntry(parent.info, current.info) || !sameEntry(original.info, target.info) ||
+        target.info.nlink !== 1 || original.info.ctimeMs !== target.info.ctimeMs) throw fail('conflict');
+      await imageUnlink(target.location).catch(error => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+    } catch {
+      return parts.join('/');
+    }
+  }
+
+  async function entityImageOwner(state, codexId, entityId) {
+    if (!uuid(entityId)) throw fail('malformed');
+    const names = await directoryNames('books', []);
+    const { catalog } = await loadRecords({ ...state, names });
+    const owner = catalog.entities.find(item => item.record.id === entityId && item.owner === codexId);
+    if (!owner || owner.record.type === 'event') throw fail('recordReference');
+    return owner;
+  }
+
+  async function imageOwner(libraryId, codexId, entityId) {
+    const state = await loadMetadata();
+    if (state.data.id !== libraryId) throw fail('conflict');
+    requireCodex(state, codexId);
+    if (entityId !== null) {
+      const current = await entityImageOwner(state, codexId, entityId);
+      return { state, ...current, parts: ['entities', entityId + '.json'], imageId: current.record.imageId };
+    }
+    const cover = state.data.codices[codexId].cover;
+    return { state, cover, parts: ['library.json'], raw: state.metadata,
+      revision: revision(state.metadata), imageId: cover?.imageId };
+  }
+
   return {
     root, load, loadMetadata,
+    async managedImage(libraryId, codexId, entityId, imageId) {
+      const owner = await imageOwner(libraryId, codexId, entityId);
+      if (!uuid(imageId) || owner.imageId !== imageId) throw fail('recordReference');
+      const data = await snapshot(root, imageParts(codexId, entityId, imageId), { maxBytes: storedBytes });
+      if (!data) throw fail('missing');
+      inspectImage(data, { managed: true });
+      const current = await imageOwner(libraryId, codexId, entityId);
+      if (current.imageId !== imageId) throw fail('conflict');
+      return data;
+    },
+    async changeImage(libraryId, codexId, entityId, expected, action, optimize) {
+      if (!['import', 'remove', 'name', 'icon'].includes(action) ||
+        (entityId !== null && ['name', 'icon'].includes(action))) throw fail('malformed');
+      const owner = await imageOwner(libraryId, codexId, entityId);
+      if (owner.revision !== expected) throw fail('conflict');
+      if (action !== 'import' && !owner.imageId) throw fail('missing');
+      const checkWrite = bindingGuard(owner.state);
+      // The cover's revision already covers all of library.json.
+      const checkRecordScope = entityId === null ? guard : checkWrite;
+      const assertBytes = async expectedBytes => {
+        await checkRecordScope();
+        if (!sameBytes(expectedBytes, await read(owner.parts))) throw fail('conflict');
+      };
+      let nextId = owner.imageId;
+      let candidate;
+      let published = false;
+      let bytes;
+      try {
+        if (action === 'import') {
+          const image = await optimize(root);
+          if (!image) return;
+          inspectImage(image, { managed: true });
+          await assertBytes(owner.raw);
+          nextId = randomUUID();
+          candidate = imageParts(codexId, entityId, nextId);
+          await guard();
+          await entry(root, [], true);
+          await fs.mkdir(path.join(root, 'images'), { mode: 0o700 }).catch(error => {
+            if (error.code !== 'EEXIST') throw error;
+          });
+          await replace(root, candidate, null, image, { guard: checkWrite, link });
+          published = true;
+          if (!(await read(candidate))?.equals(image)) throw fail('conflict');
+        } else if (action === 'remove') {
+          nextId = undefined;
+        }
+        let record;
+        if (entityId !== null) {
+          const { id, version, ...fields } = owner.record;
+          delete fields.imageId;
+          if (nextId) fields.imageId = nextId;
+          record = recordData('entities', fields, id);
+          bytes = json(owner.state.data.legacy[id] ? record : { ...record, codexId });
+        } else {
+          const codex = { ...owner.state.data.codices[codexId] };
+          delete codex.cover;
+          if (nextId) {
+            const { showName = true, showIcon = false } = owner.cover || {};
+            codex.cover = { imageId: nextId, showName: action === 'name' ? !showName : showName,
+              showIcon: action === 'icon' ? !showIcon : showIcon };
+          }
+          bytes = libraryBytes({ ...owner.state.data, codices: { ...owner.state.data.codices, [codexId]: codex } });
+        }
+        await replace(root, owner.parts, owner.raw, bytes, { guard: checkWrite, rename: imageRename });
+        const cleanup = owner.imageId && owner.imageId !== nextId
+          ? await cleanupImage(imageParts(codexId, entityId, owner.imageId), () => assertBytes(bytes))
+          : undefined;
+        return { ...(record ? { record: { ...record, revision: revision(bytes) } } : {}), cleanup };
+      } catch (error) {
+        if (published) {
+          const cleanup = await cleanupImage(candidate, async () => {
+            const latest = await imageOwner(libraryId, codexId, entityId);
+            if (latest.imageId === nextId) throw fail('conflict');
+          });
+          if (cleanup) error.details = { cleanup };
+        }
+        throw error;
+      }
+    },
     async migration() {
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.version !== 1) throw fail('migrationChanged');
@@ -462,8 +595,9 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (name !== null && !storyName(name)) throw fail('malformed');
       if (name === null && id === null) throw fail('malformed');
       const codexId = id ?? randomUUID();
+      const previous = state.data.codices[codexId];
       const codices = { ...state.data.codices, [codexId]: name === null
-        ? { name: state.data.codices[id].name, deleted: true } : { name: name.trim() } };
+        ? { ...previous, deleted: true } : { ...previous, name: name.trim() } };
       const books = Object.fromEntries(Object.entries(state.data.books).map(([id, item]) =>
         [id, name === null && item.owner === codexId ? { ...item, active: false } : item]));
       await updateMetadata(state, { codices, books });
@@ -540,8 +674,17 @@ export async function openStore(location, exclusions, { create = true, link = fs
           original.info.ctimeMs !== target.info.ctimeMs ||
           original.info.mtimeMs !== target.info.mtimeMs) throw fail('conflict');
         await fs.unlink(target.location);
+        if (existing.record.imageId) {
+          const cleanup = await cleanupImage(imageParts(codexId, recordId, existing.record.imageId), async () => {
+            await checkWrite();
+            if (await read(parts)) throw fail('conflict');
+          });
+          if (cleanup) return { id: recordId, cleanup };
+        }
       } else {
-        const record = recordData(collection, fields, recordId);
+        if (fields && Object.hasOwn(fields, 'imageId')) throw fail('recordReference');
+        const record = recordData(collection, existing?.record.imageId
+          ? { ...fields, imageId: existing.record.imageId } : fields, recordId);
         const books = new Set(activeBooks(state, codexId).map(({ binding }) => binding.id));
         const activeCatalog = codexId ? { ...catalog, manuscript: catalog.manuscript.filter(({ record }) =>
           books.has(record.target.bookId)) } : catalog;

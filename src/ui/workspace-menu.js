@@ -19,7 +19,7 @@ export function createWorkspaceMenu(node) {
         }
         const option = node('button', item.label, (item.checked ? 'on' : '') + (item.danger ? ' danger' : ''));
         option.type = 'button';
-        option.setAttribute('role', item.checked !== undefined ? 'menuitemradio' : 'menuitem');
+        option.setAttribute('role', item.toggle ? 'menuitemcheckbox' : item.checked !== undefined ? 'menuitemradio' : 'menuitem');
         if (item.checked !== undefined) option.setAttribute('aria-checked', String(Boolean(item.checked)));
         option.disabled = Boolean(item.disabled);
         option.tabIndex = -1;

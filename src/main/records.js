@@ -50,6 +50,10 @@ export function recordData(collection, fields, id) {
       record.version = 2;
       record.birthDate = birthDate;
     }
+    if (Object.hasOwn(fields, 'imageId')) {
+      if (type === 'event' || !uuid(fields.imageId)) throw fail('malformed');
+      record.imageId = fields.imageId;
+    }
     if (type === 'event') {
       record.version = 2;
       if (Object.hasOwn(fields, 'moment')) record.moment = storyMoment(moment);
