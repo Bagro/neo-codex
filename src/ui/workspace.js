@@ -340,7 +340,8 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   function initDraft(entity) {
     clearTimeout(saveTimer);
     const fields = entity ? entityFields(entity) : {
-      type, name: '', aliases: [], description: '', bookIds: []
+      type, name: '', aliases: [], description: '',
+      bookIds: type === 'event' ? [] : catalog.books.map(book => book.id)
     };
     draft = {
       ...fields, categoryId: fields.categoryId || '', birthDate: fields.birthDate || '',
@@ -1116,7 +1117,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     textarea.style.height = Math.max(textarea.scrollHeight, 52) + 'px';
   }
 
-  function associatedBooksSection(entity) {
+  function associatedBooksSection() {
     const group = node('section', '', 'entry-section');
     const head = node('div', '', 'section-head');
     head.append(node('h3', t('associatedBooks')));
@@ -1131,7 +1132,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
         bookFilter = '';
         persist();
       }
-      await flushEntitySave();
+      if (draft.id) await flushEntitySave();
       redraw();
     };
     if (otherBooks.length) {
@@ -1653,13 +1654,14 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     });
 
     if (entity && draft.id) {
-      panel.append(relationships.render(entity), associatedBooksSection(entity));
+      panel.append(relationships.render(entity), associatedBooksSection());
       if (type === 'event') panel.append(story.eventSection(draft));
       if (entity.type !== 'event') {
         occurrencesEl = node('section', '', 'entry-section mentions-section');
         panel.append(occurrencesEl);
       }
     } else {
+      if (!draft.id && type !== 'event') panel.append(associatedBooksSection());
       occurrencesEl = undefined;
     }
 

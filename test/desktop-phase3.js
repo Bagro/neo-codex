@@ -41,6 +41,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
   await until("document.querySelector('.entity-list-item[aria-current=true]')?.textContent.includes('Nils Eriksson')");
   await click('Events');
   await clickAria('New event');
+  assert.equal(await evaluate("document.querySelector('.book-chip')"), null);
   await typeValue('.entry-name-input', event, 'input');
   await typeValue(dateInput, '1931-03-01');
   await typeValue(timeInput, '02:30');
@@ -67,9 +68,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
     document.querySelector('.story-panel')?.textContent.includes('Crossing, remembered')`);
   await click('Characters');
   await click(name);
-  await click('+ Link book');
-  await click('Natt över sjön');
-  await until("document.querySelector('.book-chip')?.textContent.includes('Natt över sjön')");
+  await until("[...document.querySelectorAll('.book-chip')].some(chip => chip.textContent.includes('Natt över sjön'))");
   await click('Books');
   await clickAria('Natt över sjön');
   await until(chapter);
@@ -182,6 +181,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
   assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);
   const fromScene = (await run('records')).entities.find(item => item.name === 'On the pier');
   assert.equal(fromScene.moment, undefined);
+  assert.deepEqual(fromScene.bookIds, [first]);
   assert.equal(fromScene.manuscriptIds.length, 1);
 
   await click('Timeline');

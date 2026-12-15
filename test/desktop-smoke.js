@@ -211,6 +211,63 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await clickAria(story);
     await until("document.querySelector('.codex-tab')");
   };
+  if (scenario.startsWith('entity-associations')) {
+    await clickAria('Association story');
+    await click('Characters');
+    const chips = () => evaluate("[...document.querySelectorAll('.book-chip > span')].map(chip => chip.textContent).sort()");
+    const setName = name => evaluate(`{
+      const input = document.querySelector('.entry-name-input');
+      input.value = ${JSON.stringify(name)};
+      input.dispatchEvent(new Event('input'));
+    }`);
+    const selected = name => until(`document.querySelector('.entity-list-item[aria-current=true] .entity-list-name')?.textContent === ${JSON.stringify(name)}`);
+    const { books } = await run('records');
+    const name = 'Standalone by choice';
+    await click('Existing character');
+    await selected('Existing character');
+    assert.deepEqual(await chips(), []);
+    if (scenario === 'entity-associations') {
+      assert.deepEqual(books.map(book => book.folderId), ['book-night']);
+      await clickAria('New character');
+      assert.deepEqual(await chips(), ['Natt över sjön']);
+      await setName(name);
+      await clickAria('Remove book association: Natt över sjön');
+      await until("[...document.querySelectorAll('.section-empty')].some(item => item.textContent === 'No books associated.')");
+      assert.deepEqual((await run('records')).entities.map(entity => entity.name), ['Existing character']);
+      await click('Save');
+      await selected(name);
+      assert.deepEqual((await run('records')).entities.find(entity => entity.name === name).bookIds, []);
+    } else {
+      await click(name);
+      await selected(name);
+      assert.deepEqual(await chips(), []);
+      assert.deepEqual(books.map(book => book.folderId).sort(), ['book-night', 'book-side']);
+      assert.equal(books.find(book => book.folderId === 'book-side').mapped, false);
+      await click('Objects');
+      await clickAria('New object');
+      assert.deepEqual(await chips(), ['Natt över sjön', 'Side Book · Source unavailable']);
+      await setName('Signal lamp');
+      await click('Save');
+      await selected('Signal lamp');
+      assert.deepEqual((await run('records')).entities.find(entity => entity.name === 'Signal lamp').bookIds,
+        books.map(book => book.id).sort());
+
+      await click('Timeline');
+      await click('+ Add event');
+      await evaluate(`{
+        const input = document.querySelector('.timeline-quick-title');
+        input.value = 'Light the lamp';
+        input.dispatchEvent(new Event('input'));
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      }`);
+      await until("document.querySelector('.story-panel')?.textContent.includes('Added “Light the lamp”')");
+      const event = (await run('records')).entities.find(entity => entity.name === 'Light the lamp');
+      assert.deepEqual(event.bookIds, []);
+      assert.deepEqual(event.manuscriptIds, []);
+    }
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
   if (scenario.startsWith('phase9-')) {
     await checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker, setDispatch });
     assert.deepEqual(remoteRequests, []);
@@ -256,12 +313,20 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await evaluate(`const name = document.querySelector('.codex-modal input');
       name.value = 'Before a manuscript'; name.dispatchEvent(new Event('input'))`);
     await click('Save');
-    await clickAria('New character');
-    await evaluate(`const input = document.querySelector('.entry-name-input');
-      input.value = 'Standalone character'; input.dispatchEvent(new Event('input'))`);
-    await click('Save');
-    await until("document.querySelector('.entity-list-name')?.textContent === 'Standalone character'");
-    assert.deepEqual((await run('records')).entities[0].bookIds, []);
+    for (const [tab, type] of [['Characters', 'character'], ['Locations', 'location'], ['Objects', 'object']]) {
+      await click(tab);
+      await clickAria('New ' + type);
+      assert.equal(await evaluate("document.querySelector('.book-chip')"), null);
+      const name = JSON.stringify('Standalone ' + type);
+      await evaluate(`{
+        const input = document.querySelector('.entry-name-input');
+        input.value = ${name};
+        input.dispatchEvent(new Event('input'));
+      }`);
+      await click('Save');
+      await until(`document.querySelector('.entity-list-name')?.textContent === ${name}`);
+      assert.deepEqual((await run('records')).entities.find(entity => entity.type === type).bookIds, []);
+    }
     await click('Books');
     await until("document.querySelector('.codex-books')?.textContent.includes('Connect a NEO Library')");
     assert.deepEqual((await run('records')).books, []);
@@ -613,6 +678,9 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   const blur = selector => evaluate(`document.querySelector(${JSON.stringify(selector)})?.blur()`);
   const selectedName = name => until(`document.querySelector('.entity-list-item[aria-current="true"] .entity-list-name')?.textContent === ${JSON.stringify(name)}`);
   const saved = () => until("document.querySelector('.codex-save-state')?.textContent === 'Saved'");
+  const chips = () => evaluate("[...document.querySelectorAll('.book-chip > span')].map(chip => chip.textContent).sort()");
+  const defaultBooks = ['Natt över sjön', 'The Forest', 'Unshelved'];
+  const unlink = title => clickAria('Remove book association: ' + title);
   const link = async title => {
     await click('+ Link book');
     await until("document.querySelector('.pop-menu')");
@@ -657,8 +725,11 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
     await click('Åsa Öberg');
     await selectedName('Åsa Öberg');
     assert.equal(await evaluate("document.querySelector('.entry-description').value"), 'Bär en blå anteckningsbok.');
-    const { entities, categories, relationships } = await run('records');
+    const { books, entities, categories, relationships } = await run('records');
     assert.equal(entities.length, 4);
+    assert.deepEqual(await chips(), ['Natt över sjön']);
+    assert.deepEqual(entities.find(item => item.type === 'character').bookIds,
+      [books.find(book => book.folderId === 'book-night').id]);
     assert.deepEqual(categories.map(item => item.name), ['Sites']);
     assert.equal(relationships.length, 2);
     await click('Locations');
@@ -668,7 +739,9 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.occurrence-excerpt mark')].map(el => el.textContent)"),
       ['North Harbour', 'North Harbour’s']);
     const location = entities.find(item => item.type === 'location');
-    assert.equal(location.bookIds.length, 2);
+    assert.deepEqual(await chips(), ['Natt över sjön', 'The Forest']);
+    assert.deepEqual(location.bookIds,
+      books.filter(book => book.folderId !== 'book-unshelved').map(book => book.id).sort());
     assert.deepEqual(location.aliases, ['Old Port']);
     await click('View map');
     await until("document.querySelector('.relationship-map-center')?.textContent.includes('North Harbour')");
@@ -690,15 +763,19 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   // Create character with inline aliases and description
   await clickAria('New character');
   assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
+  assert.deepEqual(await chips(), defaultBooks);
   await setInput('.entry-name-input', 'Åsa Öberg');
   await addAlias('Ms. Lake');
   await addAlias('Footnote');
   await addAlias('Unwritten');
   await addAlias('Placeholder');
   await setInput('.entry-description', 'Bär en blå anteckningsbok.');
+  await unlink('The Forest');
+  await unlink('Unshelved');
+  await until("document.querySelectorAll('.book-chip').length === 1");
+  assert.deepEqual((await run('records')).entities, []);
   await click('Save');
   await selectedName('Åsa Öberg');
-  await link('Natt över sjön');
   assert.deepEqual(await expandMentions(), ['Åsa', 'Åsa Öberg', 'Åsas']);
   const mentionRef = await evaluate("document.querySelector('.mention-chapter-toggle').textContent");
   assert.match(mentionRef, /Chapter 1 · Ängen/u);
@@ -735,6 +812,9 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   await clickAria('New location');
   assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
   assert.equal(await evaluate("document.querySelector('.category-input')"), null);
+  assert.deepEqual(await chips(), defaultBooks);
+  await unlink('The Forest');
+  await unlink('Unshelved');
   await setInput('.entry-name-input', 'North Harbor');
   await addAlias('Old Port');
   await click('Save');
@@ -747,7 +827,6 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   await blur('.entry-description');
   await saved();
   await selectedName('North Harbour');
-  await link('Natt över sjön');
   assert.deepEqual(await expandMentions(), ['North Harbour', 'North Harbour’s']);
   await evaluate("document.querySelectorAll('.occurrence')[1].click()");
   await until("document.querySelector('.passage-match')?.textContent === 'North Harbour’s'");
@@ -755,15 +834,13 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   await selectedName('North Harbour');
 
   // Associate second book via discreet + Link book menu
-  await click('+ Link book');
-  await until("document.querySelector('.pop-menu')");
-  await click('The Forest');
-  await until("[...document.querySelectorAll('.book-chip')].some(chip => chip.textContent.includes('The Forest'))");
+  await link('The Forest');
 
   // Objects: inline category creation during object creation while preserving unsaved object fields
   await click('Objects');
   await clickAria('New object');
   assert.equal(await evaluate("document.activeElement === document.querySelector('.entry-name-input')"), true);
+  assert.deepEqual(await chips(), defaultBooks);
   await setInput('.entry-name-input', 'The lake');
   await addAlias('sjön');
   await setInput('.entry-description', 'Deep forest water.');
@@ -782,6 +859,7 @@ async function checkWorkspace({ evaluate, until, click, clickAria, menu, setThem
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.alias-chip span:first-child')].map(s => s.textContent)"), ['sjön']);
   await click('Save');
   await selectedName('The lake');
+  assert.deepEqual(await chips(), defaultBooks);
 
   // Rename category via Manage categories modal
   await clickAria('Manage categories');

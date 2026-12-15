@@ -47,6 +47,7 @@
 
 - The owner approved the Phase 9 visual design after the independent review through `c1e9204` and authorized the final corrections. Preserve Dark and Paper when a valid existing profile has neither appearance preference. New profiles use System and Follow application theme. [Phase 9 verification](../docs/phase-9-verification.md)
 - The owner authorized formal Phase 9 closure after the final independent verification of `ab623a1` returned **APPROVED**. Phase 10 awaits owner discussion of its detailed scope and separate authorization. [Final verification and owner acceptance](../docs/phase-9-verification.md#final-verification-and-owner-acceptance)
+- The owner approved preselecting every active book membership in the open Codex when creating a Character, Location or Object, including memberships with unavailable NEO sources. The default is applied once to the new draft. Authors can edit the selection before saving. Existing associations and Event creation keep their established behavior. [Architecture](../docs/architecture.md#new-entity-book-associations)
 
 ## Deferred
 

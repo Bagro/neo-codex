@@ -100,6 +100,48 @@ try {
     }, { NEO_CODEX_TEST_SECOND_SOURCE: secondSource });
   }
 
+  const associationLibrary = path.join(root, 'Association Codex Library');
+  const associationProfile = path.join(root, 'association-profile');
+  await mkdir(associationProfile);
+  const associationRun = () => workspace(associationProfile, documents, { standalone: true });
+  let associations = await associationRun();
+  await associations('chooseCodex', associationLibrary);
+  await associations('language', 'en');
+  const story = await associations('changeCodex', null, 'Association story');
+  const otherStory = await associations('changeCodex', null, 'Other association story');
+  await associations('openStory', otherStory);
+  await associations('selectSource', mainSource);
+  await associations('availableBooks');
+  await associations('addBook', 'book-unshelved');
+  await associations('openStory', story);
+  await associations('availableBooks');
+  await associations('addBook', 'book-night');
+  await associations('addBook', 'book-forest');
+  const { libraryId: associationId, books: associationBooks } = await associations('records');
+  const nightBinding = associationBooks.find(book => book.folderId === 'book-night');
+  await associations('removeBook', associationBooks.find(book => book.folderId === 'book-forest').id);
+  await associations('changeRecord', associationId, 'entities', null, null, {
+    type: 'character', name: 'Existing character', aliases: [], description: '', bookIds: []
+  });
+  const associationStore = await openStore(associationLibrary, () => [], { standalone: true });
+  const { entities: existing } = await associationStore.records(story);
+  await launch('entity-associations', associationProfile);
+  const { entities: beforeJoiningBook } = await associationStore.records(story);
+  assert.deepEqual(beforeJoiningBook.filter(entity => entity.id === existing[0].id), existing);
+
+  associations = await associationRun();
+  await associations('openStory', story);
+  await associations('selectSource', secondSource);
+  await associations('availableBooks');
+  await associations('addBook', 'book-side');
+  await associations('activate', nightBinding.sourceId);
+  await launch('entity-associations-returning', associationProfile, async () => {
+    const { entities } = await associationStore.records(story);
+    assert.deepEqual(entities.filter(entity => entity.type === 'character'), beforeJoiningBook);
+    assert.deepEqual(await tree(mainSource), mainSourceBefore);
+    assert.deepEqual(await tree(secondSource), secondSourceBefore);
+  });
+
   const imageProfile = path.join(root, 'images-profile');
   const imageLibrary = path.join(root, 'Image Codex Library');
   const imageSource = path.join(root, 'Phase 8 NEO Library');
