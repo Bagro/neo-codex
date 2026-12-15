@@ -22,7 +22,7 @@ Phase 7 is complete. The owner approved custom timelines, parallel comparison an
 
 Phase 8 is complete (`fa81d8f`). It added optional entity reference images and per-Codex covers. [Phase 8 verification and closure](docs/phase-8-verification.md)
 
-Phase 9 adds a dedicated Application Settings modal (`CmdOrCtrl+,`), independent Application theme (`System`, `Dark`, `Light`) and Manuscript appearance (`Follow application theme`, `Paper`), per-Codex Settings and independent per-Codex interface languages. The owner approved the visual design. The final corrections await targeted independent re-review before formal closure. [Phase 9 verification and screenshots](docs/phase-9-verification.md)
+Phase 9 is complete. It adds a dedicated Application Settings modal (`CmdOrCtrl+,`), independent Application theme (`System`, `Dark`, `Light`) and Manuscript appearance (`Follow application theme`, `Paper`), per-Codex Settings and independent per-Codex interface languages. [Phase 9 verification and screenshots](docs/phase-9-verification.md)
 
 ## Install locally
 

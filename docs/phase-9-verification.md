@@ -2,6 +2,8 @@
 
 Phase 9 replaces the temporary Libraries panel with a dedicated Application Settings modal (`CmdOrCtrl+,`; `NEO Codex → Settings` on macOS, `Edit → Settings` on Linux and Windows), separates **Application theme** (`System`, `Dark`, `Light` / `System`, `Mörkt`, `Ljust`) from **Manuscript appearance** (`Follow application theme`, `Paper` / `Följ applikationstemat`, `Papper`) with backward-compatible legacy mapping, introduces a per-Codex Settings modal, and stores optional per-Codex interface languages in `library.json`. Implementation stays offline, read-only against NEO libraries and free of unrequested future features.
 
+**Complete.** The final independent verification of `ab623a1` returned **APPROVED**, and the owner authorized formal Phase 9 closure. Phase 10 awaits owner discussion of its detailed scope and separate authorization.
+
 ## Try with a disposable library
 
 Use disposable libraries and `npm start` from the repository root (see [Launch on macOS](../README.md#launch-on-macos)):
@@ -15,7 +17,7 @@ Use disposable libraries and `npm start` from the repository root (see [Launch o
 
 ## Independent review and corrections
 
-The independent technical review of `fa81d8f` through `c1e9204` returned **APPROVED WITH MINOR CHANGES**. The owner approved the current visual design and authorized the corrections below. Phase 9 remains open pending targeted independent re-review.
+The independent technical review of `fa81d8f` through `c1e9204` returned **APPROVED WITH MINOR CHANGES**. The owner approved the visual design and authorized the corrections below.
 
 | Finding | Correction and regression coverage |
 | :--- | :--- |
@@ -64,22 +66,21 @@ Each numbered run used a fresh disposable profile. The traced probe repeated the
 
 One additional original focus probe redrew the workspace before releasing the metadata lookup and failed with the reported empty ID. The five focus probes with the opposite ordering failed with `app-settings-btn` as the active element.
 
-### Complete verification after the reliability corrections
+## Final verification and owner acceptance
 
-Verified on macOS arm64 with Node.js 24.14.0 and Electron 45.7.0. Desktop suites ran sequentially against synthetic libraries and disposable profiles.
+Implementation verification ran on macOS arm64 with Node.js 24.14.0 and Electron 45.7.0. Desktop suites ran sequentially against synthetic libraries and disposable profiles. The final independent review of `ab623a1` separately ran the unit suite and two sequential full desktop suites on macOS.
 
 | Check | Result |
 | :--- | :--- |
-| `npm test` | 81 passed, 0 failed |
-| Desktop run 1 | 30 passed, 0 failed |
-| Desktop run 2 | 30 passed, 0 failed |
-| Desktop run 3 | 30 passed, 0 failed |
-| Desktop run 4 | 30 passed, 0 failed |
-| Desktop run 5 | 30 passed, 0 failed |
+| `npm test` | 81 passed, 0 failed in both implementation and independent verification |
+| Implementation desktop runs 1–5 | 30 passed, 0 failed in each run |
+| Independent desktop run 1 | 30 passed, 0 failed, exit 0 |
+| Independent desktop run 2 | 30 passed, 0 failed, exit 0 |
 | `npm audit` | 11 moderate development-only packaging vulnerabilities, exit 1 |
 | `npm audit --omit=dev` | 0 vulnerabilities, exit 0 |
+| Dependencies | None added |
 
-Five consecutive passes meet the practical desktop threshold. The original scroll reset remains unexplained. Phase 9 stays open for targeted independent verification.
+All 30 scenarios passed in seven consecutive full desktop runs after the final correction. The independent reviewer confirmed the focus-restoration root cause and correction, including the forced catalog redraw and the exact Escape focus target. The reviewer also confirmed that the scroll test waits for the pending autosave and checks the exact scroll position and draft after every appearance change. The original scroll reset remains unexplained.
 
 ## Initial local verification of `8a9411e`
 

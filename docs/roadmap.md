@@ -58,17 +58,19 @@ Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm
 
 ## Phase 9 · Application Settings and Per-Codex Language
 
-**Owner-approved design. Final corrections await targeted independent re-review before closure.** On top of Phase 8 (`fa81d8f`), Phase 9 replaces the temporary Libraries panel with a dedicated Application Settings modal accessible via the bookshelf header, any Codex topbar, and native Settings menus (`CmdOrCtrl+,`; `NEO Codex → Settings` on macOS, `Edit → Settings` on Linux and Windows). It separates Application theme (`System`, `Dark`, `Light` / `System`, `Mörkt`, `Ljust`) from Manuscript appearance (`Follow application theme`, `Paper` / `Följ applikationstemat`, `Papper`) with backward-compatible legacy preference mapping, introduces a per-Codex Settings modal (name, interface language, custom cover image, and title/icon toggles), and stores optional per-Codex interface language metadata in `library.json` so each Codex opens in its configured language while global UI and Settings remain in the application language. [Architecture](architecture.md#workspace-and-storage) · [Phase 9 verification and screenshots](phase-9-verification.md)
+**Complete.** The owner authorized formal closure after the final independent verification of `ab623a1` returned **APPROVED**. The final baseline was 81 passing unit tests and 30 desktop scenarios across seven consecutive successful full runs on macOS. Accepted limitations and open platform checks are recorded in the verification report. [Phase 9 verification and screenshots](phase-9-verification.md)
 
-The owner authorized implementation scope covers:
+Phase 9 delivered the following features. [Codex storage](architecture.md#codex-storage) · [Workspace preferences](architecture.md#workspace-preferences)
 
-- Dedicated Application Settings modal (General, Appearance, Libraries) with meaningful NEO source names and locations.
+- Dedicated Application Settings modal (General, Appearance, Libraries) with NEO source names and locations, accessible from the bookshelf header and Codex topbar.
 - Platform-conventional `CmdOrCtrl+,` shortcut and localized native menus (`NEO Codex → Settings` on macOS; `Edit → Settings` on Linux/Windows).
 - Independent Application theme (`System` default for new profiles, `Dark`, `Light`) and Manuscript appearance (`Follow application theme` default, `Paper`) preserving existing explicit themes via legacy preference mapping. Existing pre-Phase 9 profiles with neither appearance preference stored retain Dark and Paper.
-- Per-Codex Settings modal consolidating Codex name, interface language, and custom cover controls while keeping Codex deletion separate.
-- Per-Codex interface language inheriting the application language for newly created Codices and unconfigured legacy Codices without mutating authored content.
+- Per-Codex Settings modal consolidating the Codex name, interface language, custom cover image, and name and icon visibility controls while keeping Codex deletion separate.
+- Optional per-Codex interface language stored in `library.json`. New Codices default to the application language and unconfigured legacy Codices inherit it. Application Settings uses the application language.
 
 Future features such as Markdown export and fictional calendars remain out of scope for Phase 9.
+
+Phase 10 awaits owner discussion of its detailed scope and separate authorization.
 
 ## Future priorities
 
