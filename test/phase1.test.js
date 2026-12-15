@@ -471,7 +471,10 @@ test('malformed machine settings require a reset and retain their original bytes
   const { settingsBackup, recovery } = await run('resetSettings');
   assert.equal(recovery, undefined);
   assert.deepEqual(await fs.readFile(settingsBackup), original);
-  assert.equal((await (await workspace(profile, root))('shelf')).recovery, undefined);
+  const relaunched = await (await workspace(profile, root))('shelf');
+  assert.equal(relaunched.recovery, undefined);
+  assert.equal(relaunched.theme, 'system');
+  assert.equal(relaunched.manuscriptAppearance, 'follow');
   await fs.writeFile(settings, '{"version":2}');
   const newer = await workspace(profile, root);
   assert.deepEqual((await newer('shelf')).recovery, { file: settings, kind: 'newer', canReset: false });

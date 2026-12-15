@@ -201,7 +201,8 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     const backup = (await readdir(profile)).find(name => name.startsWith('settings-backup-'));
     assert.ok(backup);
     assert.equal(await readFile(path.join(profile, backup), 'utf8'), '{');
-    assert.deepEqual(JSON.parse(await readFile(settings, 'utf8')), { version: 1, paths: {} });
+    assert.deepEqual(JSON.parse(await readFile(settings, 'utf8')),
+      { version: 1, paths: {}, theme: 'system', manuscriptAppearance: 'follow' });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -211,7 +212,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await until("document.querySelector('.codex-tab')");
   };
   if (scenario.startsWith('phase9-')) {
-    await checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker });
+    await checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }

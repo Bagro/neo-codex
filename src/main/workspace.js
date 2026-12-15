@@ -12,7 +12,7 @@ const themes = new Set(['system', 'dark', 'light']);
 const legacyThemes = new Set(['paper', 'night']);
 const manuscriptAppearances = new Set(['follow', 'paper']);
 const sourceId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
-const emptySettings = () => ({ paths: {} });
+const emptySettings = () => ({ paths: {}, theme: 'system', manuscriptAppearance: 'follow' });
 
 function readSettings(raw) {
   let value;
@@ -34,7 +34,10 @@ function readSettings(raw) {
     throw fail('malformed');
   }
   const { version, ...settings } = value;
-  if (settings.theme === 'paper' || settings.theme === 'night') {
+  if (settings.theme === undefined && settings.manuscriptAppearance === undefined) {
+    settings.theme = 'dark';
+    settings.manuscriptAppearance = 'paper';
+  } else if (settings.theme === 'paper' || settings.theme === 'night') {
     const legacy = settings.theme;
     settings.theme = 'dark';
     if (settings.manuscriptAppearance === undefined) {
@@ -229,7 +232,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
   }
 
   async function shelf(initialScan) {
-    const result = { language: settings.language, theme: settings.theme || 'system', sources: [],
+    const result = { language: settings.language, theme: settings.theme || 'system',
+      manuscriptAppearance: settings.manuscriptAppearance || 'follow', sources: [],
       active: null, hasCodex: false, books: [], shelves: [], warnings: [], bindingProblems: [],
       relinkTargets: [], recovery };
     if (recovery) return result;

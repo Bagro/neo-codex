@@ -77,6 +77,9 @@ test('system theme default, explicit theme preservation, source summaries and co
   assert.equal(initialShelf.manuscriptAppearance, 'follow');
 
   await run('setupDefault');
+  const freshRestart = await workspace(profile, documents, { standalone: true });
+  assert.equal((await freshRestart('shelf')).theme, 'system');
+  assert.equal((await freshRestart('shelf')).manuscriptAppearance, 'follow');
   const codexA = await run('changeCodex', null, 'Codex A', { language: 'en' });
   const codexB = await run('changeCodex', null, 'Codex B', { language: 'sv' });
   await run('theme', 'system');
@@ -205,6 +208,10 @@ test('legacy theme preferences map cleanly and stay independent of Codex metadat
       theme: expectedTheme,
       manuscriptAppearance: prefManuscript
     });
+    await run('language', 'en');
+    const restarted = await workspace(profile, documents, { standalone: true });
+    assert.equal((await restarted('shelf')).theme, expectedTheme);
+    assert.equal((await restarted('shelf')).manuscriptAppearance, expectedManuscript);
   }
 
   // Switching application theme on a migrated Paper profile keeps Manuscript appearance as Paper.
@@ -218,4 +225,50 @@ test('legacy theme preferences map cleanly and stay independent of Codex metadat
     theme: 'light',
     manuscriptAppearance: 'paper'
   });
+});
+
+test('existing settings without appearance preferences retain Dark and Paper across restarts', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'neo-unset-theme-')));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  const profile = path.join(root, 'profile');
+  await fs.mkdir(profile);
+  const file = path.join(profile, 'settings.json');
+  const original = JSON.stringify({ version: 1, language: 'sv', paths: {} });
+  await fs.writeFile(file, original);
+
+  const expected = { language: 'sv', theme: 'dark', manuscriptAppearance: 'paper' };
+  for (let launch = 0; launch < 2; launch++) {
+    const run = await workspace(profile, root, { standalone: true });
+    assert.deepEqual(await run('preferences'), expected);
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+  }
+  const run = await workspace(profile, root, { standalone: true });
+  await run('setupDefault');
+  const saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.equal(saved.theme, 'dark');
+  assert.equal(saved.manuscriptAppearance, 'paper');
+  const restarted = await workspace(profile, root, { standalone: true });
+  assert.deepEqual(await restarted('preferences'), expected);
+});
+
+test('current appearance preferences retain their meaning when a setting is omitted', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'neo-current-theme-')));
+  t.after(() => fs.rm(root, { force: true, recursive: true }));
+  const profile = path.join(root, 'profile');
+  await fs.mkdir(profile);
+  const file = path.join(profile, 'settings.json');
+  for (const [stored, theme, manuscript] of [
+    [{ manuscriptAppearance: 'paper' }, 'system', 'paper'],
+    [{ manuscriptAppearance: 'follow' }, 'system', 'follow'],
+    [{ theme: 'dark', manuscriptAppearance: 'follow' }, 'dark', 'follow'],
+    [{ theme: 'light', manuscriptAppearance: 'paper' }, 'light', 'paper']
+  ]) {
+    await fs.writeFile(file, JSON.stringify({ version: 1, ...stored }));
+    const run = await workspace(profile, root, { standalone: true });
+    for (const session of [run, await workspace(profile, root, { standalone: true })]) {
+      const state = await session('shelf');
+      assert.equal(state.theme, theme);
+      assert.equal(state.manuscriptAppearance, manuscript);
+    }
+  }
 });

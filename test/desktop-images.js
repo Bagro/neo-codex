@@ -360,6 +360,17 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await until(`${jq('.image-preview img')}?.naturalWidth === 620`);
   assert.ok(await evaluate(`${jq('.image-preview img')}.height > ${reference}.height`));
   await shot('preview');
+  const previewFocus = await evaluate(`(() => {
+    const focused = document.activeElement;
+    focused.dataset.testPreviewFocus = 'true';
+    return ${jq('.image-preview')}.contains(focused);
+  })()`);
+  assert.equal(previewFocus, true);
+  menu(...(process.platform === 'darwin' ? ['NEO Codex', 'Settings'] : ['Edit', 'Settings']));
+  await until(jq('.settings-modal'));
+  assert.equal(await evaluate(`Boolean(${jq('.image-preview')}.closest('.modal-backdrop').inert)`), true);
+  await press('Escape', 'Escape', 27);
+  await until(`!${jq('.settings-modal')} && document.activeElement === ${jq('[data-test-preview-focus]')}`);
   await press('Escape', 'Escape', 27);
   await until(`!${jq('.image-preview')} && document.activeElement === ${jq('.reference-image-trigger')}`);
 

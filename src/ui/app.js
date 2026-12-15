@@ -29,6 +29,11 @@ let shelfScroll = 0;
 let appSettingsModal;
 let codexSettingsModal;
 
+function finishWorking() {
+  working = false;
+  appSettingsModal?.refresh();
+}
+
 const effectiveLanguage = () => currentStory ? (currentStory.language || appLanguage) : appLanguage;
 
 function formatIn(lang, key, args = {}) {
@@ -288,7 +293,7 @@ function showBooks(panel, state, { picker, select, loadBooks, changeBook }) {
     } catch (error) {
       status.textContent = t(error.message);
     } finally {
-      working = false;
+      finishWorking();
       render();
     }
   };
@@ -858,8 +863,9 @@ async function openCodexSettings(storyId) {
     status.textContent = t(error.message);
     return;
   } finally {
-    working = false;
+    finishWorking();
   }
+  if (closing || document.querySelector('.codex-modal')) return;
 
   let codex = shelf?.stories.find(item => item.id === storyId);
   if (!codex) {
@@ -1346,9 +1352,8 @@ async function update(action, leave = false, ...args) {
     status.textContent = t(error.message);
   } finally {
     if (status.textContent === t('loading')) status.textContent = '';
-    working = false;
+    finishWorking();
     render();
-    appSettingsModal?.refresh();
   }
   if (['shelf', 'chooseSource', 'activate'].includes(action)) {
     await refreshOpenWorkspaceAfterSourceChange();
@@ -1358,12 +1363,13 @@ async function update(action, leave = false, ...args) {
 async function openStory(item) {
   if (working || !item) return;
   working = true;
+  let view;
   try {
     const { libraryId, preferences, codex, revision } = await invoke('openStory', item.id);
     shelfScroll = $('bookshelf-view').scrollTop;
-    currentStory = { ...item, ...codex };
+    currentStory = codex;
     if (shelf) shelf.revision = revision;
-    const view = createWorkspace({
+    view = createWorkspace({
       codex: currentStory, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader, drawBooks: showBooks,
       isVisible: () => codexView === view && !reader,
       refresh: render,
@@ -1375,14 +1381,18 @@ async function openStory(item) {
     });
     codexView = view;
     status.textContent = '';
-    working = false;
+  } catch (error) {
+    status.textContent = t(error.message);
+    return;
+  } finally {
+    finishWorking();
+  }
+  try {
     render();
     $('bookshelf-view').scrollTop = 0;
     await view.load();
   } catch (error) {
     status.textContent = t(error.message);
-  } finally {
-    working = false;
   }
 }
 
@@ -1456,7 +1466,7 @@ async function goHome() {
   } catch (error) {
     status.textContent = t(error.message);
   } finally {
-    working = false;
+    finishWorking();
     setLabels();
     renderShelf();
     $('bookshelf-view').scrollTop = shelfScroll;

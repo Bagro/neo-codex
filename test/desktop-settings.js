@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Menu, nativeTheme } from 'electron';
 
-export async function checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker }) {
+export async function checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker, setDispatch }) {
   const debug = window.webContents.debugger;
   await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
@@ -15,14 +16,32 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   const settingsPath = path.join(profile, 'settings.json');
   const readSettings = async () => JSON.parse(await readFile(settingsPath, 'utf8'));
   const jq = selector => `document.querySelector(${JSON.stringify(selector)})`;
+  const readySettings = ".settings-modal [data-settings-focus='choose-codex']:enabled";
   const shot = async file => {
     const directory = process.env.NEO_CODEX_TEST_SCREENSHOTS;
     if (!directory) return;
     await mkdir(directory, { recursive: true });
-    await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
-    const capture = await window.webContents.capturePage();
-    assert.ok(!capture.isEmpty());
-    await writeFile(path.join(directory, 'phase9-' + file + '.png'), capture.toPNG());
+    const root = path.dirname(profile) + path.sep;
+    const displayRoot = '/Example Libraries/';
+    const replacePaths = (from, to) => evaluate(`[...document.querySelectorAll('.settings-modal .settings-path')].map(element => {
+      if (element.textContent.startsWith(${JSON.stringify(from)})) {
+        element.textContent = ${JSON.stringify(to)} + element.textContent.slice(${from.length});
+      }
+      return element.textContent;
+    })`);
+    try {
+      if (file.startsWith('app-settings-')) {
+        const paths = await replacePaths(root, displayRoot);
+        assert.ok(paths.includes(displayRoot + 'Phase 9 Codex Library'));
+        assert.ok(paths.includes(displayRoot + 'Main Novels'));
+      }
+      await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))');
+      const capture = await window.webContents.capturePage();
+      assert.ok(!capture.isEmpty());
+      await writeFile(path.join(directory, 'phase9-' + file + '.png'), capture.toPNG());
+    } finally {
+      if (file.startsWith('app-settings-')) await replacePaths(displayRoot, root);
+    }
   };
   const settingsMenuPath = () => {
     const sv = Menu.getApplicationMenu().items.some(item => item.label === 'Visa');
@@ -87,6 +106,69 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
     await click('⇤ Bokhylla');
     await until(jq('.codex-tile[aria-label="Copper Coast Revised"]'));
     await until(`${jq('.codex-tile[aria-label="Copper Coast Revised"]')}?.parentElement.classList.contains('has-custom-cover')`);
+
+    // Apply a Git update while the bookshelf still lists the English Codex and its custom cover.
+    const libraryRoot = saved.codex;
+    const remote = path.join(path.dirname(profile), 'Phase 9 sync clone');
+    const git = (directory, ...args) => execFileSync('git', ['-C', directory, '-c', 'user.name=Codex test',
+      '-c', 'user.email=codex@example.invalid', '-c', 'commit.gpgsign=false', ...args]);
+    git(libraryRoot, 'init', '-q', '-b', 'main');
+    git(libraryRoot, 'add', '.');
+    git(libraryRoot, 'commit', '-qm', 'Initial synthetic library');
+    git(libraryRoot, 'clone', '-q', libraryRoot, remote);
+    const metadataPath = path.join(remote, 'library.json');
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+    const entry = Object.values(metadata.codices).find(item => item.name === 'Copper Coast Revised');
+    assert.equal(entry.language, 'en');
+    assert.ok(entry.cover);
+    delete entry.language;
+    delete entry.cover;
+    await writeFile(metadataPath, JSON.stringify(metadata, null, 2) + '\n');
+    git(remote, 'commit', '-qam', 'Remove explicit language and custom cover');
+    git(libraryRoot, 'pull', '-q', '--ff-only', remote, 'main');
+    await until(`${jq('.codex-tile[aria-label="Copper Coast Revised"]')}?.parentElement.classList.contains('has-custom-cover')`);
+
+    // Open Application Settings while the unrelated Codex open is still pending.
+    const opening = Promise.withResolvers();
+    const release = Promise.withResolvers();
+    setDispatch(async (name, dispatch) => {
+      if (name !== 'openStory') return dispatch();
+      opening.resolve();
+      await release.promise;
+      const result = await dispatch();
+      assert.deepEqual(Object.keys(result.codex).sort(), ['id', 'title']);
+      return result;
+    });
+    try {
+      await evaluate(`${jq('.codex-tile[aria-label="Copper Coast Revised"]')}.focus()`);
+      await clickAria('Copper Coast Revised');
+      await opening.promise;
+      await openAppViaMenu();
+      assert.equal(await evaluate(`${jq(".settings-modal [data-settings-focus='choose-codex']")}.disabled`), true);
+      release.resolve();
+      await until(jq(readySettings));
+      await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
+      assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'Visa'));
+      await click('English');
+      await until("document.documentElement.lang === 'en'");
+      assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'View'));
+      await click('Svenska');
+      await until("document.documentElement.lang === 'sv'");
+      assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'Visa'));
+      await closeModal();
+      assert.equal(await evaluate('document.activeElement.id'), 'app-settings-btn');
+    } finally {
+      release.resolve();
+      setDispatch(undefined);
+    }
+    await evaluate("document.getElementById('codex-settings-btn').click()");
+    await until(jq(".settings-modal [data-settings-focus='cover-import']"));
+    assert.equal(await evaluate(`Boolean(${jq(".settings-modal [data-settings-focus='cover-remove']")})`), false);
+    assert.equal(await evaluate(`${jq('.settings-modal .settings-note')}.textContent`),
+      'Följer för närvarande programspråket.');
+    await closeModal();
+    await click('⇤ Bokhylla');
+    await until(`${jq('.codex-tile[aria-label="Copper Coast Revised"]')} && !${jq('.codex-tile[aria-label="Copper Coast Revised"]')}.parentElement.classList.contains('has-custom-cover')`);
     return;
   }
 
@@ -207,6 +289,30 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await clickAria('English Codex');
   await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
   assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'View'));
+
+  // The native shortcut can win a race against the asynchronous Codex Settings lookup.
+  const openingSettings = Promise.withResolvers();
+  const releaseSettings = Promise.withResolvers();
+  setDispatch(async (name, dispatch) => {
+    if (name !== 'shelf') return dispatch();
+    openingSettings.resolve();
+    await releaseSettings.promise;
+    return dispatch();
+  });
+  try {
+    await evaluate("document.getElementById('codex-settings-btn').focus(); document.getElementById('codex-settings-btn').click()");
+    await openingSettings.promise;
+    await openAppViaMenu();
+    releaseSettings.resolve();
+    await until(jq(readySettings));
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-modal h2')].map(h => h.textContent)"), ['Inställningar']);
+    await closeModal();
+    assert.equal(await evaluate('document.activeElement.id'), 'codex-settings-btn');
+  } finally {
+    releaseSettings.resolve();
+    setDispatch(undefined);
+  }
+
   await click('Timeline');
   await until(`${jq('.story-day h3')}?.textContent.includes('Oct 28, 1924')`);
 
@@ -241,26 +347,38 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await click('Aria Stone');
   await until(`${jq('.entry-name-input')}?.value === 'Aria Stone'`);
   await until("document.querySelector('.codex-detail-scroll').scrollHeight > document.querySelector('.codex-detail-scroll').clientHeight + 100");
-  await evaluate(`(() => {
-    const desc = document.querySelector('.entry-description');
-    desc.value = desc.value + 'Unsaved draft note';
-    desc.dispatchEvent(new Event('input'));
-    const scroller = document.querySelector('.codex-detail-scroll');
-    scroller.scrollTop = 140;
-    scroller.dispatchEvent(new Event('scroll'));
-  })()`);
-  const expectedDesc = await evaluate("document.querySelector('.entry-description').value");
-  assert.ok(expectedDesc.endsWith('Unsaved draft note'));
-  const beforeScroll = await evaluate("document.querySelector('.codex-detail-scroll').scrollTop");
-  assert.ok(beforeScroll > 0);
+  const autosave = Promise.withResolvers();
+  setDispatch(async (name, dispatch) => {
+    if (name === 'saveEntity') await autosave.promise;
+    return dispatch();
+  });
+  let expectedDesc;
+  let beforeScroll;
+  try {
+    await evaluate(`(() => {
+      const desc = document.querySelector('.entry-description');
+      desc.value = desc.value + 'Unsaved draft note';
+      desc.dispatchEvent(new Event('input'));
+      const scroller = document.querySelector('.codex-detail-scroll');
+      scroller.scrollTop = 140;
+      scroller.dispatchEvent(new Event('scroll'));
+    })()`);
+    expectedDesc = await evaluate("document.querySelector('.entry-description').value");
+    assert.ok(expectedDesc.endsWith('Unsaved draft note'));
+    beforeScroll = await evaluate("document.querySelector('.codex-detail-scroll').scrollTop");
+    assert.ok(beforeScroll > 0);
 
-  for (const label of ['Mörkt', 'Ljust', 'System', 'Papper', 'Följ applikationstemat']) {
-    await openAppViaMenu();
-    await click(label);
-    await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
-    await closeModal();
-    assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
-    assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll);
+    for (const label of ['Mörkt', 'Ljust', 'System', 'Papper', 'Följ applikationstemat']) {
+      await openAppViaMenu();
+      await click(label);
+      await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
+      await closeModal();
+      assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
+      assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll, label);
+    }
+  } finally {
+    autosave.resolve();
+    setDispatch(undefined);
   }
 
   // Open Natt över sjön in manuscript reader and verify all combinations + live System changes + scroll preservation.
