@@ -27,14 +27,68 @@ The independent technical review of `fa81d8f` through `c1e9204` returned **APPRO
 
 Removed the unused `renameStoryCodex` and `sourceLabel` entries from both locale catalogs after checking static and constructed keys.
 
-## Verification
+## Desktop reliability re-review
+
+The independent targeted re-review of `8a9411e` returned **APPROVED WITH MINOR CHANGES**. It verified the corrections above and reported these four desktop attempts in order.
+
+| Independent run | Result |
+| :--- | :--- |
+| 1 | Failed in `phase9-settings`. Switching to Light left detail scroll at 0 instead of 140. |
+| 2 | 30 passed, 0 failed |
+| 3 | 30 passed, 0 failed |
+| 4 | Failed in `phase9-settings`. Closing Application Settings left an empty active-element ID instead of `codex-settings-btn`. |
+
+### Focus restoration
+
+The workspace draws its toolbar before the initial record catalog finishes loading. The catalog redraw replaces the toolbar. If it lands while Codex Settings is reading metadata and Application Settings is open, the stored focus target is detached and the rebuilt Settings buttons are disabled by the global busy state. Closing the modal then leaves focus on the document body. Holding both IPC requests and releasing the catalog first reproduced the exact empty-ID failure. Releasing the catalog after the metadata lookup instead restored focus to the generic Application Settings button and still failed the assertion.
+
+Codex Settings keeps its lookup guard without disabling controls rebuilt during the read. A workspace redraw preserves a focused Settings button, and modal close resolves a replaced opener by its ID before trying the fallback. The desktop regression forces the catalog redraw while the metadata lookup is held, waits for the rebuilt sidebar and enabled Application Settings controls, then checks that only Application Settings is open and Escape returns focus to `codex-settings-btn`. [Settings scenario](../test/desktop-settings.js) · [Modal focus restoration](../src/ui/workspace-modal.js)
+
+### Detail-pane scroll
+
+The reported scroll reset did not recur in the isolated baseline or in 225 traced appearance checks across five runs. The appearance handlers update body classes and Settings controls. The gated save stays at the IPC boundary before publication or catalog reload. The original test installed a gate but could start switching appearance before the debounced save reached it. That is a synchronization gap in the test setup. The original reset remains unexplained, and the investigation did not establish a product scroll defect.
+
+The test now waits for the description's initial resize and sufficient scroll range, edits the focused field, confirms the exact starting offset of 140, and waits for the save request to reach the gate. Each selection must be pressed and Settings controls enabled before Escape. The test checks the draft and the same exact offset after every change, with the save held throughout. [Settings scenario](../test/desktop-settings.js)
+
+### Isolated Electron runs
+
+Each numbered run used a fresh disposable profile. The traced probe repeated the five appearance selections nine times per run. The two focus probes varied when the first record catalog returned. The corrected focus and scroll checks ran separately with the necessary Phase 9 setup.
+
+| Checks in run order | 1 | 2 | 3 | 4 | 5 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| Original `phase9-settings` scenario | Pass | Pass | Pass | Pass | Pass |
+| Original focus check with redraw after the lookup | Fail | Fail | Fail | Fail | Fail |
+| Original scroll check with tracing | Pass | Pass | Pass | Pass | Pass |
+| Corrected focus check | Pass | Pass | Pass | Pass | Pass |
+| Corrected scroll check | Pass | Pass | Pass | Pass | Pass |
+
+One additional original focus probe redrew the workspace before releasing the metadata lookup and failed with the reported empty ID. The five focus probes with the opposite ordering failed with `app-settings-btn` as the active element.
+
+### Complete verification after the reliability corrections
+
+Verified on macOS arm64 with Node.js 24.14.0 and Electron 45.7.0. Desktop suites ran sequentially against synthetic libraries and disposable profiles.
+
+| Check | Result |
+| :--- | :--- |
+| `npm test` | 81 passed, 0 failed |
+| Desktop run 1 | 30 passed, 0 failed |
+| Desktop run 2 | 30 passed, 0 failed |
+| Desktop run 3 | 30 passed, 0 failed |
+| Desktop run 4 | 30 passed, 0 failed |
+| Desktop run 5 | 30 passed, 0 failed |
+| `npm audit` | 11 moderate development-only packaging vulnerabilities, exit 1 |
+| `npm audit --omit=dev` | 0 vulnerabilities, exit 0 |
+
+Five consecutive passes meet the practical desktop threshold. The original scroll reset remains unexplained. Phase 9 stays open for targeted independent verification.
+
+## Initial local verification of `8a9411e`
 
 Verified locally on macOS arm64 (`Node.js 24.14.0`, `Electron 45.7.0`) against synthetic fixtures and disposable profiles:
 
 | Check | Result | Scope and notes |
 | :--- | :--- | :--- |
-| `npm test` | 81 passed, 0 failed | Independent baseline was 79. Includes new and returning profile defaults, legacy and current preferences across restarts, and malformed settings recovery. [Settings tests](../test/settings.test.js) · [Recovery test](../test/phase1.test.js) |
-| `npm run test:desktop` | 30 passed, 0 failed | Matches the independent baseline. Adds the gated modal and Git synchronization regressions to `phase9-settings` and `phase9-returning`, and the image-preview overlay check to `phase8-images`. Existing theme, language, cover, draft, scroll and read-only source assertions still run. [Settings scenarios](../test/desktop-settings.js) · [Image scenarios](../test/desktop-images.js) |
+| `npm test` | 81 passed, 0 failed | The initial independent review through `c1e9204` counted 79. Includes new and returning profile defaults, legacy and current preferences across restarts, and malformed settings recovery. [Settings tests](../test/settings.test.js) · [Recovery test](../test/phase1.test.js) |
+| `npm run test:desktop` | 30 passed, 0 failed | Adds the gated modal and Git synchronization regressions to `phase9-settings` and `phase9-returning`, and the image-preview overlay check to `phase8-images`. Existing theme, language, cover, draft, scroll and read-only source assertions still run. [Settings scenarios](../test/desktop-settings.js) · [Image scenarios](../test/desktop-images.js) |
 | `npm audit --omit=dev` | 0 vulnerabilities | Production runtime dependency tree |
 | `npm audit` | 11 moderate vulnerabilities | Development-only `electron-builder` packaging chain (`glob` / `minimatch`), unchanged from Phase 3–8 |
 

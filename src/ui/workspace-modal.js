@@ -21,8 +21,11 @@ export function openWorkspaceModal(node, title, { onClose = () => {}, fallbackFo
     if (!backdrop.isConnected || backdrop.inert || !canClose()) return;
     backdrop.remove();
     for (const element of background) element.inert = false;
-    const focusTarget = returnTo?.isConnected ? returnTo : fallbackFocus?.();
+    const focusTarget = returnTo?.isConnected ? returnTo : document.getElementById(returnTo?.id || '');
     focusTarget?.focus({ preventScroll: true });
+    if (focusTarget === document.body || document.activeElement !== focusTarget) {
+      fallbackFocus?.()?.focus({ preventScroll: true });
+    }
     onClose(result);
   }
 

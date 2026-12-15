@@ -54,7 +54,7 @@ function node(tag, text, className) {
 function button(label, action, className) {
   const item = node('button', label, className);
   item.type = 'button';
-  item.disabled = working;
+  item.disabled = working === true;
   item.addEventListener('click', action);
   return item;
 }
@@ -86,7 +86,7 @@ function setLabels() {
   const activeBook = reader?.book || currentStory;
   document.title = activeBook ? `${titleOf(activeBook)} — NEO Codex` : 'NEO Codex';
   $('home').setAttribute('aria-label', 'NEO Codex · ' + t('shelf'));
-  $('shelf-settings').disabled = working;
+  $('shelf-settings').disabled = working === true;
 }
 
 async function invoke(name, ...args) {
@@ -97,7 +97,7 @@ async function invoke(name, ...args) {
 
 function selectBox(items, label) {
   const select = node('select');
-  select.disabled = working;
+  select.disabled = working === true;
   select.setAttribute('aria-label', label);
   for (const [value, name] of items) {
     const option = node('option', name);
@@ -854,7 +854,8 @@ function openAppSettings() {
 
 async function openCodexSettings(storyId) {
   if (closing || working || codexSettingsModal || document.querySelector('.codex-modal')) return;
-  working = true;
+  // Guard competing actions without disabling controls rebuilt during this read.
+  working = 'codex-settings';
   try {
     const latest = await invoke('shelf');
     shelf = latest;

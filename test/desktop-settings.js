@@ -285,30 +285,34 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await click('⇤ Bokhylla');
   await until(jq('.codex-tile[aria-label="English Codex"]'));
 
-  // Open English Codex while appLanguage is Swedish -> activates English workspace & native menus!
-  await clickAria('English Codex');
-  await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
-  assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'View'));
-
-  // The native shortcut can win a race against the asynchronous Codex Settings lookup.
+  // Open the English Codex in a Swedish app and let its first catalog draw overlap both Settings requests.
+  const releaseRecords = Promise.withResolvers();
   const openingSettings = Promise.withResolvers();
   const releaseSettings = Promise.withResolvers();
   setDispatch(async (name, dispatch) => {
+    if (name === 'records') await releaseRecords.promise;
     if (name !== 'shelf') return dispatch();
     openingSettings.resolve();
     await releaseSettings.promise;
     return dispatch();
   });
   try {
+    await clickAria('English Codex');
+    await until("document.documentElement.lang === 'en' && document.querySelector('#codex-tab-character')?.textContent === 'Characters'");
+    assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'View'));
     await evaluate("document.getElementById('codex-settings-btn').focus(); document.getElementById('codex-settings-btn').click()");
     await openingSettings.promise;
     await openAppViaMenu();
+    assert.equal(await evaluate(`Boolean(${jq('.codex-sidebar')})`), false);
+    releaseRecords.resolve();
+    await until(jq('.codex-sidebar'));
     releaseSettings.resolve();
     await until(jq(readySettings));
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-modal h2')].map(h => h.textContent)"), ['Inställningar']);
     await closeModal();
     assert.equal(await evaluate('document.activeElement.id'), 'codex-settings-btn');
   } finally {
+    releaseRecords.resolve();
     releaseSettings.resolve();
     setDispatch(undefined);
   }
@@ -346,10 +350,15 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await click('Characters');
   await click('Aria Stone');
   await until(`${jq('.entry-name-input')}?.value === 'Aria Stone'`);
-  await until("document.querySelector('.codex-detail-scroll').scrollHeight > document.querySelector('.codex-detail-scroll').clientHeight + 100");
-  const autosave = Promise.withResolvers();
+  await until(`${jq('.entry-description')}?.style.height &&
+    ${jq('.codex-detail-scroll')}.scrollHeight >= ${jq('.codex-detail-scroll')}.clientHeight + 140`);
+  const saving = Promise.withResolvers();
+  const releaseSave = Promise.withResolvers();
   setDispatch(async (name, dispatch) => {
-    if (name === 'saveEntity') await autosave.promise;
+    if (name === 'saveEntity') {
+      saving.resolve();
+      await releaseSave.promise;
+    }
     return dispatch();
   });
   let expectedDesc;
@@ -357,6 +366,7 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   try {
     await evaluate(`(() => {
       const desc = document.querySelector('.entry-description');
+      desc.focus({ preventScroll: true });
       desc.value = desc.value + 'Unsaved draft note';
       desc.dispatchEvent(new Event('input'));
       const scroller = document.querySelector('.codex-detail-scroll');
@@ -366,18 +376,19 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
     expectedDesc = await evaluate("document.querySelector('.entry-description').value");
     assert.ok(expectedDesc.endsWith('Unsaved draft note'));
     beforeScroll = await evaluate("document.querySelector('.codex-detail-scroll').scrollTop");
-    assert.ok(beforeScroll > 0);
+    assert.equal(beforeScroll, 140);
 
     for (const label of ['Mörkt', 'Ljust', 'System', 'Papper', 'Följ applikationstemat']) {
       await openAppViaMenu();
+      await saving.promise;
       await click(label);
-      await until(`[...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
+      await until(`${jq(readySettings)} && [...document.querySelectorAll('.settings-modal .settings-seg-btn')].find(b => b.textContent === ${JSON.stringify(label)})?.getAttribute('aria-pressed') === 'true'`);
       await closeModal();
       assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
       assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll, label);
     }
   } finally {
-    autosave.resolve();
+    releaseSave.resolve();
     setDispatch(undefined);
   }
 

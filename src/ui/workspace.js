@@ -1673,6 +1673,8 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     captureScroll = [];
     const previousStory = story.remember(container);
     const activeElement = document.activeElement;
+    const focusedSettings = container.contains(activeElement) &&
+      activeElement.matches('#codex-settings-btn, #app-settings-btn') ? activeElement.id : null;
     const focusedTab = container.contains(activeElement) &&
       activeElement?.getAttribute('role') === 'tab' ? activeElement.id : null;
     const restoreSidebarFocus = Boolean(container.contains(activeElement) &&
@@ -1752,6 +1754,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       container.append(tabPanel);
     }
     const tabPanel = document.getElementById('codex-panel-' + type);
+    if (focusedSettings) document.getElementById(focusedSettings)?.focus({ preventScroll: true });
     if (focusedTab) {
       const tab = document.getElementById(focusedTab);
       tabs.querySelector('[tabindex="0"]').tabIndex = -1;
