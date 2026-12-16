@@ -24,6 +24,8 @@ Phase 8 is complete (`fa81d8f`). It added optional entity reference images and p
 
 Phase 9 is complete. It adds a dedicated Application Settings modal (`CmdOrCtrl+,`), independent Application theme (`System`, `Dark`, `Light`) and Manuscript appearance (`Follow application theme`, `Paper`), per-Codex Settings and independent per-Codex interface languages. [Phase 9 verification and screenshots](docs/phase-9-verification.md)
 
+Phase 9.1 Part 1 implements Codex-specific storage and an offline upgrade with backup and recovery. Independent technical review and owner evaluation are pending. [Phase 9.1 verification](docs/phase-9.1-verification.md)
+
 ## Install locally
 
 Build from a checkout. Builds need access to the npm registry and GitHub Releases. After installation, the app runs offline from Applications or the system package. Both development and installed builds use the same local `neo-codex` profile, so existing library locations and workspace preferences carry over.
@@ -99,9 +101,13 @@ When a record changes externally, **Review conflict** allows keeping local chang
 
 Use fully local folders on a filesystem that supports hard links for the Codex Library. Recognized cloud-provider roots can be unavailable even when files are downloaded. The compatibility target covers desktop novels. Screenplays and composed volumes are outside that target.
 
-### Migrate a Phase 1–3 library
+### Upgrade an existing Codex Library
 
-Copy the portable library or commit it to Git, then open it in Codex. The migration screen can assign the collection to one named Codex. To split it, add the intended Codices and assign each book. Keep each book with its associated entities and manuscript references, and keep linked categories, relationship endpoints and event references together. If the proposed split crosses a boundary, adjust the assignments in the migration plan or use one Codex. Migration keeps the original files and IDs and writes a recovery copy of the version 1 metadata. After an interruption, refresh and review the plan if migration is still offered. [Storage, migration and recovery](docs/architecture.md#migration-and-recovery)
+Schema 3 gives each Codex its own folder under `codices/<codex-id>/`. The app shows an upgrade preview for a schema 2 library. Finish any synchronization, quit Codex on other devices and pause Git or other sync operations. Review the counts and reported issues, then confirm **Migrate library**. Codex checks the source, makes and verifies a complete local backup under the application profile, and moves the records without requiring NEO. It shows the backup path when finished.
+
+For a schema 1 library, first use the grouping screen to assign books and records to one or more Codices. Keep linked records together. After confirming the grouping, review the separate schema 3 preview.
+
+If interrupted, return to the same library and profile and choose **Resume migration**. Keep the source, backup and journal if recovery reports a conflict. After a successful migration, commit the finished layout together and update the app on your other machines before opening the synchronized library. Older apps cannot read schema 3. Restoring a complete schema 2 backup into a separate folder lets you use an older app with the pre-upgrade data. [Backup, recovery and synchronization](docs/architecture.md#schema-3-backup-recovery-and-synchronization)
 
 ### Phase 3 owner evaluation
 
@@ -156,23 +162,20 @@ npm test
 npm run test:desktop
 ```
 
-`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Phase 8 checks image formats, optimization, ownership, failure recovery, workspace and shelf interactions, restart persistence and orderly close with an image import in progress. Phase 9 checks Application Settings (`CmdOrCtrl+,`), platform native menus, independent Application theme (`System`/`Dark`/`Light`) and Manuscript appearance (`Follow application theme`/`Paper`) including legacy preference mapping, Codex Settings, per-Codex language inheritance and isolation, draft and scroll preservation, and restart persistence. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
+`npm test` exercises the filesystem reader and store using disposable fixtures and requires Git for the merge and publication tests. `npm run test:desktop` requires a working desktop session and launches the pinned Electron with synthetic libraries and temporary profiles. It covers first launch, relaunch, reconnecting an existing Codex Library, confirming or canceling local settings recovery, and creating, associating and reopening Phase 2 records and manuscript references. It also checks autosave conflicts, failed catalog reloads, category selection, deletion and keyboard interactions. Phase 3 scenarios cover migration, chapter and scene dates, independent event dates, relinking after a simulated manuscript edit, persistent scene-ID promotion, timeline filters and workspace restoration across view changes and restarts. The relationship maps cover both descriptions, parallel links, unresolved endpoints, narrow windows and draft safeguards. The overview tests also check cross-book and standalone graphs, search and centering, filters, navigation, viewport restoration and screen-reader semantics exposed by Chromium. Phase 7 exercises standalone event planning, manuscript membership, comparison interaction, accessibility and restoration. Phase 8 checks image formats, optimization, ownership, failure recovery, workspace and shelf interactions, restart persistence and orderly close with an image import in progress. Phase 9.1 checks confirmation and cancellation, physical ownership, and offline migration and recovery using complete logical graph and image hash comparisons. Phase 9 checks Application Settings (`CmdOrCtrl+,`), platform native menus, independent Application theme (`System`/`Dark`/`Light`) and Manuscript appearance (`Follow application theme`/`Paper`) including legacy preference mapping, Codex Settings, per-Codex language inheritance and isolation, draft and scroll preservation, and restart persistence. Read-only scenarios compare the authored tree and the NEO source before and after the checks. The runner reports each scenario's result and the executed, passed and failed counts. See [Install locally](#install-locally) for package builds.
 
 Use a fully local checkout for Git synchronization. New Codex libraries get `*.json text eol=lf` in the root `.gitattributes` when the file is absent. Existing libraries can add the same rule for consistent checkouts. For provider-managed sources, consult the [local availability limits](docs/neo-integration.md#phase-1-implementation-findings).
 
 ### Ignore temporary publication files
 
-New Codex libraries get the following root `.gitignore` rules when no file exists. In an existing library or one with a custom `.gitignore`, add these rules to the end of the file, preserving any other entries.
+New Codex libraries include the following rules in the root `.gitignore`. Migration adds the schema 3 rules while preserving existing entries. If you maintain your own rules, include these entries and keep publication files and migration journals out of Git.
 
 ```gitignore
 /.codex-publish-*.tmp
 /books/.codex-publish-*.tmp
-/entities/.codex-publish-*.tmp
-/categories/.codex-publish-*.tmp
-/relationships/.codex-publish-*.tmp
-/manuscript/.codex-publish-*.tmp
-/timelines/.codex-publish-*.tmp
-/images/.codex-publish-*.tmp
+/codices/*/.codex-publish-*.tmp
+/codices/*/*/.codex-publish-*.tmp
+/.codex-layout-migration.json
 ```
 
 If a publication file is already tracked, remove its exact verified path from the Git index with `git rm --cached -- <path>`. This leaves the file on disk for any active or recoverable publication. The ignore rules apply once the path leaves the index.

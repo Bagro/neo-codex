@@ -53,7 +53,7 @@ export async function checkFinalization({ evaluate, until, click, clickAria, men
   const character = entities.find(item => item.name === 'Åsa Öberg');
   const originalCount = entities.length;
   assert.ok(relationships.some(edge => edge.entityIds.includes(character.id)));
-  const file = path.join(portable, 'entities', character.id + '.json');
+  const file = path.join(portable, 'codices', libraryId, 'entities', character.id + '.json');
   const read = async () => JSON.parse(await readFile(file, 'utf8'));
   const externalEdit = async fields => writeFile(file, JSON.stringify({ ...await read(), ...fields }, null, 2) + '\n');
 

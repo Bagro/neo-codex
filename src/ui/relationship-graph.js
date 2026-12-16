@@ -1,14 +1,15 @@
+import { unreadableEntity } from './entity-draft.js';
+
 export const relationshipEntityTypes = ['character', 'location', 'object', 'event'];
 
 function endpoints(catalog) {
-  const problems = new Set(catalog.problems.map(({ file }) => file));
   const nodes = new Map(catalog.entities.map(entity => [entity.id, { id: entity.id, entity }]));
   return {
     nodes,
     get(id) {
       if (!nodes.has(id)) nodes.set(id, {
         id, entity: undefined,
-        unavailable: problems.has('entities') || problems.has('entities/' + id + '.json')
+        unavailable: unreadableEntity(catalog, id)
       });
       return nodes.get(id);
     }

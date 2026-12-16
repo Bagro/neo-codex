@@ -113,14 +113,15 @@ test('standalone setup and scoped books survive source changes, removals and rea
   assert.deepEqual((await run('shelf')).stories.map(story => story.id), [b]);
   await assert.rejects(run('records'), { code: 'conflict' });
   const metadata = JSON.parse(await fs.readFile(path.join(portable, 'library.json')));
-  assert.equal(metadata.codices[a].deleted, true);
+  const codexMetadata = JSON.parse(await fs.readFile(path.join(portable, 'codices', a, 'codex.json')));
+  assert.equal(codexMetadata.deleted, true);
   assert.equal(metadata.books[first].active, false);
-  assert.ok(await fs.readFile(path.join(portable, 'manuscript', manuscript + '.json')));
+  assert.ok(await fs.readFile(path.join(portable, 'codices', a, 'manuscript', manuscript + '.json')));
 });
 
 test('legacy migration rejects ambiguous ownership and requires co-location of related records', async t => {
   const { portable } = await paths(t);
-  const store = await openStore(portable, () => []);
+  const store = await openStore(portable, () => [], { legacy: true });
   const initial = await store.load();
   const id = initial.data.id;
   const sourceId = await store.addSource(initial);
@@ -184,7 +185,7 @@ test('stale migration recovery copies survive source changes, interrupted retrie
   const backup = path.join(portable, 'library.before-codices.json');
   const archive = bytes => path.join(portable, 'library.before-codices.' +
     createHash('sha256').update(bytes).digest('hex') + '.json');
-  const store = await openStore(portable, () => []);
+  const store = await openStore(portable, () => [], { legacy: true });
   const initial = await store.load();
   const entity = await store.changeRecord(initial.data.id, 'entities', null, null, character('Preserved'));
   const entityPath = path.join(portable, 'entities', entity + '.json');
@@ -199,6 +200,7 @@ test('stale migration recovery copies survive source changes, interrupted retrie
 
   const external = Buffer.from(JSON.stringify({ ...JSON.parse(changed), sources: [...JSON.parse(changed).sources, randomUUID()] }));
   const interrupted = await openStore(portable, () => [], {
+    legacy: true,
     link: async (temp, target) => {
       await fs.link(temp, target);
       if (target === archive(initial.metadata)) await fs.writeFile(metadata, external);
@@ -234,7 +236,7 @@ test('stale migration recovery copies survive source changes, interrupted retrie
 
 test('migration recovery refuses an unrelated or non-legacy recovery copy', async t => {
   const { portable } = await paths(t);
-  const store = await openStore(portable, () => []);
+  const store = await openStore(portable, () => [], { legacy: true });
   const state = await store.load();
   const plan = { revision: (await store.migration()).revision, names: ['All'] };
   const backup = path.join(portable, 'library.before-codices.json');
@@ -252,7 +254,7 @@ test('migration recovery refuses an unrelated or non-legacy recovery copy', asyn
 
 test('migration resumes with an already published recovery copy and preserves stable dated reference IDs', async t => {
   const { portable } = await paths(t);
-  const store = await openStore(portable, () => []);
+  const store = await openStore(portable, () => [], { legacy: true });
   const initial = await store.load();
   const id = initial.data.id;
   const sourceId = await store.addSource(initial);
@@ -269,6 +271,7 @@ test('migration resumes with an already published recovery copy and preserves st
   const stale = await store.changeRecord(id, 'entities', null, null, character('New record'));
   await assert.rejects(store.migrate({ revision: preview.revision, names: ['All'] }), { code: 'migrationChanged' });
   const interrupted = await openStore(portable, () => [], {
+    legacy: true,
     link: async (temp, target) => {
       await fs.link(temp, target);
       if (target === backup) {

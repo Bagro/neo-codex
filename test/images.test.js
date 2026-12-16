@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { inspectImage, readImageSource, sourceLimit } from '../src/main/image-format.js';
-import { libraryBytes, openStore } from '../src/main/store.js';
+import { codexBytes } from '../src/main/codices.js';
+import { openStore } from '../src/main/store.js';
 import { fixture, tree } from './fixture.js';
 
 const webp = Buffer.from('UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA', 'base64');
@@ -20,20 +21,20 @@ async function setup(t, options) {
   const root = path.join(parent, 'Codex library');
   const source = path.join(parent, 'NEO Library');
   await fixture(source);
-  const store = await openStore(root, () => [source], { standalone: true, ...options });
+  const store = await openStore(root, () => [source], { ...options });
   const a = await store.changeCodex(null, 'Story A');
   const b = await store.changeCodex(null, 'Story B');
   const libraryId = (await store.loadMetadata()).data.id;
   const create = (type, codexId = a) => store.changeRecord(libraryId, 'entities', null, null, fields(type),
     { codexId, receipt: true });
-  const images = () => fs.readdir(path.join(root, 'images'));
+  const images = () => fs.readdir(path.join(root, 'codices', a, 'images'));
   const get = async (id, codexId = a) => (await store.records(codexId)).entities.find(item => item.id === id);
   const image = (entity, codexId = a) =>
     store.managedImage(libraryId, codexId, entity.id, entity.imageId);
   const change = (entity, action = 'import', optimize = () => webp, codexId = a) =>
     store.changeImage(libraryId, codexId, entity.id, entity.revision, action, optimize);
   const cover = async (action = 'import', codexId = a) =>
-    store.changeImage(libraryId, codexId, null, revision((await store.loadMetadata()).metadata), action, () => webp);
+    store.changeImage(libraryId, codexId, null, revision((await store.loadMetadata()).codexMetadata[codexId]), action, () => webp);
   return { root, source, create, images, get, image, change, cover, store, libraryId, a, b };
 }
 
@@ -66,7 +67,7 @@ test('each supported entity image uses private ownership, survives saves, and re
     const [old] = await images();
     assert.equal(old, `${a}.${first.id}.${first.imageId}.webp`);
     assert.deepEqual(await image(first), webp);
-    const record = JSON.parse(await fs.readFile(path.join(root, 'entities', first.id + '.json')));
+    const record = JSON.parse(await fs.readFile(path.join(root, 'codices', a, 'entities', first.id + '.json')));
     assert.deepEqual(record, { ...fields(type), id: first.id, version: 1, codexId: a, imageId: first.imageId });
     await assert.rejects(change(first, 'remove', undefined, b), { code: 'recordReference' });
     await assert.rejects(image(first, b), { code: 'recordReference' });
@@ -119,7 +120,7 @@ test('covers serialize visibility, preserve other Codices, and survive recoverab
   await assert.rejects(image(entity), { code: 'conflict' });
   // Recovery uses the existing tombstone or restores metadata from version control.
   delete deleted.data.codices[a].deleted;
-  await fs.writeFile(path.join(root, 'library.json'), libraryBytes(deleted.data));
+  await fs.writeFile(path.join(root, 'codices', a, 'codex.json'), codexBytes(a, deleted.data.codices[a]));
   assert.deepEqual(await store.managedImage(libraryId, a, null, replacement.imageId), webp);
   assert.deepEqual(await image(entity), webp);
   await cover('remove');
@@ -156,11 +157,11 @@ test('cleanup failures identify the retained file and never delete unresolved or
   const first = (await change(await create('object'))).record;
   const old = `${a}.${first.id}.${first.imageId}.webp`;
   const replacement = await change(first);
-  assert.equal(replacement.cleanup, 'images/' + old);
+  assert.equal(replacement.cleanup, `codices/${a}/images/` + old);
   assert.deepEqual(await image(replacement.record), webp);
   assert.equal((await images()).length, 2);
   denied = false;
-  const unrelated = path.join(root, 'images', `${a}.cover.${randomUUID()}.webp`);
+  const unrelated = path.join(root, 'codices', a, 'images', `${a}.cover.${randomUUID()}.webp`);
   await fs.writeFile(unrelated, webp); // A file synced before its metadata or from a conflicting branch.
   const allowed = await change(replacement.record, 'remove');
   assert.equal(allowed.cleanup, undefined);
@@ -171,12 +172,12 @@ test('image paths reject links and missing managed data preserves editable metad
   const { root, source, create, get, image, change, images, a } = await setup(t);
   const before = await tree(source);
   const initial = await create('location');
-  await fs.symlink(source, path.join(root, 'images'), 'dir');
+  await fs.symlink(source, path.join(root, 'codices', a, 'images'), 'dir');
   await assert.rejects(change(initial), { code: 'unsafe' });
-  await fs.unlink(path.join(root, 'images'));
+  await fs.unlink(path.join(root, 'codices', a, 'images'));
   const { record } = await change(initial);
   const [file] = await images();
-  const stored = path.join(root, 'images', file);
+  const stored = path.join(root, 'codices', a, 'images', file);
   await fs.unlink(stored);
   await assert.rejects(image(record), { code: 'missing' });
   assert.equal((await get(initial.id)).imageId, record.imageId);
@@ -184,7 +185,7 @@ test('image paths reject links and missing managed data preserves editable metad
   await fs.symlink(external, stored);
   await assert.rejects(image(record), { code: 'unsafe' });
   const replaced = await change(record);
-  assert.equal(replaced.cleanup, `images/${a}.${record.id}.${record.imageId}.webp`);
+  assert.equal(replaced.cleanup, `codices/${a}/images/${a}.${record.id}.${record.imageId}.webp`);
   assert.ok((await fs.lstat(stored)).isSymbolicLink());
   assert.deepEqual(await image(replaced.record), webp);
   assert.deepEqual(await tree(source), before);
@@ -192,14 +193,14 @@ test('image paths reject links and missing managed data preserves editable metad
 
 test('a concurrent record revision after publication preserves the referenced and unresolved files', async t => {
   let onPublication;
-  const { root, create, get, image, change, images } = await setup(t, {
+  const { root, create, get, image, change, images, a } = await setup(t, {
     link: async (from, to) => {
       await fs.link(from, to);
       if (to.endsWith('.webp')) await onPublication?.();
     }
   });
   const { record } = await change(await create('character'));
-  const metadata = path.join(root, 'entities', record.id + '.json');
+  const metadata = path.join(root, 'codices', a, 'entities', record.id + '.json');
   const original = await fs.readFile(metadata);
   onPublication = async () => {
     await fs.writeFile(metadata, JSON.stringify({ ...JSON.parse(original), description: 'Edited on another device' }));

@@ -155,7 +155,7 @@ test('saved version-one configuration opens a custom Codex Library and preserves
   const source = await fixture(path.join(root, 'Custom', 'Source'));
   const codex = path.join(root, 'Custom', 'Saved Codex');
   const profile = await fs.mkdtemp(path.join(root, 'profile-'));
-  const library = await openStore(codex, () => [source, profile]);
+  const library = await openStore(codex, () => [source, profile], { legacy: true });
   const sourceId = await library.addSource(await library.load());
   await library.syncBindings(await library.load(), sourceId, (await scan(source)).books);
   const { bindings } = await library.load();
@@ -204,10 +204,10 @@ test('nested and linked paths cannot direct Codex writes into an unmapped NEO so
   const source = await fixture(path.join(root, 'source'));
   const codex = path.join(root, 'codex');
   const before = await tree(source);
-  await assert.rejects(openStore(source, () => [source]), { code: 'overlap' });
-  await assert.rejects(openStore(path.join(source, 'nested'), () => []), { code: 'overlap' });
-  await assert.rejects(openStore(source, () => []), { code: 'malformed' });
-  const store = await openStore(codex, () => [source]);
+  await assert.rejects(openStore(source, () => [source], { legacy: true }), { code: 'overlap' });
+  await assert.rejects(openStore(path.join(source, 'nested'), () => [], { legacy: true }), { code: 'overlap' });
+  await assert.rejects(openStore(source, () => [], { legacy: true }), { code: 'malformed' });
+  const store = await openStore(codex, () => [source], { legacy: true });
   const sourceId = await store.addSource(await store.load());
   const state = await store.load();
   await fs.symlink(source, path.join(codex, 'books'), 'junction');
@@ -257,12 +257,12 @@ test('Windows sharing retries are bounded, preserve the old file, and detect int
 
 test('newer or malformed Codex files are retained byte-for-byte', async t => {
   const root = await temp(t);
-  const store = await openStore(root, () => []);
+  const store = await openStore(root, () => [], { legacy: true });
   const file = path.join(root, 'library.json');
-  for (const [raw, code] of [[JSON.stringify({ version: 3, id: randomUUID() }), 'newer'], ['{', 'malformed']]) {
+  for (const [raw, code] of [[JSON.stringify({ version: 4, id: randomUUID() }), 'newer'], ['{', 'malformed']]) {
     await fs.writeFile(file, raw);
     await assert.rejects(store.load(), { code });
-    await assert.rejects(openStore(root, () => []), { code });
+    await assert.rejects(openStore(root, () => [], { legacy: true }), { code });
     assert.equal(await fs.readFile(file, 'utf8'), raw);
   }
 });
@@ -322,7 +322,7 @@ test('two machines merge independently discovered bindings through Git', async t
   const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Codex test',
     '-c', 'user.email=codex@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
   const shared = path.join(root, 'shared');
-  const library = await openStore(shared, () => []);
+  const library = await openStore(shared, () => [], { legacy: true });
   const sourceId = await library.addSource(await library.load());
   git(shared, 'init', '-q', '-b', 'main');
   git(shared, 'add', '.');
@@ -365,7 +365,7 @@ test('partial binding loads retain readable books, quarantine duplicates and blo
   const { codex } = await run('prepareSource');
   await run('inspectCodex');
   const first = await run('configure');
-  const store = await openStore(codex, () => [source]);
+  const store = await openStore(codex, () => [source], { legacy: true });
   const clean = await store.load();
   const original = clean.bindings.find(({ binding }) => binding.folderId === 'book-night').binding;
   const duplicate = randomUUID();
@@ -505,13 +505,13 @@ test('macOS path checks handle composed and decomposed Swedish names',
     assert.ok(samePath(await canonical(composed), decomposed));
     const { location } = await entry(composed, ['Sjön.txt']);
     assert.equal(await fs.readFile(location, 'utf8'), 'Åsa');
-    await assert.rejects(openStore(path.join(decomposed, 'Codex'), () => [composed]), { code: 'overlap' });
+    await assert.rejects(openStore(path.join(decomposed, 'Codex'), () => [composed], { legacy: true }), { code: 'overlap' });
   });
 
 test('new libraries ignore only reserved publication files and keep existing Git configuration', async t => {
   const root = await temp(t);
   const library = path.join(root, 'portable');
-  await openStore(library, () => []);
+  await openStore(library, () => [], { legacy: true });
   const git = (...args) => execFileSync('git', ['-C', library, ...args], { encoding: 'utf8' }).trim();
   git('init', '-q');
   const pending = '.codex-publish-' + 'a'.repeat(64) + '-' + randomUUID() + '.tmp';
@@ -528,7 +528,7 @@ test('new libraries ignore only reserved publication files and keep existing Git
   assert.deepEqual(git('ls-files').split(/\r?\n/u), [
     '.gitattributes', '.gitignore', 'entities/author.tmp', 'library.json', 'notes/' + pending
   ]);
-  assert.equal((await (await openStore(library, () => [])).records()).problems.length, 0);
+  assert.equal((await (await openStore(library, () => [], { legacy: true })).records()).problems.length, 0);
   for (const file of ignored) {
     assert.equal(await fs.readFile(path.join(library, file), 'utf8'), 'unlinked temporary bytes');
   }
@@ -537,9 +537,9 @@ test('new libraries ignore only reserved publication files and keep existing Git
   await fs.mkdir(custom);
   const ignore = path.join(custom, '.gitignore');
   await fs.writeFile(ignore, '# My rules\n/custom\n');
-  await openStore(custom, () => []);
+  await openStore(custom, () => [], { legacy: true });
   assert.equal(await fs.readFile(ignore, 'utf8'), '# My rules\n/custom\n');
   await fs.unlink(ignore);
-  await openStore(custom, () => []);
+  await openStore(custom, () => [], { legacy: true });
   await assert.rejects(fs.lstat(ignore), { code: 'ENOENT' });
 });

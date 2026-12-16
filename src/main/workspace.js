@@ -83,7 +83,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
   const exclusions = () => [profile, standardSource, defaultSource, ...Object.values(settings.paths)];
   const codexLocation = () => settings.codex || defaultCodex;
   const hasSavedLibrary = () => settings.codex || (!standalone && (settings.active && source(settings.active)));
-  const store = () => openStore(codexLocation(), exclusions, { create: false });
+  const storeOptions = { legacy: !standalone, backupDirectory: profile };
+  const store = () => openStore(codexLocation(), exclusions, { ...storeOptions, create: false });
   const source = id => Object.hasOwn(settings.paths, id) ? settings.paths[id] : undefined;
 
   async function save(next) {
@@ -114,7 +115,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const library = await store();
     const state = await library.load({ tolerateDirectoryError: true });
     result.bindingProblems = state.problems;
-    result.needsMigration = state.data.version === 1;
+    result.needsMigration = state.data.version === 1 ? 'legacy'
+      : state.data.version === 2 || state.migrationPending ? 'layout' : undefined;
     result.sources = state.data.sources.map(id => {
       const location = source(id);
       const titles = state.bindings
@@ -137,9 +139,9 @@ export async function workspace(profile, documents, { standalone = false } = {})
       if (membership?.active) counts.set(membership.owner, (counts.get(membership.owner) || 0) + 1);
     }
     result.libraryId = state.data.id;
-    result.revision = createHash('sha256').update(state.metadata).digest('hex');
     result.stories = Object.entries(state.data.codices || {}).filter(([, item]) => !item.deleted)
       .map(([id, { name, language, cover }]) => ({ id, title: name, bookCount: counts.get(id) || 0,
+        revision: createHash('sha256').update(state.codexMetadata[id] ?? state.metadata).digest('hex'),
         ...(language ? { language } : {}),
         ...(cover ? { cover } : {}) }));
     return result;
@@ -158,6 +160,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const library = await store();
     const state = bindings ? await library.load({ tolerateDirectoryError: true }) : await library.loadMetadata();
     const codex = state.data.codices?.[selection.id];
+    if (state.migrationPending || state.data.version !== 3) throw fail('migrationRequired');
     if (selection !== currentCodex || state.data.id !== selection.libraryId ||
       !codex || codex.deleted) throw fail('conflict');
     return { library, state, id: selection.id, selection };
@@ -188,7 +191,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
       if (!picker && !owned(binding)) return [];
       const membership = memberships[binding?.id];
       return [{ ...book, bindingId: binding?.id, online: true, member: Boolean(owned(binding)),
-        otherCodex: membership?.active && membership.owner !== id ? state.data.codices[membership.owner].name : undefined }];
+        otherCodex: membership?.active && membership.owner !== id ? state.data.codices[membership.owner]?.name : undefined }];
     });
     if (!picker) books.push(...state.bindings.filter(({ binding }) => owned(binding) &&
       (binding.sourceId !== settings.active || !online.has(binding.folderId))).map(({ binding }) =>
@@ -363,7 +366,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const { codex, root } = await setupLocations(setupCodex);
     if (codex !== setupCodex) throw fail('unsafe');
     const found = await validateSource(root);
-    const library = await openStore(codex, () => [...exclusions(), root], { create: !existingId });
+    const library = await openStore(codex, () => [...exclusions(), root], { ...storeOptions, create: !existingId });
     const state = await library.load();
     if (!existingId && state.data.sources.length) throw fail('conflict');
     const result = await connect(library, state, root, found, existingId === 'new' ? undefined : existingId);
@@ -405,6 +408,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     shelf: () => standalone ? overview() : shelf(),
     openStory: async storyId => {
       const state = await (await store()).load({ tolerateDirectoryError: true });
+      if (state.migrationPending || (standalone && state.data.version !== 3)) throw fail('migrationRequired');
       if (typeof storyId !== 'string' || !Object.hasOwn(state.data.codices || {}, storyId) ||
         state.data.codices[storyId].deleted) throw fail('conflict');
       pickerBooks = undefined;
@@ -420,7 +424,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
           ...(codex.language ? { language: codex.language } : {}),
           ...(codex.cover ? { cover: codex.cover } : {})
         },
-        revision: createHash('sha256').update(state.metadata).digest('hex')
+        revision: createHash('sha256').update(state.codexMetadata[storyId] ?? state.metadata).digest('hex')
       };
     },
     saveWorkspace: async (libraryId, storyId, preferences) => {
@@ -482,6 +486,11 @@ export async function workspace(profile, documents, { standalone = false } = {})
     },
     migration: async () => (await store()).migration(),
     migrate: async plan => { await (await store()).migrate(plan); return overview(); },
+    layoutPreview: async () => (await store()).layoutPreview(),
+    migrateLayout: async plan => {
+      const layoutBackup = await (await store()).migrateLayout(plan);
+      return { ...(await overview()), layoutBackup };
+    },
     setupLocation: suggestedLibrary,
     setupDefault: async () => operations.chooseCodex(await suggestedLibrary()),
     prepareSource, inspectCodex, configure, suggestedCodex, suggestedSource: () => defaultSource,
@@ -499,8 +508,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
       return { ...(await operations.shelf()), settingsBackup: path.join(profile, backup[0]) };
     },
     chooseCodex: async location => {
-      const library = await openStore(location, exclusions, { standalone });
-      const state = await library.load();
+      const library = await openStore(location, exclusions, storeOptions);
+      const state = await library.load({ tolerateDirectoryError: true });
       const active = state.data.sources.includes(settings.active) ? settings.active
         : standalone ? state.data.sources.find(id => source(id)) : undefined;
       await save({ ...settings, codex: library.root, active });

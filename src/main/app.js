@@ -22,7 +22,7 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css
 const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
   'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership',
   'imageInvalid', 'imageAnimated', 'imageTooLarge', 'imageEncodedTooLarge', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
-  'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
+  'layoutBusy', 'layoutChanged', 'layoutConflict', 'layoutRecovery', 'layoutUnreadable', 'layoutWrite', 'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 const icon = fileURLToPath(new URL('../assets/icon.png', import.meta.url));
 
@@ -274,7 +274,7 @@ async function start() {
       } catch (error) {
         if (testing) console.error(`Desktop IPC codex:${name} failed`, error);
         const code = publicErrors.has(error.code) ? error.code : issue(error);
-        return { error: code, ...(['migrate', 'changeImage'].includes(name) && error.details ? { details: error.details } : {}) };
+        return { error: code, ...(['migrate', 'migrateLayout', 'changeImage'].includes(name) && error.details ? { details: error.details } : {}) };
       }
     });
   }
@@ -308,10 +308,10 @@ async function start() {
     setMenu();
   });
   for (const name of ['records', 'boundBook', 'boundChapter',
-    'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration']) {
+    'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration', 'layoutPreview']) {
     handle(name, (...args) => run(name, ...args));
   }
-  for (const name of ['setupDefault', 'migrate', 'activate']) {
+  for (const name of ['setupDefault', 'migrate', 'migrateLayout', 'activate']) {
     handle(name, async (...args) => withMeta(await run(name, ...args)), true);
   }
   handle('changeCodex', async (id, name, options) => {

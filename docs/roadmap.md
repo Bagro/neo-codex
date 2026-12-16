@@ -70,12 +70,20 @@ Phase 9 delivered the following features. [Codex storage](architecture.md#codex-
 
 Future features such as Markdown export and fictional calendars remain out of scope for Phase 9.
 
-Phase 10 awaits owner discussion of its detailed scope and separate authorization.
+## Phase 9.1 · Practical Use Refinements
+
+The owner identified these refinements while using NEO Codex for writing:
+
+1. Physically separate each Codex's metadata, records and managed images. **Part 1** introduces library schema 3 and an explicit, recoverable offline migration from schema 2. Stop for independent technical review and owner evaluation after implementation. [Storage and migration](architecture.md#codex-storage)
+2. Remove automatically generated birth entries from timelines. Births appear as timeline events only when explicitly authored.
+3. Apply consistent filters to timeline lists and parallel timeline comparisons.
+4. Calculate character ages interactively at selected story dates without adding age entries to timelines.
+5. Improve the relationship overview with obstacle-aware edge routing, fewer crossings and better label placement. Investigate manual node positioning.
+
+Items 2–5 await separate implementation authorization.
 
 ## Future priorities
 
-The owner's practical writing experience will guide when these features are developed.
-
-- **Future feature** — Markdown export.
-- **Future feature** — Fictional calendars and alternative time reckoning configured per Codex, driven by concrete author requirements.
+- **Phase 10 · Fictional calendars and alternative time reckoning.** Deferred until concrete author needs define the scope.
+- **Phase 11 · Markdown export.** Deferred until concrete author needs define the scope.
 - **No planned implementation** — Internal text links.

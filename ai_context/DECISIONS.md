@@ -49,8 +49,11 @@
 - The owner authorized formal Phase 9 closure after the final independent verification of `ab623a1` returned **APPROVED**. Phase 10 awaits owner discussion of its detailed scope and separate authorization. [Final verification and owner acceptance](../docs/phase-9-verification.md#final-verification-and-owner-acceptance)
 - The owner approved preselecting every active book membership in the open Codex when creating a Character, Location or Object, including memberships with unavailable NEO sources. The default is applied once to the new draft. Authors can edit the selection before saving. Existing associations and Event creation keep their established behavior. [Architecture](../docs/architecture.md#new-entity-book-associations)
 
+- The owner authorized Phase 9.1 Part 1 to separate Codex-owned data physically and requested independent review and owner evaluation before proceeding. Schema 3 implements that scope. Its global book registry and membership table preserve a binding through unassigned, inactive and reassigned states. [Architecture](../docs/architecture.md#codex-storage) · [Roadmap](../docs/roadmap.md#phase-91--practical-use-refinements)
+
 ## Deferred
 
+- The remaining four Phase 9.1 refinements await separate implementation authorization. Phase 10 fictional calendars and Phase 11 Markdown export are deferred until concrete author needs arise. [Roadmap](../docs/roadmap.md#future-priorities)
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
 - The owner deferred GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, and distribution signing and notarization. Windows-specific packaging and native acceptance remain deferred. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 

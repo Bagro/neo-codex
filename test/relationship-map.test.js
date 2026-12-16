@@ -49,7 +49,8 @@ test('keeps unresolved endpoints separate and handles a large neighborhood', () 
       relationship('missing-edge', 'a', 'missing', { a: 'In memory' }),
       relationship('unavailable-edge', 'a', 'unavailable')
     ],
-    problems: [{ file: 'entities/unavailable.json' }]
+    libraryId: 'story',
+    problems: [{ file: 'codices/story/entities/unavailable.json' }]
   };
   const graph = directRelationships(catalog, 'a', 'en');
   assert.deepEqual(graph.neighbors.slice(0, related.length).map(node => node.entity), related);

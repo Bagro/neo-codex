@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { savedCodices } from './fixture.js';
 import { inspectImage, preferredBytes, storedBytes } from '../src/main/image-format.js';
 import { optimizeImage } from '../src/main/image-import.js';
 
@@ -103,11 +104,11 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   };
   const profile = process.env.NEO_CODEX_TEST_PROFILE;
   const { codex: root } = JSON.parse(await readFile(path.join(profile, 'settings.json')));
-  const libraryFile = path.join(root, 'library.json');
-  const state = async () => JSON.parse(await readFile(libraryFile));
-  const { id: libraryId, codices } = await state();
-  const id = Object.keys(codices).find(key => codices[key].name === 'Copper Coast');
-  const managed = path.join(root, 'images');
+  const { id: libraryId } = JSON.parse(await readFile(path.join(root, 'library.json'), 'utf8'));
+  const { id } = (await savedCodices(root)).find(item => item.name === 'Copper Coast');
+  const codexDirectory = path.join(root, 'codices', id);
+  const state = async () => JSON.parse(await readFile(path.join(codexDirectory, 'codex.json'), 'utf8'));
+  const managed = path.join(codexDirectory, 'images');
   const entityFile = (entityId, imageId) => path.join(managed, `${id}.${entityId}.${imageId}.webp`);
   const jq = selector => `document.querySelector(${JSON.stringify(selector)})`;
   const select = label => click(label);
@@ -427,11 +428,11 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await coverAction('Copper Coast', 'Show book icon');
   await visibility(false, false);
   assert.deepEqual(await evaluate(`[${cover}.getAttribute('aria-label'), ${cover}.title]`), ['Copper Coast', 'Copper Coast']);
-  const before = (await state()).codices[id].cover.imageId;
+  const before = (await state()).cover.imageId;
   await coverAction('Copper Coast', 'Replace cover image', paths.midnight);
   await until(`${cover}.querySelector('.codex-cover-image')?.naturalWidth && !${cover}.disabled`);
   await visibility(false, false);
-  assert.notEqual((await state()).codices[id].cover.imageId, before);
+  assert.notEqual((await state()).cover.imageId, before);
   assert.ok(!(await readdir(managed)).includes(`${id}.cover.${before}.webp`));
   await coverAction('Copper Coast', 'Remove cover image');
   await until(`${cover} && !${cover}.querySelector('.codex-cover-image') && !${cover}.disabled`);
@@ -447,7 +448,7 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await coverAction('Midnight Archive', 'Show Codex name');
   await visibility(false, true, midnight);
   await shot('bookshelf-light');
-  const coverFile = path.join(managed, `${id}.cover.${(await state()).codices[id].cover.imageId}.webp`);
+  const coverFile = path.join(managed, `${id}.cover.${(await state()).cover.imageId}.webp`);
   await rename(coverFile, coverFile + '.held');
   menu('View', 'Refresh');
   await until(`${cover}.parentElement.parentElement.textContent.includes('Cover image unavailable')`);

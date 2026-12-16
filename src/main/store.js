@@ -1,20 +1,23 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { constants } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
 import { bookFolder } from './neo.js';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 
-import { coverData, emptyOwnership, libraryBytes, libraryData, migrationOwnership, storyName } from './codices.js';
+import { codexBytes, codexData, libraryBytes, libraryData, migrationOwnership, storyName } from './codices.js';
 export { libraryBytes } from './codices.js';
+import { ensureDirectory, replace, revision, sameBytes, sameEntry, snapshot, temporaryPrefix } from './portable-files.js';
+export { replace, snapshot } from './portable-files.js';
 
+import { layoutIgnore, layoutJournal, layoutMigration } from './layout-migration.js';
 import { inspectImage, storedBytes } from './image-format.js';
 import { bindingUuid, collections, parseVersioned, readRecord, recordData, uuid, validateReferences } from './records.js';
 
 const bindingNamespace = Buffer.from('033b309086d7446db4c5c6e2952f4868', 'hex');
-const publicationIgnore = Buffer.from(['', 'books', ...collections, 'images']
-  .map(directory => (directory ? '/' + directory : '') + '/.codex-publish-*.tmp\n').join(''));
+const publicationIgnore = Buffer.from([...collections.concat('images')
+  .map(directory => '/' + directory + '/.codex-publish-*.tmp'), ...layoutIgnore].join('\n') + '\n');
+const codexParts = id => ['codices', id, 'codex.json'];
+const ownedParts = (state, id, ...parts) => state.data.version === 3 ? ['codices', id, ...parts] : parts;
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
 function discoveredId(sourceId, folderId) {
@@ -32,158 +35,8 @@ const migrationRevision = (state, catalog) => createHash('sha256')
     ...collections.flatMap(collection => catalog[collection].map(item => item.revision))
   ])).digest('hex');
 
-const sameEntry = (a, b) => a.ino === b.ino && a.dev === b.dev;
-const temporaryPrefix = name => '.codex-publish-' + createHash('sha256').update(name).digest('hex') + '-';
-
-async function recoverPublication(root, parts, guard, info) {
-  if (process.getuid && info.uid !== process.getuid()) throw fail('unsafe');
-  const parentParts = parts.slice(0, -1);
-  const parent = await entry(root, parentParts, true);
-  const prefix = temporaryPrefix(parts.at(-1));
-  const names = (await fs.readdir(parent.location)).filter(name =>
-    name.startsWith(prefix) && name.endsWith('.tmp') && uuid(name.slice(prefix.length, -4)));
-  for (const name of names) {
-    const temporary = [...parentParts, name];
-    const candidate = await entry(root, temporary).catch(() => null);
-    if (!candidate || !sameEntry(info, candidate.info)) continue;
-    await guard();
-    const currentParent = await entry(root, parentParts, true);
-    const target = await entry(root, parts);
-    const temp = await entry(root, temporary).catch(() => null);
-    if (sameEntry(info, target.info) && target.info.nlink === 1) return;
-    if (!temp || !sameEntry(parent.info, currentParent.info) ||
-      ![target.info, temp.info].every(item => sameEntry(info, item) && item.nlink === 2)) {
-      throw fail('unsafe');
-    }
-    // Both names refer to this publication's inode and there are no other links.
-    await fs.unlink(temp.location).catch(error => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    const published = await entry(root, parts);
-    if (!sameEntry(info, published.info) || published.info.nlink !== 1) throw fail('unsafe');
-    return;
-  }
-  const published = await entry(root, parts);
-  if (!sameEntry(info, published.info) || published.info.nlink !== 1) throw fail('unsafe');
-}
-
-export async function snapshot(root, parts, { guard, maxBytes = 4 * 1024 * 1024 } = {}) {
-  try {
-    let { location, info } = await entry(root, parts);
-    if (guard && info.nlink === 2) {
-      await recoverPublication(root, parts, guard, info);
-      ({ location, info } = await entry(root, parts));
-    }
-    const file = await fs.open(location, constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW || 0));
-    try {
-      const current = await file.stat();
-      if (!current.isFile() || current.ino !== info.ino || current.dev !== info.dev ||
-        current.nlink !== 1 || current.size > maxBytes) throw fail('unsafe');
-      const data = Buffer.alloc(current.size + 1);
-      let offset = 0;
-      while (offset < data.length) {
-        const { bytesRead } = await file.read(data, offset, data.length - offset, offset);
-        if (!bytesRead) break;
-        offset += bytesRead;
-      }
-      const after = await file.stat();
-      if (offset !== current.size || after.nlink !== 1 || current.ctimeMs !== after.ctimeMs ||
-        current.mtimeMs !== after.mtimeMs) throw fail('conflict');
-      return data.subarray(0, offset);
-    } finally {
-      await file.close();
-    }
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-    return null;
-  }
-}
-
-function sameBytes(a, b) {
-  return a === null ? b === null : b !== null && a.equals(b);
-}
-
-const revision = raw => createHash('sha256').update(raw).digest('hex');
 const diagnostic = error => ['recordReference', 'malformed', 'newer', 'unsafe', 'changed', 'recordConflict'].includes(error.code) ? error.code
   : error.code === 'conflict' ? 'changed' : 'unreadable';
-
-export async function replace(root, parts, expected, bytes, {
-  platform = process.platform, rename = fs.rename, link = fs.link, unlink = fs.unlink,
-  wait = delay, guard = async () => {}, validate
-} = {}) {
-  const parentParts = parts.slice(0, -1);
-  const target = path.join(root, ...parts);
-  const tempParts = [...parentParts, temporaryPrefix(parts.at(-1)) + randomUUID() + '.tmp'];
-  const temp = path.join(root, ...tempParts);
-  let created = false;
-  let published = false;
-  let identity;
-  let directory;
-  async function checkParent() {
-    const parent = await entry(root, parentParts, true);
-    if (directory && (parent.info.ino !== directory.ino || parent.info.dev !== directory.dev)) {
-      throw fail('conflict');
-    }
-    directory = parent.info;
-  }
-  async function checkWrite() {
-    await guard();
-    await checkParent();
-  }
-  try {
-    await checkWrite();
-    const fd = await fs.open(temp, 'wx', 0o600);
-    created = true;
-    try {
-      identity = await fd.stat();
-      await fd.writeFile(bytes);
-      await fd.sync();
-    } finally {
-      await fd.close();
-    }
-    for (const delayMs of [50, 100, 200, null]) {
-      await checkWrite();
-      if (validate) await validate();
-      if (!sameBytes(expected, await snapshot(root, parts, { guard }))) throw fail('conflict');
-      await checkWrite();
-      const staging = await entry(root, tempParts);
-      if (!sameEntry(identity, staging.info) || staging.info.nlink !== 1) throw fail('unsafe');
-      try {
-        if (expected === null) {
-          // Publish complete bytes without replacing a file created after the check.
-          await link(temp, target);
-          published = true;
-        } else {
-          await rename(temp, target);
-          created = false;
-        }
-        return;
-      } catch (error) {
-        if (expected === null && error.code === 'EEXIST') throw fail('conflict');
-        if (expected === null && ['ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV'].includes(error.code)) {
-          throw fail('hardLinksUnsupported');
-        }
-        if (platform !== 'win32' || delayMs === null ||
-          !['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) throw error;
-        await wait(delayMs);
-      }
-    }
-  } finally {
-    if (created) {
-      await checkWrite().then(async () => {
-        const staging = await entry(root, tempParts);
-        if (!identity || !sameEntry(identity, staging.info) || staging.info.nlink !== (published ? 2 : 1)) return;
-        if (published) {
-          const target = await entry(root, parts);
-          if (!sameEntry(identity, target.info) || target.info.nlink !== 2) return;
-        }
-        await unlink(temp);
-      }).catch(() => {});
-    }
-  }
-}
-
-
 
 export function bindingBytes(data) {
   return json({
@@ -214,8 +67,9 @@ async function checkAncestors(root) {
   }
 }
 
-export async function openStore(location, exclusions, { create = true, link = fs.link, standalone = false, imageRename = fs.rename, imageUnlink = fs.unlink } = {}) {
+export async function openStore(location, exclusions, { create = true, link = fs.link, legacy = false, backupDirectory, readOnly = false, layoutUnlink = fs.unlink, imageRename = fs.rename, imageUnlink = fs.unlink } = {}) {
   const root = await canonical(location);
+  if (readOnly && !samePath(location, root)) throw fail('unsafe');
   const guard = async () => {
     if (!samePath(root, await canonical(root))) throw fail('unsafe');
     for (const excluded of exclusions()) {
@@ -225,10 +79,10 @@ export async function openStore(location, exclusions, { create = true, link = fs
   };
   await guard();
   await checkAncestors(root);
-  const read = parts => snapshot(root, parts, { guard });
+  const read = parts => snapshot(root, parts, { guard: readOnly ? undefined : guard });
   const raw = await read(['library.json']);
   if (!raw) {
-    if (!create) throw fail('ENOENT');
+    if (!create || readOnly) throw fail('ENOENT');
     // Only the chosen final folder may be created. Its parent must exist.
     const created = await fs.mkdir(root, { mode: 0o700 }).then(() => true).catch(error => {
       if (error.code !== 'EEXIST') throw error;
@@ -252,7 +106,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (!names.includes('.gitignore')) {
         await replace(root, ['.gitignore'], null, publicationIgnore, { guard, link });
       }
-      await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [], ...(standalone && emptyOwnership()) }), { guard, link });
+      await replace(root, ['library.json'], null, libraryBytes({ id: randomUUID(), sources: [], ...(!legacy && { version: 3, books: {} }) }), { guard, link });
     } catch (error) {
       if (created && error.code === 'hardLinksUnsupported') {
         // Only remove the directory this attempt created, and only if empty.
@@ -265,17 +119,61 @@ export async function openStore(location, exclusions, { create = true, link = fs
   } else {
     libraryData(raw);
   }
-  async function loadMetadata() {
-    const metadata = await read(['library.json']);
+  const pendingLayout = () => fs.lstat(path.join(root, layoutJournal)).then(() => true, error => {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  });
+
+  async function loadMetadata(override) {
+    const metadata = override ?? await read(['library.json']);
     if (!metadata) throw fail('conflict');
-    return { metadata, data: libraryData(metadata) };
+    const data = libraryData(metadata);
+    const problems = [];
+    const codexMetadata = {};
+    const migrationPending = !override && await pendingLayout();
+    let layoutMixed = false;
+    if (data.version === 3) {
+      data.codices = {};
+      data.legacy = {};
+      for (const id of (await directoryNames(['codices'], problems)).sort()) {
+        if (!uuid(id)) {
+          problems.push({ file: 'codices/' + id, kind: 'malformed' });
+          continue;
+        }
+        const parts = codexParts(id);
+        try {
+          const bytes = await read(parts);
+          if (!bytes) throw fail('missing');
+          data.codices[id] = codexData(bytes, id);
+          codexMetadata[id] = bytes;
+        } catch (error) {
+          problems.push({ file: parts.join('/'), kind: diagnostic(error) });
+        }
+      }
+      for (const [id, { owner }] of Object.entries(data.books)) {
+        if (!Object.hasOwn(data.codices, owner)) problems.push({ file: 'books/' + id + '.json', kind: 'recordReference' });
+      }
+      if (!override && !migrationPending) {
+        const legacyDirectories = new Set([...collections, 'images']);
+        for (const name of (await fs.readdir(root)).sort()) {
+          if (!legacyDirectories.has(name.toLowerCase())) continue;
+          const previousProblems = problems.length;
+          const names = await directoryNames([name], problems);
+          if (names.some(file => /\.(?:json|webp)$/iu.test(file))) {
+            problems.push({ file: name, kind: 'recordLayout' });
+          }
+          layoutMixed ||= problems.length > previousProblems;
+        }
+      }
+    }
+    return { metadata, data, problems, codexMetadata, migrationPending, layoutMixed };
   }
 
-  async function load({ tolerateDirectoryError = false } = {}) {
-    const { metadata, data } = await loadMetadata();
+  async function load({ tolerateDirectoryError = false, metadataOverride } = {}) {
+    const state = await loadMetadata(metadataOverride);
+    const { data, problems } = state;
     const groups = new Map();
-    const problems = [];
-    const names = await directoryNames('books', tolerateDirectoryError ? problems : undefined);
+    const names = await directoryNames(['books'], tolerateDirectoryError ? problems : undefined);
     for (const name of names.sort()) {
       if (!/\.json$/iu.test(name)) continue;
       const file = 'books/' + name;
@@ -297,23 +195,23 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (group.length === 1) bindings.push(group[0]);
       else for (const { file } of group) problems.push({ file, kind: 'duplicate' });
     }
-    return { metadata, data, bindings, problems, names };
+    return { ...state, bindings, names };
   }
 
-  async function directoryNames(collection, problems) {
+  async function directoryNames(parts, problems) {
     try {
-      const { location } = await entry(root, [collection], true);
+      const { location } = await entry(root, parts, true);
       return await fs.readdir(location);
     } catch (error) {
       if (error.code !== 'ENOENT') {
         if (!problems) throw error;
-        problems.push({ file: collection, kind: diagnostic(error) });
+        problems.push({ file: parts.join('/'), kind: diagnostic(error) });
       }
       return [];
     }
   }
 
-  async function loadRecords(state) {
+  async function loadRecords(state, onlyOwner) {
     const problems = [];
     const catalog = { problems, ...Object.fromEntries(collections.map(collection => [collection, []])) };
     const entries = [];
@@ -321,39 +219,45 @@ export async function openStore(location, exclusions, { create = true, link = fs
       ...Object.keys(state.data.codices || {}),
       ...state.names.filter(name => name.endsWith('.json')).map(name => name.slice(0, -5))]);
     const duplicates = new Set();
-    for (const collection of collections) {
-      if (collection === 'timelines' && state.data.version === 1) continue;
-      const names = await directoryNames(collection, problems);
-      for (const name of names.sort()) {
-        if (!/\.json$/iu.test(name)) continue;
-        const file = collection + '/' + name;
-        const id = name.slice(0, -5);
-        if (!uuid(id) || !name.endsWith('.json')) {
-          problems.push({ file, kind: 'malformed' });
-          continue;
+    const owners = state.data.version === 3 ? Object.keys(state.data.codices) : [undefined];
+    for (const physicalOwner of owners) {
+      for (const collection of collections) {
+        if (collection === 'timelines' && state.data.version === 1) continue;
+        const parent = ownedParts(state, physicalOwner, collection);
+        const names = await directoryNames(parent, problems);
+        for (const name of names.sort()) {
+          if (!/\.json$/iu.test(name)) continue;
+          const parts = [...parent, name];
+          const file = parts.join('/');
+          const id = name.slice(0, -5);
+          if (!uuid(id) || !name.endsWith('.json')) {
+            problems.push({ file, kind: 'malformed' });
+            continue;
+          }
+          entries.push({ collection, parts, file, id, physicalOwner });
+          if (usedIds.has(id)) duplicates.add(id);
+          usedIds.add(id);
         }
-        entries.push({ collection, name, file, id });
-        if (usedIds.has(id)) duplicates.add(id);
-        usedIds.add(id);
       }
     }
-    for (const { collection, name, file, id } of entries) {
+    for (const { collection, parts, file, id, physicalOwner } of entries) {
+      if (physicalOwner && onlyOwner && physicalOwner !== onlyOwner) continue;
       try {
         if (duplicates.has(id)) {
           problems.push({ file, kind: 'recordDuplicate' });
           continue;
         }
-        const raw = await read([collection, name]);
+        const raw = await read(parts);
         if (!raw) throw fail('changed');
         let owner;
         const resolveOwner = codexId => {
           owner = codexId === undefined ? state.data.legacy[id] : codexId;
-          if (!uuid(owner) || !Object.hasOwn(state.data.codices, owner) ||
+          if ((physicalOwner && physicalOwner !== owner) || !uuid(owner) || !Object.hasOwn(state.data.codices, owner) ||
             (state.data.legacy[id] && state.data.legacy[id] !== owner)) throw fail('recordReference');
         };
-        const record = readRecord(collection, raw, id, state.data.version === 2 ? resolveOwner : undefined);
+        const record = readRecord(collection, raw, id, state.data.version >= 2 ? resolveOwner : undefined);
         if (record.imageId && !owner) throw fail('recordReference');
-        catalog[collection].push({ record, revision: revision(raw), raw, owner });
+        catalog[collection].push({ record, revision: revision(raw), raw, owner, parts });
       } catch (error) {
         problems.push({ file, kind: diagnostic(error) });
       }
@@ -361,16 +265,27 @@ export async function openStore(location, exclusions, { create = true, link = fs
     return { catalog, usedIds };
   }
 
+  async function checkWritable(state) {
+    if (state.layoutMixed) throw fail('migrationRequired');
+    if (readOnly || state.migrationPending || await pendingLayout() || (!legacy && state.data.version !== 3)) {
+      throw fail('migrationRequired');
+    }
+  }
+
   async function writable(state) {
+    await checkWritable(state);
     const current = await load();
     if (state.problems.length || current.problems.length) throw fail('bindingBlocked');
     if (!current.metadata.equals(state.metadata) || current.bindings.length !== state.bindings.length ||
       current.bindings.some((item, index) => !item.raw.equals(state.bindings[index].raw))) throw fail('conflict');
   }
 
-  const bindingGuard = state => async () => {
+  const bindingGuard = (state, codexId) => async () => {
     await guard();
+    await checkWritable(state);
     if (!(await read(['library.json']))?.equals(state.metadata)) throw fail('conflict');
+    if (codexId && state.data.version === 3 &&
+      !(await read(codexParts(codexId)))?.equals(state.codexMetadata[codexId])) throw fail('conflict');
   };
 
   function requireCodex(state, codexId) {
@@ -381,7 +296,9 @@ export async function openStore(location, exclusions, { create = true, link = fs
   function scoped(state, catalog, codexId) {
     if (state.data.version === 1 && codexId === undefined) return catalog;
     requireCodex(state, codexId);
-    return { problems: catalog.problems, ...Object.fromEntries(collections.map(collection =>
+    const problems = state.data.version === 3 ? catalog.problems.filter(problem =>
+      problem.file.startsWith('codices/' + codexId + '/')) : catalog.problems;
+    return { problems, ...Object.fromEntries(collections.map(collection =>
       [collection, catalog[collection].filter(item => item.owner === codexId)])) };
   }
 
@@ -391,17 +308,19 @@ export async function openStore(location, exclusions, { create = true, link = fs
     return membership?.active && membership.owner === codexId;
   });
 
-  async function updateMetadata(state, fields) {
-    await replace(root, ['library.json'], state.metadata, libraryBytes({ ...state.data, ...fields }), { guard });
+  async function updateMetadata(state, fields, codexId) {
+    await replace(root, ['library.json'], state.metadata, libraryBytes({ ...state.data, ...fields }),
+      { guard: bindingGuard(state, codexId) });
   }
 
   // A reference can resolve only within its own immutable Codex and record identity.
-  const imageParts = (codexId, entityId, id) => ['images', `${codexId}.${entityId ?? 'cover'}.${id}.webp`];
+  const imageParts = (state, codexId, entityId, id) =>
+    ownedParts(state, codexId, 'images', `${codexId}.${entityId ?? 'cover'}.${id}.webp`);
 
   async function cleanupImage(parts, authorize) {
     try {
       await guard();
-      const parent = await entry(root, ['images'], true).catch(error => {
+      const parent = await entry(root, parts.slice(0, -1), true).catch(error => {
         if (error.code !== 'ENOENT') throw error;
       });
       if (!parent) return;
@@ -413,7 +332,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       // owner, a changed revision, or a link outside the managed entry stops cleanup.
       await authorize();
       await guard();
-      const current = await entry(root, ['images'], true);
+      const current = await entry(root, parts.slice(0, -1), true);
       const target = await entry(root, parts);
       if (!sameEntry(parent.info, current.info) || !sameEntry(original.info, target.info) ||
         target.info.nlink !== 1 || original.info.ctimeMs !== target.info.ctimeMs) throw fail('conflict');
@@ -427,8 +346,8 @@ export async function openStore(location, exclusions, { create = true, link = fs
 
   async function entityImageOwner(state, codexId, entityId) {
     if (!uuid(entityId)) throw fail('malformed');
-    const names = await directoryNames('books', []);
-    const { catalog } = await loadRecords({ ...state, names });
+    const names = await directoryNames(['books'], []);
+    const { catalog } = await loadRecords({ ...state, names }, codexId);
     const owner = catalog.entities.find(item => item.record.id === entityId && item.owner === codexId);
     if (!owner || owner.record.type === 'event') throw fail('recordReference');
     return owner;
@@ -437,22 +356,39 @@ export async function openStore(location, exclusions, { create = true, link = fs
   async function imageOwner(libraryId, codexId, entityId) {
     const state = await loadMetadata();
     if (state.data.id !== libraryId) throw fail('conflict');
+    if (state.migrationPending) throw fail('migrationRequired');
     requireCodex(state, codexId);
     if (entityId !== null) {
       const current = await entityImageOwner(state, codexId, entityId);
-      return { state, ...current, parts: ['entities', entityId + '.json'], imageId: current.record.imageId };
+      return { state, ...current, imageId: current.record.imageId };
     }
     const cover = state.data.codices[codexId].cover;
-    return { state, cover, parts: ['library.json'], raw: state.metadata,
-      revision: revision(state.metadata), imageId: cover?.imageId };
+    const raw = state.codexMetadata[codexId] ?? state.metadata;
+    return { state, cover, parts: state.data.version === 3 ? codexParts(codexId) : ['library.json'],
+      raw, revision: revision(raw), imageId: cover?.imageId };
   }
 
+  async function inspectLayout(metadataOverride) {
+    const state = await load({ tolerateDirectoryError: true, metadataOverride });
+    const { catalog } = await loadRecords(state);
+    return { state, catalog };
+  }
+
+  const layout = layoutMigration(root, { guard, link, unlink: layoutUnlink, backupDirectory, read, inspect: inspectLayout,
+    checkBackup: checkAncestors,
+    inspectBackup: async backup => (await openStore(backup, () => [], { create: false, readOnly: true })).inspectLayout() });
+
   return {
-    root, load, loadMetadata,
+    root, load, loadMetadata, inspectLayout,
+    layoutPreview: layout.preview,
+    migrateLayout: plan => {
+      if (readOnly) throw fail('migrationRequired');
+      return layout.migrate(plan);
+    },
     async managedImage(libraryId, codexId, entityId, imageId) {
       const owner = await imageOwner(libraryId, codexId, entityId);
       if (!uuid(imageId) || owner.imageId !== imageId) throw fail('recordReference');
-      const data = await snapshot(root, imageParts(codexId, entityId, imageId), { maxBytes: storedBytes });
+      const data = await snapshot(root, imageParts(owner.state, codexId, entityId, imageId), { maxBytes: storedBytes });
       if (!data) throw fail('missing');
       inspectImage(data, { managed: true });
       const current = await imageOwner(libraryId, codexId, entityId);
@@ -465,9 +401,10 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const owner = await imageOwner(libraryId, codexId, entityId);
       if (owner.revision !== expected) throw fail('conflict');
       if (action !== 'import' && !owner.imageId) throw fail('missing');
-      const checkWrite = bindingGuard(owner.state);
-      // The cover's revision already covers all of library.json.
-      const checkRecordScope = entityId === null ? guard : checkWrite;
+      const checkWrite = bindingGuard(owner.state, codexId);
+      await checkWrite();
+      const checkRecordScope = entityId === null && owner.state.data.version === 3
+        ? bindingGuard(owner.state) : entityId === null ? guard : checkWrite;
       const assertBytes = async expectedBytes => {
         await checkRecordScope();
         if (!sameBytes(expectedBytes, await read(owner.parts))) throw fail('conflict');
@@ -483,12 +420,8 @@ export async function openStore(location, exclusions, { create = true, link = fs
           inspectImage(image, { managed: true });
           await assertBytes(owner.raw);
           nextId = randomUUID();
-          candidate = imageParts(codexId, entityId, nextId);
-          await guard();
-          await entry(root, [], true);
-          await fs.mkdir(path.join(root, 'images'), { mode: 0o700 }).catch(error => {
-            if (error.code !== 'EEXIST') throw error;
-          });
+          candidate = imageParts(owner.state, codexId, entityId, nextId);
+          await ensureDirectory(root, candidate.slice(0, -1), checkWrite);
           await replace(root, candidate, null, image, { guard: checkWrite, link });
           published = true;
           if (!(await read(candidate))?.equals(image)) throw fail('conflict');
@@ -512,11 +445,12 @@ export async function openStore(location, exclusions, { create = true, link = fs
               showIcon: action === 'icon' ? !showIcon : showIcon };
           }
           cover = codex.cover;
-          bytes = libraryBytes({ ...owner.state.data, codices: { ...owner.state.data.codices, [codexId]: codex } });
+          bytes = owner.state.data.version === 3 ? codexBytes(codexId, codex)
+            : libraryBytes({ ...owner.state.data, codices: { ...owner.state.data.codices, [codexId]: codex } });
         }
         await replace(root, owner.parts, owner.raw, bytes, { guard: checkWrite, rename: imageRename });
         const cleanup = owner.imageId && owner.imageId !== nextId
-          ? await cleanupImage(imageParts(codexId, entityId, owner.imageId), () => assertBytes(bytes))
+          ? await cleanupImage(imageParts(owner.state, codexId, entityId, owner.imageId), () => assertBytes(bytes))
           : undefined;
         return {
           ...(record ? { record: { ...record, revision: revision(bytes) } } : { cover, revision: revision(bytes) }),
@@ -535,7 +469,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
     },
     async migration() {
       const state = await load({ tolerateDirectoryError: true });
-      if (state.data.version !== 1) throw fail('migrationChanged');
+      if (state.data.version !== 1 || state.migrationPending) throw fail('migrationChanged');
       const { catalog } = await loadRecords(state);
       return {
         revision: migrationRevision(state, catalog),
@@ -547,7 +481,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
     },
     async migrate(plan) {
       const state = await load({ tolerateDirectoryError: true });
-      if (state.data.version !== 1) throw fail('migrationChanged');
+      if (readOnly || state.data.version !== 1 || state.migrationPending) throw fail('migrationChanged');
       const { catalog } = await loadRecords(state);
       if (state.problems.length || catalog.problems.length) throw fail('migrationBlocked');
       if (plan?.revision !== migrationRevision(state, catalog)) throw fail('migrationChanged');
@@ -555,7 +489,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const backup = ['library.before-codices.json'];
       const checkMetadata = async () => {
         const current = await loadMetadata();
-        if (current.data.version !== 1 || !current.metadata.equals(state.metadata)) throw fail('migrationChanged');
+        if (current.data.version !== 1 || current.migrationPending || !current.metadata.equals(state.metadata)) throw fail('migrationChanged');
       };
       try {
         await checkMetadata();
@@ -583,7 +517,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const checkPlan = async () => {
         const current = await load({ tolerateDirectoryError: true });
         const { catalog: currentRecords } = await loadRecords(current);
-        if (current.data.version !== 1 || current.problems.length || currentRecords.problems.length ||
+        if (current.data.version !== 1 || current.migrationPending || current.problems.length || currentRecords.problems.length ||
           migrationRevision(current, currentRecords) !== plan.revision) throw fail('migrationChanged');
         if (!(await read(backup))?.equals(state.metadata)) throw fail('migrationRecovery');
       };
@@ -597,11 +531,12 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (options === null || typeof options !== 'object' || Array.isArray(options)) throw fail('malformed');
       const { language, expected } = options;
       const state = await load({ tolerateDirectoryError: true });
-      if (state.data.version !== 2) throw fail('migrationRequired');
+      await checkWritable(state);
+      if (state.data.version < 2) throw fail('migrationRequired');
       if (id !== null) requireCodex(state, id);
       if (expected !== undefined) {
         if (typeof expected !== 'string' || !/^[0-9a-f]{64}$/u.test(expected)) throw fail('malformed');
-        if (revision(state.metadata) !== expected) throw fail('conflict');
+        if (revision(state.codexMetadata[id] ?? state.metadata) !== expected) throw fail('conflict');
       }
       if (name !== undefined && name !== null && !storyName(name)) throw fail('malformed');
       if ((name === null || name === undefined) && id === null) throw fail('malformed');
@@ -619,11 +554,27 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const codices = { ...state.data.codices, [codexId]: nextCodex };
       const books = Object.fromEntries(Object.entries(state.data.books).map(([id, item]) =>
         [id, name === null && item.owner === codexId ? { ...item, active: false } : item]));
-      await updateMetadata(state, { codices, books });
+      if (state.data.version === 3) {
+        let current = state;
+        if (name === null && Object.values(state.data.books).some(item => item.owner === id && item.active)) {
+          // Release books first. Retrying after a partial deletion can complete the tombstone.
+          await updateMetadata(state, { books }, id);
+          current = await loadMetadata();
+          if (!sameBytes(state.codexMetadata[codexId], current.codexMetadata[codexId]) ||
+            !current.metadata.equals(libraryBytes({ ...state.data, books }))) throw fail('conflict');
+        }
+        const checkWrite = bindingGuard(current, id);
+        if (id === null) await ensureDirectory(root, ['codices', codexId], checkWrite);
+        await replace(root, codexParts(codexId), state.codexMetadata[codexId] ?? null,
+          codexBytes(codexId, nextCodex), { guard: checkWrite, link });
+      } else {
+        await updateMetadata(state, { codices, books });
+      }
       return codexId;
     },
     async membership(codexId, bindingId, active) {
       const state = await load();
+      await checkWritable(state);
       requireCodex(state, codexId);
       if (state.problems.length) throw fail('bindingBlocked');
       if (!state.bindings.some(({ binding }) => binding.id === bindingId)) throw fail('missing');
@@ -631,14 +582,15 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (active ? previous?.active && previous.owner !== codexId : previous?.owner !== codexId) {
         throw fail('bookMembership');
       }
-      await updateMetadata(state, { books: { ...state.data.books, [bindingId]: { owner: codexId, active } } });
+      await updateMetadata(state, { books: { ...state.data.books, [bindingId]: { owner: codexId, active } } }, codexId);
     },
     async boundSource(libraryId, id, codexId) {
       if (!bindingUuid(id)) throw fail('malformed');
       const state = await loadMetadata();
       const { data } = state;
       if (data.id !== libraryId) throw fail('conflict');
-      if (data.version === 2) {
+      if (state.migrationPending) throw fail('migrationRequired');
+      if (data.version >= 2) {
         requireCodex(state, codexId);
         const membership = data.books[id];
         if (!membership?.active || membership.owner !== codexId) throw fail('missing');
@@ -649,7 +601,8 @@ export async function openStore(location, exclusions, { create = true, link = fs
     },
     async records(codexId) {
       const state = await load({ tolerateDirectoryError: true });
-      const { catalog: all } = await loadRecords(state);
+      const { catalog: all } = await loadRecords(state, codexId);
+      if (state.migrationPending) throw fail('migrationRequired');
       const catalog = scoped(state, all, codexId);
       return {
         libraryId: codexId ?? state.data.id,
@@ -668,25 +621,27 @@ export async function openStore(location, exclusions, { create = true, link = fs
       }
       const state = await load({ tolerateDirectoryError: true });
       if (state.data.id !== libraryId) throw fail('conflict');
-      if (collection === 'timelines' && (state.data.version !== 2 || !codexId)) throw fail('recordReference');
-      const { catalog: all, usedIds } = await loadRecords(state);
+      await checkWritable(state);
+      if (collection === 'timelines' && (state.data.version < 2 || !codexId)) throw fail('recordReference');
+      const { catalog: all, usedIds } = await loadRecords(state, codexId);
       const catalog = scoped(state, all, codexId);
       if (replacementFor && (usedIds.has(replacementFor) ||
-        catalog.problems.some(problem => problem.file === 'entities'))) throw fail('conflict');
+        catalog.problems.some(problem => problem.file === ownedParts(state, codexId, 'entities').join('/')))) throw fail('conflict');
       const existing = catalog[collection].find(item => item.record.id === id);
       if (id !== null && existing?.revision !== expected) throw fail('conflict');
-      const checkWrite = bindingGuard(state);
+      const checkWrite = bindingGuard(state, codexId);
       let recordId = id;
       if (recordId === null) {
         do { recordId = randomUUID(); } while (usedIds.has(recordId) || recordId === replacementFor);
       }
-      const parts = [collection, recordId + '.json'];
+      const parts = ownedParts(state, codexId, collection, recordId + '.json');
       if (fields === null) {
         await checkWrite();
-        const parent = await entry(root, [collection], true);
+        const parent = await entry(root, parts.slice(0, -1), true);
         const original = await entry(root, parts);
         if (!sameBytes(existing.raw, await read(parts))) throw fail('conflict');
-        const current = await entry(root, [collection], true);
+        await checkWrite();
+        const current = await entry(root, parts.slice(0, -1), true);
         if (!sameEntry(parent.info, current.info)) throw fail('conflict');
         const target = await entry(root, parts);
         if (target.info.nlink !== 1 || !sameEntry(original.info, target.info) ||
@@ -694,7 +649,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
           original.info.mtimeMs !== target.info.mtimeMs) throw fail('conflict');
         await fs.unlink(target.location);
         if (existing.record.imageId) {
-          const cleanup = await cleanupImage(imageParts(codexId, recordId, existing.record.imageId), async () => {
+          const cleanup = await cleanupImage(imageParts(state, codexId, recordId, existing.record.imageId), async () => {
             await checkWrite();
             if (await read(parts)) throw fail('conflict');
           });
@@ -712,11 +667,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
         const bytes = json(codexId && !state.data.legacy[recordId] ? { ...record, codexId } : record);
         const result = receipt ? { ...record, revision: revision(bytes) } : recordId;
         if (sameBytes(existing?.raw ?? null, bytes)) return result;
-        await checkWrite();
-        await entry(root, [], true);
-        await fs.mkdir(path.join(root, collection), { mode: 0o700 }).catch(error => {
-          if (error.code !== 'EEXIST') throw error;
-        });
+        await ensureDirectory(root, parts.slice(0, -1), checkWrite);
         await replace(root, parts, existing?.raw ?? null, bytes, { guard: checkWrite, link });
         return result;
       }
@@ -726,7 +677,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       await writable(state);
       const id = randomUUID();
       await replace(root, ['library.json'], state.metadata,
-        libraryBytes({ ...state.data, sources: [...state.data.sources, id] }), { guard });
+        libraryBytes({ ...state.data, sources: [...state.data.sources, id] }), { guard: bindingGuard(state) });
       return id;
     },
     async syncBindings(state, sourceId, books, { discover = true } = {}) {
@@ -751,14 +702,11 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (!changes.length) return occupied;
       if (!state.data.sources.includes(sourceId)) throw fail('conflict');
       await writable(state);
-      await guard();
-      await entry(root, [], true);
-      await fs.mkdir(path.join(root, 'books'), { mode: 0o700 }).catch(error => {
-        if (error.code !== 'EEXIST') throw error;
-      });
+      const checkWrite = bindingGuard(state);
+      await ensureDirectory(root, ['books'], checkWrite);
       for (const { previous, binding } of changes) {
         await replace(root, ['books', binding.id + '.json'], previous?.raw ?? null, bindingBytes(binding),
-          { guard: bindingGuard(state) });
+          { guard: checkWrite });
       }
       return occupied;
     },

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { savedCodices } from './fixture.js';
 import { Menu, nativeTheme } from 'electron';
 
 export async function checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker, setDispatch }) {
@@ -116,13 +117,12 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
     git(libraryRoot, 'add', '.');
     git(libraryRoot, 'commit', '-qm', 'Initial synthetic library');
     git(libraryRoot, 'clone', '-q', libraryRoot, remote);
-    const metadataPath = path.join(remote, 'library.json');
-    const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
-    const entry = Object.values(metadata.codices).find(item => item.name === 'Copper Coast Revised');
-    assert.equal(entry.language, 'en');
-    assert.ok(entry.cover);
-    delete entry.language;
-    delete entry.cover;
+    const metadata = (await savedCodices(remote)).find(item => item.name === 'Copper Coast Revised');
+    const metadataPath = path.join(remote, 'codices', metadata.id, 'codex.json');
+    assert.equal(metadata.language, 'en');
+    assert.ok(metadata.cover);
+    delete metadata.language;
+    delete metadata.cover;
     await writeFile(metadataPath, JSON.stringify(metadata, null, 2) + '\n');
     git(remote, 'commit', '-qam', 'Remove explicit language and custom cover');
     git(libraryRoot, 'pull', '-q', '--ff-only', remote, 'main');
@@ -521,17 +521,17 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
 
   // Revision conflict detection inside Codex Settings preserves draftName and supports Refresh.
   const { stories } = await run('shelf');
-  const other = stories.find(item => item.title === 'Svensk Kodex');
+  const edited = stories.find(item => item.title === 'Copper Coast Revised');
   await evaluate(`(() => { const input = document.querySelector('.settings-modal input[type="text"]');
     input.value = 'Conflicted Rename'; input.dispatchEvent(new Event('input')); })()`);
-  await run('changeCodex', other.id, 'Svensk Kodex Updated');
+  await run('changeCodex', edited.id, 'Copper Coast Updated Externally');
   await click('Save');
   await until(`${jq('.settings-modal .settings-feedback')}?.textContent.includes('changed during this operation')`);
   assert.equal(await evaluate("document.querySelector('.settings-modal input[type=\"text\"]').value"), 'Conflicted Rename');
   await click('Refresh');
   await until(`!${jq('.settings-modal .settings-feedback')} && !document.querySelector('.settings-modal .codex-modal-actions button:disabled')`);
   await closeModal();
-  await run('changeCodex', other.id, 'Svensk Kodex');
+  await run('changeCodex', edited.id, 'Copper Coast Revised');
 
   // Responsive check at narrow window size (440x720).
   window.setSize(440, 720);
@@ -598,14 +598,17 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await closeModal();
   await shot('bookshelf-dark-sv');
 
-  // Check library.json stays clean LF JSON with expected per-codex languages.
+  // Check the portable metadata remains clean LF JSON with the expected languages.
   const { codex: libraryRoot } = await readSettings();
   const libRaw = await readFile(path.join(libraryRoot, 'library.json'));
   assert.ok(!libRaw.includes('\r'));
-  const lib = JSON.parse(libRaw);
-  const byName = Object.fromEntries(Object.values(lib.codices).map(item => [item.name, item]));
+  assert.equal(JSON.parse(libRaw).version, 3);
+  const byName = Object.fromEntries((await savedCodices(libraryRoot)).map(item => [item.name, item]));
+  for (const { id } of Object.values(byName)) {
+    assert.ok(!(await readFile(path.join(libraryRoot, 'codices', id, 'codex.json'))).includes('\r'));
+  }
   assert.equal(byName['Copper Coast Revised'].language, 'en');
   assert.equal(byName['Svensk Kodex'].language, 'sv');
   assert.equal(byName['Legacy Codex'].language, undefined);
-  assert.ok((await readdir(path.join(libraryRoot, 'images'))).length >= 1);
+  assert.ok((await readdir(path.join(libraryRoot, 'codices', byName['Copper Coast Revised'].id, 'images'))).length >= 1);
 }

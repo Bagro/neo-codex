@@ -1,8 +1,10 @@
 # Agent handoff
 
+**Review gate for Phase 9.1 Part 1.** Review the local implementation of schema 3 Codex directories and the offline upgrade. Pay particular attention to the shared binding exception, marker and backup verification, reference and image preservation, guarded removal of flat files, and per-Codex revisions. On macOS arm64, 89 unit tests and 32 desktop scenarios passed. The full audit found 12 moderate development packaging findings and the production audit found zero vulnerabilities. The owner's library was outside verification. Native CachyOS and Windows remain open. Subsequent implementation awaits the independent verdict and owner evaluation. [Verification](../docs/phase-9.1-verification.md) · [Migration and recovery](../docs/architecture.md#migration-and-recovery)
+
 **Phase 9 is complete.** The final independent verification of `ab623a1` returned **APPROVED**, and the owner authorized closure. On macOS, 81 unit tests passed and all 30 desktop scenarios passed in seven consecutive full runs, five implementation and two independent. The independent review confirmed the catalog redraw focus race and verified the correction. The scroll test now waits for the pending autosave before appearance changes and checks the exact draft and scroll position. The original scroll reset remains unexplained. Accepted limitations and native CachyOS/Arch Linux, Windows, screen-reader and system-initiated shutdown checks remain open. [Phase 9 verification and run record](../docs/phase-9-verification.md)
 
-**Phase 10 awaits owner discussion of its detailed scope and separate authorization.**
+The roadmap records the remaining Phase 9.1 refinements. Phase 10 is fictional calendars and alternative time reckoning. Phase 11 is Markdown export. Both are deferred until concrete author needs arise.
 
 The owner-approved book association default is complete. It uses the existing scoped catalog and record save path. All 81 unit tests and 32 desktop scenarios passed on macOS arm64. Desktop coverage verifies zero, one and multiple books, unavailable sources, Codex isolation, removals across relaunch, automatic mentions and all Event creation paths. Publication remains with the owner. [Architecture](../docs/architecture.md#new-entity-book-associations)
 

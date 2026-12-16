@@ -16,11 +16,18 @@ export function coverData(cover) {
 }
 
 export function libraryData(raw) {
-  const value = parseVersioned(raw, 2);
+  const value = parseVersioned(raw, 3);
   if (!uuid(value.id) || !Array.isArray(value.sources) || !value.sources.every(uuid) ||
     new Set(value.sources).size !== value.sources.length) throw fail('malformed');
   if (value.version === 1) {
     if (Object.keys(value).length !== 3) throw fail('malformed');
+    return value;
+  }
+  if (value.version === 3) {
+    if (Object.keys(value).length !== 4 || !map(value.books, bindingUuid, item =>
+      item && uuid(item.owner) && typeof item.active === 'boolean' && Object.keys(item).length === 2)) {
+      throw fail('malformed');
+    }
     return value;
   }
   const { codices, books, legacy } = value;
@@ -38,16 +45,31 @@ export function libraryData(raw) {
   return value;
 }
 
-export function libraryBytes({ id, sources, codices, books, legacy }) {
-  const data = { version: codices ? 2 : 1, id, sources: [...sources].sort() };
-  if (codices) {
+export function libraryBytes({ version, id, sources, codices, books, legacy }) {
+  const data = { version: version === 3 ? 3 : codices ? 2 : 1, id, sources: [...sources].sort() };
+  if (data.version === 2) {
     data.codices = sorted(Object.fromEntries(Object.entries(codices).map(([id, { name, language, deleted, cover }]) =>
       [id, { name, ...(language ? { language } : {}), ...(deleted ? { deleted } : {}), ...(cover ? { cover: coverData(cover) } : {}) }])));
-    data.books = sorted(Object.fromEntries(Object.entries(books).map(([id, { owner, active }]) =>
-      [id, { owner, active }])));
-    data.legacy = sorted(legacy);
   }
+  if (data.version >= 2) data.books = sorted(Object.fromEntries(Object.entries(books).map(([id, { owner, active }]) =>
+    [id, { owner, active }])));
+  if (data.version === 2) data.legacy = sorted(legacy);
   return Buffer.from(JSON.stringify(data, null, 2) + '\n');
+}
+
+export function codexData(raw, id) {
+  const { version, id: storedId, ...fields } = parseVersioned(raw);
+  const { name, language, deleted, cover } = fields;
+  if (version !== 1 || storedId !== id || !uuid(id) || !storyName(name) ||
+    (language !== undefined && !languages.has(language)) || (deleted !== undefined && deleted !== true) ||
+    Object.keys(fields).some(key => !['name', 'language', 'deleted', 'cover'].includes(key))) throw fail('malformed');
+  if (cover !== undefined) coverData(cover);
+  return fields;
+}
+
+export function codexBytes(id, { name, language, deleted, cover }) {
+  return Buffer.from(JSON.stringify({ version: 1, id, name, ...(language ? { language } : {}),
+    ...(deleted ? { deleted } : {}), ...(cover ? { cover: coverData(cover) } : {}) }, null, 2) + '\n');
 }
 
 export function migrationOwnership(state, catalog, plan) {

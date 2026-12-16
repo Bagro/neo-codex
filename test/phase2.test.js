@@ -174,7 +174,7 @@ test('record diagnostics isolate Git conflicts, malformed and newer files and du
   await run('inspectCodex');
   const shelf = await run('configure');
   const bindingId = shelf.books[0].bindingId;
-  const store = await openStore(codex, () => [source]);
+  const store = await openStore(codex, () => [source], { legacy: true });
   const { libraryId } = await store.records();
   const intact = await write(store, libraryId, 'entities', fields('Healthy', [bindingId]));
   const dup = await write(store, libraryId, 'categories', { name: 'Duplicate ID' });
@@ -233,7 +233,7 @@ test('deterministic records survive independent device edits and a real Git merg
   const git = (dir, ...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Codex test',
     '-c', 'user.email=codex@example.invalid', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' });
   const base = path.join(root, 'base');
-  const store = await openStore(base, () => []);
+  const store = await openStore(base, () => [], { legacy: true });
   const { libraryId } = await store.records();
   const a = await write(store, libraryId, 'entities', { ...fields('Åsa'), aliases: ['Z', 'A', 'Z'] });
   const category = await write(store, libraryId, 'categories', { name: 'Location' });
@@ -251,7 +251,7 @@ test('deterministic records survive independent device edits and a real Git merg
   const patch = async (device, id, fields) => {
     const directory = path.join(root, device);
     git(root, 'clone', '-q', base, directory);
-    const local = await openStore(directory, () => []);
+    const local = await openStore(directory, () => [], { legacy: true });
     await write(local, libraryId, 'entities', fields, original.entities.find(item => item.id === id));
     assert.deepEqual(git(directory, 'diff', '--name-only').trim(), 'entities/' + id + '.json');
     git(directory, 'add', '.');
@@ -262,7 +262,7 @@ test('deterministic records survive independent device edits and a real Git merg
   const second = await patch('second', b, { ...fields('Forest', [], 'object'), categoryId: category, description: 'An old forest' });
   git(first, 'fetch', '-q', second, 'main');
   git(first, 'merge', '--no-edit', 'FETCH_HEAD');
-  const merged = await (await openStore(first, () => [])).records();
+  const merged = await (await openStore(first, () => [], { legacy: true })).records();
   assert.deepEqual(merged.problems, []);
   assert.equal(merged.entities.find(item => item.id === a).description, 'En detalj');
   assert.equal(merged.entities.find(item => item.id === b).description, 'An old forest');

@@ -506,6 +506,48 @@ async function renderMigration(panel) {
   panel.append(nameRows, actions, feedback, assignmentRows);
 }
 
+async function renderLayoutMigration(panel) {
+  panel.append(node('h1', t('layoutHeading')), node('p', t('layoutIntro')));
+  const feedback = node('p', '', 'story-form-error');
+  feedback.setAttribute('role', 'alert');
+  const data = await invoke('layoutPreview').catch(error => {
+    feedback.textContent = t(error.message);
+  });
+  if (!panel.isConnected) return;
+  if (!data) {
+    panel.append(feedback);
+    return;
+  }
+  showProblems(panel, data.problems);
+  if (data.problems.length) {
+    panel.append(node('p', t('migrationBlocked')));
+    return;
+  }
+  panel.append(node('p', t('layoutCodices', data)), node('p', t('layoutBooks', data)),
+    node('p', t('layoutRecords', { ...data.records, images: data.images })),
+    node('p', t('layoutUnresolved', data)), node('p', t(data.resuming ? 'layoutBackup' : 'layoutBackupFolder')),
+    node('p', data.backup, 'location'));
+  const action = data.resuming ? 'layoutResume' : 'migrateAction';
+  const submit = button(t(action), async () => {
+    if (working || closing || !await confirm({ title: t(action), message: t('layoutConfirm'), confirmLabel: t(action) })) return;
+    if (working || closing || !panel.isConnected) return;
+    working = 'layout-migration';
+    submit.disabled = true;
+    feedback.textContent = t('layoutWorking');
+    try {
+      shelf = await invoke('migrateLayout', { revision: data.revision, confirmed: true });
+      status.textContent = t('layoutComplete', { backup: shelf.layoutBackup });
+      render();
+    } catch (error) {
+      feedback.textContent = t(error.message, error.details) + ' ' + t('layoutRetry');
+    } finally {
+      submit.disabled = false;
+      finishWorking();
+    }
+  }, 'btn-gold');
+  panel.append(submit, feedback);
+}
+
 function applyTileTone(tile, id) {
   const coverTone = codexCoverStyle(id);
   tile.style.setProperty('--codex-hue', String(coverTone.hue));
@@ -873,7 +915,7 @@ async function openCodexSettings(storyId) {
     render();
     return;
   }
-  let currentRevision = shelf.revision;
+  let currentRevision = codex.revision;
   let draftName = codex.title;
   let busy = false;
   let errorMsg = '';
@@ -895,7 +937,6 @@ async function openCodexSettings(storyId) {
     const latest = await invoke('shelf');
     shelf = latest;
     syncMeta(latest);
-    currentRevision = latest.revision;
     const found = latest.stories.find(item => item.id === storyId);
     if (!found) {
       close();
@@ -904,6 +945,7 @@ async function openCodexSettings(storyId) {
       return false;
     }
     codex = found;
+    currentRevision = found.revision;
     if (currentStory?.id === storyId) {
       const langChanged = (currentStory.language || appLanguage) !== (found.language || appLanguage);
       Object.assign(currentStory, found);
@@ -1141,7 +1183,7 @@ function renderShelf() {
   if (shelf.needsMigration) {
     const panel = node('section', '', 'setup codex-migration');
     content.append(panel);
-    void renderMigration(panel);
+    void (shelf.needsMigration === 'legacy' ? renderMigration(panel) : renderLayoutMigration(panel));
     return;
   }
   content.append(node('h1', t('shelf'), 'sr-only'));
@@ -1369,7 +1411,10 @@ async function openStory(item) {
     const { libraryId, preferences, codex, revision } = await invoke('openStory', item.id);
     shelfScroll = $('bookshelf-view').scrollTop;
     currentStory = codex;
-    if (shelf) shelf.revision = revision;
+    if (shelf) {
+      const story = shelf.stories.find(story => story.id === item.id);
+      if (story) story.revision = revision;
+    }
     view = createWorkspace({
       codex: currentStory, libraryId, preferences, node, button, selectBox, t, invoke, chapterLabel, titleOf, goHome, openReader, drawBooks: showBooks,
       isVisible: () => codexView === view && !reader,

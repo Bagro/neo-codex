@@ -14,7 +14,8 @@ test('overview projects every scoped record once and distinguishes filtered conn
     relationships: [link('1', 'a', 'b', { a: 'Spouse', b: 'Partner' }), link('2', 'b', 'a'),
       link('3', 'b', 'c', { c: '  ', b: 'Keeps' }), link('4', 'c', 'a'), link('5', 'c', 'd'),
       link('6', 'e', 'missing'), link('7', 'b', 'unavailable'), link('8', 'x', 'y')],
-    problems: [{ file: 'entities/unavailable.json' }]
+    libraryId: 'story',
+    problems: [{ file: 'codices/story/entities/unavailable.json' }]
   };
   const graph = codexRelationshipGraph(catalog);
   assert.deepEqual(codexRelationshipGraph({ ...catalog, entities: catalog.entities.toReversed(),

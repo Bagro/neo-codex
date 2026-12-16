@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -123,7 +123,7 @@ try {
   await associations('changeRecord', associationId, 'entities', null, null, {
     type: 'character', name: 'Existing character', aliases: [], description: '', bookIds: []
   });
-  const associationStore = await openStore(associationLibrary, () => [], { standalone: true });
+  const associationStore = await openStore(associationLibrary, () => []);
   const { entities: existing } = await associationStore.records(story);
   await launch('entity-associations', associationProfile);
   const { entities: beforeJoiningBook } = await associationStore.records(story);
@@ -172,7 +172,7 @@ try {
 
   const planningLibrary = path.join(root, 'Planning Codex Library');
   const planningProfile = path.join(root, 'planning-profile');
-  const planning = await openStore(planningLibrary, () => [], { standalone: true });
+  const planning = await openStore(planningLibrary, () => []);
   const planningId = await planning.changeCodex(null, 'The Salt Archive');
   const { id: planningLibraryId } = (await planning.load()).data;
   const planned = (name, date, time) => planning.changeRecord(planningLibraryId, 'entities', null, null, {
@@ -260,7 +260,7 @@ try {
   let updated;
   await launch('phase2', profile, async () => {
     updated = await tree(portable);
-    assert.deepEqual(updated.filter(([name]) => ['.gitattributes', '.gitignore', 'books', 'library.json'].includes(name)), original);
+    assert.deepEqual(updated.filter(([name]) => name !== 'codices'), original.filter(([name]) => name !== 'codices'));
   });
   await launch('phase2-returning', profile, async () => {
     assert.deepEqual(await tree(portable), updated);
@@ -297,7 +297,7 @@ try {
     '<p data-sec-id="sec-one">Moved outlined scene, edited.</p>');
   await launch('phase3-promotion');
 
-  const legacy = await openStore(migrationLibrary, () => []);
+  const legacy = await openStore(migrationLibrary, () => [], { legacy: true });
   const legacyState = await legacy.load();
   await writeFile(path.join(migrationLibrary, 'library.before-codices.json'), legacyState.metadata);
   const sourceId = await legacy.addSource(legacyState);
@@ -323,12 +323,17 @@ try {
   const record = path.join(migrationLibrary, 'entities', id + '.json');
   const bytes = await readFile(record);
   await launch('migration', migrating, async () => {
-    assert.deepEqual(await readFile(record), bytes);
+    const backup = (await readdir(migrating)).find(name => name.startsWith('neo-codex-layout-backup-'));
+    assert.deepEqual(await readFile(path.join(migrating, backup, 'entities', id + '.json')), bytes);
+    const [codexId] = await readdir(path.join(migrationLibrary, 'codices'));
+    const moved = JSON.parse(await readFile(path.join(migrationLibrary, 'codices', codexId, 'entities', id + '.json')));
+    assert.deepEqual(moved, { ...JSON.parse(bytes), codexId });
+    await assert.rejects(readFile(record), { code: 'ENOENT' });
   });
 
   const workspaceLibrary = path.join(root, 'Workspace Codex Library');
   const workspaceProfile = path.join(root, 'workspace-profile');
-  const workspaces = await openStore(workspaceLibrary, () => [], { standalone: true });
+  const workspaces = await openStore(workspaceLibrary, () => []);
   const firstWorkspace = await workspaces.changeCodex(null, 'First workspace');
   const secondWorkspace = await workspaces.changeCodex(null, 'Second workspace');
   const workspaceLibraryId = (await workspaces.load()).data.id;
@@ -364,7 +369,7 @@ try {
 
   const mapLibrary = path.join(root, 'Map Codex Library');
   const mapProfile = path.join(root, 'map-profile');
-  const graph = await openStore(mapLibrary, () => [], { standalone: true });
+  const graph = await openStore(mapLibrary, () => []);
   const mapCodex = await graph.changeCodex(null, 'Map story');
   const foreignCodex = await graph.changeCodex(null, 'Other map story');
   const { id: mapLibraryId } = (await graph.load()).data;
@@ -391,11 +396,14 @@ try {
   const unavailable = await add('object', 'Unreadable endpoint');
   const foreign = await add('location', 'Foreign endpoint');
   for (const id of [missing, unavailable, foreign]) await link(origin, id);
-  const entityFile = id => path.join(mapLibrary, 'entities', id + '.json');
+  const entityFile = id => path.join(mapLibrary, 'codices', mapCodex, 'entities', id + '.json');
   await unlink(entityFile(missing));
   await writeFile(entityFile(unavailable), '{');
   const foreignRecord = JSON.parse(await readFile(entityFile(foreign), 'utf8'));
-  await writeFile(entityFile(foreign), JSON.stringify({ ...foreignRecord, codexId: foreignCodex }));
+  await mkdir(path.join(mapLibrary, 'codices', foreignCodex, 'entities'));
+  await writeFile(path.join(mapLibrary, 'codices', foreignCodex, 'entities', foreign + '.json'),
+    JSON.stringify({ ...foreignRecord, codexId: foreignCodex }));
+  await unlink(entityFile(foreign));
   await mkdir(mapProfile);
   await writeFile(path.join(mapProfile, 'settings.json'), JSON.stringify({
     version: 1, codex: mapLibrary, paths: {}, language: 'en'
@@ -451,8 +459,8 @@ try {
   await relate(tower, notebook, { [notebook]: 'Stored here' });
   await relate(mira, missingOverview, { [mira]: 'Last sighting' });
   await relate(notebook, unavailableOverview);
-  await unlink(path.join(overviewLibrary, 'entities', missingOverview + '.json'));
-  const unavailableFile = path.join(overviewLibrary, 'entities', unavailableOverview + '.json');
+  await unlink(path.join(overviewLibrary, 'codices', overviewId, 'entities', missingOverview + '.json'));
+  const unavailableFile = path.join(overviewLibrary, 'codices', overviewId, 'entities', unavailableOverview + '.json');
   const validOverviewRecord = await readFile(unavailableFile);
   await writeFile(unavailableFile, '{');
   await overviewRun('language', 'en');

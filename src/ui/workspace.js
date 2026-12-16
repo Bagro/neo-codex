@@ -9,7 +9,7 @@ import { entityMentionMatcher, excerpt } from './occurrences.js';
 import { parseProse } from './prose.js';
 import { createWorkspaceMenu } from './workspace-menu.js';
 import { categoryCombobox } from './workspace-combobox.js';
-import { applyEntityEdits, createSaveQueue, entityFields, sameEntityFields } from './entity-draft.js';
+import { applyEntityEdits, createSaveQueue, entityFields, sameEntityFields, unreadableEntity } from './entity-draft.js';
 import { openWorkspaceModal, confirmWorkspaceModal } from './workspace-modal.js';
 
 const newRecordLabels = { character: 'newCharacter', location: 'newLocation', object: 'newObject', event: 'newEvent' };
@@ -117,7 +117,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     if (categoryFilter !== 'all' && categoryFilter !== '' &&
       !catalog.categories.some(item => item.id === categoryFilter)) categoryFilter = 'all';
     if (selected && !draft && !catalog.entities.some(item => item.id === selected && item.type === type) &&
-      !catalog.problems.some(problem => problem.file === 'entities' || problem.file === 'entities/' + selected + '.json')) {
+      !unreadableEntity(catalog, selected)) {
       changeSelection(undefined);
     }
   }
@@ -282,10 +282,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   }
 
   function originalIsMissing(target) {
-    const file = 'entities/' + target.id + '.json';
     return catalog.libraryId === target.libraryId &&
       !catalog.entities.some(item => item.id === target.id) &&
-      !catalog.problems.some(problem => problem.file === file || problem.file === 'entities');
+      !unreadableEntity(catalog, target.id);
   }
 
   async function loadCatalog({ afterWrite = false } = {}) {

@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { libraryBytes, libraryData } from '../src/main/codices.js';
+import { codexBytes, codexData, libraryBytes } from '../src/main/codices.js';
 import { openStore } from '../src/main/store.js';
 import { workspace } from '../src/main/workspace.js';
 import { fixture, tree } from './fixture.js';
@@ -15,7 +15,7 @@ test('codex language metadata stays backward compatible, deterministic and revis
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'neo-settings-codex-')));
   t.after(() => fs.rm(root, { force: true, recursive: true }));
   const portable = path.join(root, 'NEO Codex Library');
-  const store = await openStore(portable, () => [], { standalone: true });
+  const store = await openStore(portable, () => []);
 
   // Legacy-compatible Codex without stored language.
   const legacyId = await store.changeCodex(null, 'Legacy Story');
@@ -27,7 +27,7 @@ test('codex language metadata stays backward compatible, deterministic and revis
   assert.ok(!initial.metadata.includes('\r'));
 
   // Preserves language across rename and rejects stale revisions.
-  const rev1 = revision(initial.metadata);
+  const rev1 = revision(initial.codexMetadata[svId]);
   await store.changeCodex(svId, 'Bytt Namn', { expected: rev1 });
   const afterRename = await store.loadMetadata();
   assert.deepEqual(afterRename.data.codices[svId], { name: 'Bytt Namn', language: 'sv' });
@@ -36,10 +36,10 @@ test('codex language metadata stays backward compatible, deterministic and revis
     store.changeCodex(svId, 'Stale Rename', { expected: rev1 }),
     { code: 'conflict' }
   );
-  assert.deepEqual((await store.loadMetadata()).metadata, afterRename.metadata);
+  assert.deepEqual((await store.loadMetadata()).codexMetadata, afterRename.codexMetadata);
 
   // Updates language alone while preserving name, and rejects invalid inputs.
-  const rev2 = revision(afterRename.metadata);
+  const rev2 = revision(afterRename.codexMetadata[legacyId]);
   await store.changeCodex(legacyId, undefined, { language: 'en', expected: rev2 });
   const afterLang = await store.loadMetadata();
   assert.deepEqual(afterLang.data.codices[legacyId], { name: 'Legacy Story', language: 'en' });
@@ -48,11 +48,9 @@ test('codex language metadata stays backward compatible, deterministic and revis
   await assert.rejects(store.changeCodex(legacyId, 'Valid', { expected: 'not-a-hash' }), { code: 'malformed' });
   await assert.rejects(store.changeCodex(legacyId, null, { language: 'sv' }), { code: 'malformed' });
 
-  const badRaw = Buffer.from(JSON.stringify({
-    ...afterLang.data,
-    codices: { ...afterLang.data.codices, [legacyId]: { name: 'Legacy Story', language: 'de' } }
-  }));
-  assert.throws(() => libraryData(badRaw), { code: 'malformed' });
+  const badRaw = codexBytes(legacyId, { name: 'Legacy Story', language: 'de' });
+  assert.throws(() => codexData(badRaw, legacyId), { code: 'malformed' });
+  assert.deepEqual(codexBytes(legacyId, afterLang.data.codices[legacyId]), afterLang.codexMetadata[legacyId]);
   assert.deepEqual(libraryBytes(afterLang.data), afterLang.metadata);
 });
 

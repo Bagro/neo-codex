@@ -49,3 +49,9 @@ export function createSaveQueue() {
     idle: () => pending
   };
 }
+
+export function unreadableEntity(catalog, id) {
+  const directory = 'codices/' + catalog.libraryId + '/entities';
+  return catalog.problems.some(({ file }) =>
+    file === directory || file.toLowerCase() === directory + '/' + id + '.json');
+}

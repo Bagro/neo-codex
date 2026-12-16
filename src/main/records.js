@@ -26,7 +26,7 @@ export function parseVersioned(raw, latest = 1) {
     throw fail('malformed');
   }
   if (Number.isInteger(value?.version) && value.version > latest) throw fail('newer');
-  if (![1, latest].includes(value?.version)) throw fail('malformed');
+  if (!Number.isInteger(value?.version) || value.version < 1) throw fail('malformed');
   return value;
 }
 

@@ -432,6 +432,16 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await click('Migrate library');
     await until("document.querySelector('.codex-modal .btn-gold')");
     await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
+    await until("document.querySelector('.codex-migration p')?.textContent.includes('format 3') && document.querySelector('.codex-migration .btn-gold')");
+    const flat = await readFile(metadata);
+    assert.equal(JSON.parse(flat).version, 2);
+    await click('Migrate library');
+    await until("document.querySelector('.codex-modal .btn-gold')");
+    await click('Cancel');
+    assert.deepEqual(await readFile(metadata), flat);
+    await click('Migrate library');
+    await until("document.querySelector('.codex-modal .btn-gold')");
+    await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
     await until("document.querySelector('.codex-cover .tile')");
     assert.deepEqual(await readFile(path.join(portable, 'library.before-codices.json')), before);
     await clickAria('Recovered story');
@@ -648,7 +658,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   assert.equal(app.getPath('logs'), path.join(profile, 'logs'));
   const settings = JSON.parse(await readFile(path.join(profile, 'settings.json'), 'utf8'));
   assert.equal(settings.codex, portable);
-  assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', '.gitignore', 'books', 'library.json']);
+  assert.deepEqual((await readdir(portable)).sort(), ['.gitattributes', '.gitignore', 'books', 'codices', 'library.json']);
 }
 
 async function checkWorkspace({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, returning }) {

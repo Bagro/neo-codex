@@ -63,3 +63,9 @@ export async function tree(root, readOnly) {
   }
   return records;
 }
+
+export async function savedCodices(root) {
+  const directory = path.join(root, 'codices');
+  return Promise.all((await readdir(directory)).map(async id =>
+    JSON.parse(await readFile(path.join(directory, id, 'codex.json'), 'utf8'))));
+}

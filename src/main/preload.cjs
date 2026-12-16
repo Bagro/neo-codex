@@ -4,7 +4,7 @@ const operations = [
   'shelf', 'chooseCodex', 'chooseSource', 'activate', 'language', 'theme', 'manuscriptAppearance', 'relink', 'resetSettings',
   'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter', 'setupDefault', 'saveWorkspace',
   'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'addBook',
-  'removeBook', 'changeCodex', 'migration', 'migrate', 'managedImage', 'changeImage'
+  'removeBook', 'changeCodex', 'migration', 'migrate', 'layoutPreview', 'migrateLayout', 'managedImage', 'changeImage'
 ];
 contextBridge.exposeInMainWorld('codex', {
   ...Object.fromEntries(operations.map(name => [name, (...args) => ipcRenderer.invoke('codex:' + name, ...args)])),

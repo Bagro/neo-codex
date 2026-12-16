@@ -14,7 +14,7 @@ import { chronologyPosition, day, firstMinute, hour, indexedTrack, lastMinute, s
 import { tree } from './fixture.js';
 
 const withoutTimeline = (snapshot, id) => snapshot.map(([name, value]) =>
-  [name, name === 'timelines' ? value.filter(([file]) => file !== id + '.json') : value]);
+  [name, name === 'timelines' ? value.filter(([file]) => file !== id + '.json') : Array.isArray(value) ? withoutTimeline(value, id) : value]);
 
 const manual = (name, entryIds = [], order = '2') => ({ name, mode: 'manual', entryIds, order });
 const eventFields = name => ({ name, type: 'event', aliases: [], bookIds: [], description: 'Planning notes', manuscriptIds: [] });
@@ -22,13 +22,13 @@ const eventFields = name => ({ name, type: 'event', aliases: [], bookIds: [], de
 test('timeline records use additive schema, deterministic bytes, ownership and atomic revision checks', async t => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'neo-timeline-')));
   t.after(() => rm(root, { force: true, recursive: true }));
-  const primary = await openStore(root, () => [], { standalone: true });
-  const store = await openStore(root, () => [], { create: false, standalone: true, link: async () => {
+  const primary = await openStore(root, () => []);
+  const store = await openStore(root, () => [], { create: false, link: async () => {
     throw Object.assign(new Error('Failed publication'), { code: 'EIO' });
   } });
   // This store exercises the new-file publication guard in an existing empty library.
   const baseline = await store.load();
-  assert.equal(baseline.data.version, 2);
+  assert.equal(baseline.data.version, 3);
   assert.deepEqual((await primary.records(await primary.changeCodex(null, 'Empty'))).timelines, []);
   const a = await primary.changeCodex(null, 'World history');
   const b = await primary.changeCodex(null, 'Other history');
@@ -51,7 +51,7 @@ test('timeline records use additive schema, deterministic bytes, ownership and a
   await assert.rejects(save('timelines', { ...manual('Wrong basis'), mode: 'entity', entityId: event }), { code: 'recordReference' });
   await assert.rejects(save('timelines', manual('Cross Codex write'), await read('timelines', id), b), { code: 'conflict' });
   assert.deepEqual((await primary.records(b)).timelines, []);
-  const file = path.join(root, 'timelines', id + '.json');
+  const file = path.join(root, 'codices', a, 'timelines', id + '.json');
   const before = await readFile(file, 'utf8');
   assert.equal(before, JSON.stringify({
     version: 1, id, name: 'Pilot history', mode: 'entity', entityId: character, entryIds: [event], order: '2', codexId: a
@@ -72,8 +72,8 @@ test('timeline records use additive schema, deterministic bytes, ownership and a
   assert.deepEqual((await read('timelines', id)).entryIds, [event]);
   assert.equal((await read('timelines', id)).entityId, character);
 
-  await writeFile(path.join(root, 'timelines', randomUUID() + '.json'), '{');
-  assert.equal((await primary.records(a)).problems.filter(problem => problem.file.startsWith('timelines/')).length, 1);
+  await writeFile(path.join(root, 'codices', a, 'timelines', randomUUID() + '.json'), '{');
+  assert.equal((await primary.records(a)).problems.filter(problem => problem.file.startsWith(`codices/${a}/timelines/`)).length, 1);
   const preserved = withoutTimeline(await tree(root), id);
   await save('timelines', null, await read('timelines', id));
   assert.deepEqual(await tree(root), preserved);
@@ -82,7 +82,7 @@ test('timeline records use additive schema, deterministic bytes, ownership and a
 test('explicit manuscript and event memberships survive association, relink, and timeline deletion', async t => {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'neo-timeline-relink-')));
   t.after(() => rm(root, { force: true, recursive: true }));
-  const store = await openStore(root, () => [], { standalone: true });
+  const store = await openStore(root, () => []);
   const codexId = await store.changeCodex(null, 'Plan before writing');
   const initial = await store.load();
   const save = (collection, fields, old) => store.changeRecord(initial.data.id, collection, old?.id ?? null,
