@@ -87,7 +87,7 @@ Native macOS regression verification for Part 5 and Windows verification remain 
 
 ## Phase 10 · Documentation
 
-**Next development phase.** Implementation has yet to begin. The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
+**Next development phase.** An [architecture and implementation proposal](phase-10-plan.md) awaits owner approval. Implementation has yet to begin. The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
 
 - A searchable list of Codex-wide documents, each with a title, Markdown content and automatic saving.
 - Optional book associations that indicate where the information is used. Authors manage these associations from the document. New documents and newly added books never create associations automatically.

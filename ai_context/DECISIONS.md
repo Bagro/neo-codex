@@ -73,4 +73,5 @@
 
 ## Pending owner decisions
 
+- Phase 10 proposal (**not approved**): storage format, Markdown preview, documents on custom timelines, period semantics, entity filtering, deletion and untitled documents. [Proposal](../docs/phase-10-plan.md#decisions-for-the-owner)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)
