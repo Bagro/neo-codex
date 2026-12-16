@@ -137,7 +137,7 @@ Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, f
 
 ## Part 5 Relationship Overview
 
-The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The latest correction awaits focused independent re-review. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Correction results](#manual-obstacle-routing-correction)
+The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The focused re-review of the latest correction returned [CHANGES REQUIRED](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a). [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Correction results](#manual-obstacle-routing-correction)
 
 ### Approach
 

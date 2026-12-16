@@ -178,4 +178,85 @@ A separate routing-only stress probe used jittered manual grids with random long
 
 Part 5 remains open for owner evaluation and native macOS regression verification.
 
-The subsequent corridor-routing correction is recorded in the verification report and awaits a focused independent re-review. The findings and verdict above apply to `b96624e`. [Correction and comparison](phase-9.1-verification.md#manual-obstacle-routing-correction)
+The findings and verdict above apply to `b96624e`. The subsequent corridor-routing correction is reviewed [below](#focused-independent-re-review-of-f36cc5a). [Correction and comparison](phase-9.1-verification.md#manual-obstacle-routing-correction)
+
+## Focused independent re-review of f36cc5a
+
+**CHANGES REQUIRED**
+
+The passage graph is sound: it finds a route wherever one exists. The code that turns the graph search into points is wrong, so many detoured connectors do not end on their destination card. One line causes it.
+
+### R1. Detoured connectors stop short of the destination card (High, confirmed, required)
+
+[`relationship-overview-corridors.js:92`](../src/ui/relationship-overview-corridors.js#L92)
+
+`connect` builds the path backwards, from the destination border to the start border, and reverses it at the end. It seeds the list with `target.points.toReversed()`, which puts the destination's outer point ahead of its border point. The finished path therefore runs from the corridor to the border and then steps back out. `shorten` often drops the border point altogether.
+
+**Effect.** The connector ends up to a card clearance or more away from the card, or doubles back onto it. The endpoint description is placed from that wrong end. In some layouts the misordered segment also cuts through an unrelated card although a clear route exists. The same code serves drag preview and reconstruction. `b96624e` has no such fault.
+
+**Reproduction.** In the five-card layout above, the A to B connector ends at `(868, 219)`. Card B spans x 877 to 1037 and y 158 to 210. With the endpoints swapped, the connector ends at `(123, 210)`, outside card A (x 130 to 290, y 149 to 201).
+
+| Fixture | Routes not ending on both cards, `b96624e` / `f36cc5a` / one-line change |
+| --- | ---: |
+| 8,000 random non-overlapping layouts, 9,623 routes | not run / 809 / 0 |
+| Jittered manual grid, 30 cards, 45 links | 0 / 12 / 0 |
+| Jittered manual grid, 100 cards, 160 links | 0 / 87 / 0 |
+| Jittered manual grid, 300 cards, 450 links | 0 / 339 / 0 |
+| Four automatic fixtures | not run / 0 / 0 |
+
+**Correction.** Seed the list with `[...target.points]`. A scratch copy with only that change passed the unit suite (104 passed, one skip). The desktop suite was not run on it.
+
+### R2. The new tests do not check where a route ends (Medium, confirmed, required)
+
+`assertRouteClear` checks clearance only. The five-card test compares each description with the route's own ends, so a detached end satisfies it. The blocked-port test asserts that the start is on card A and never checks the end. All three pass on routes affected by R1.
+
+**Correction.** In `assertRouteClear`, assert that `route.start` and `route.end` lie on the borders of their cards. Include a reversed five-card edge and a parallel pair.
+
+### Obstacle avoidance, determinism and termination
+
+The router was compared with an independent reachability search over all obstacle coordinates, with 9 px of clearance around unrelated cards.
+
+| 8,000 random layouts | `f36cc5a` | One-line change |
+| --- | ---: | ---: |
+| Non-overlapping: viable route missed, of 9,623 routes | 26 | 0 |
+| Overlapping allowed: viable route missed, of 9,586 routes | 22 | 0 |
+
+With the change, no route crossed an unrelated card where a viable path existed. Non-overlapping routes never crossed their own endpoint cards. The alternative ports and passage joins therefore need no further change.
+
+- **Determinism.** Repeated calls gave identical routes in every non-overlapping trial and in the unit tests. Preview may still differ from the full rebuild, as before.
+- **Termination.** The graph search visits each span once, the backward walk follows parents to a start port, and the span pointers stop at an unbounded span. No run hung.
+- **Drag preview.** Blocked routes are retried each frame, and a passage opened by the moved card is picked up.
+
+### F1 to F5
+
+- F1, F3, F4 and F5: placement, cancellation and layout-file behavior are unchanged and their unit and desktop checks pass.
+- F2 (Medium, optional): the original four-card case still passes. Detoured routes ignore lane occupancy and run along the same padded card edges. In the manual grids, unrelated pairs sharing a line rose from 15 / 105 / 221 on `b96624e` to 46 / 1,559 / 24,927 at 30 / 100 / 300 cards, measured with the one-line change. The old routes crossed cards instead, and the documentation mentions shared passages. The owner can accept this. The dense-graph acceptance recorded earlier covered crossings and automatic layout, not this.
+
+### Performance
+
+The reported automatic results reproduce: 1,555 crossings, 158 shared pairs, no unrelated edge and card intersections, and opening medians of 4.9, 13.9, 107 and 24 ms. Preview medians were 0.2, 0.3, 1.6 and 15.1 ms. The entity-centered map opened in 16.7 ms wide and 19.4 ms narrow at 160 neighbors.
+
+The manual speed-up also reproduces on non-overlapping grids built independently of the reported ones.
+
+| Manual grid, cards / links | Rebuild `b96624e` / `f36cc5a` (ms) | Preview `b96624e` / `f36cc5a` (ms) |
+| --- | ---: | ---: |
+| 30 / 45 | 4.6 / 2.5 | 1.5 / 1.0 |
+| 100 / 160 | 69.9 / 16.1 | 9.5 / 1.5 |
+| 300 / 450 | 839 / 96 | 41.7 / 17.6 |
+
+Heavily overlapping piles are slower (Low, optional). At 300 cards and 450 links with 79 blocked routes, rebuild went from 104 to 301 ms and preview from 8 to 104 ms, since each blocked route builds its own graph on every frame. This is an extreme layout and does not affect the verdict.
+
+### Verification
+
+Native CachyOS x86-64 under Wayland, Node 26.15.0, Electron 45.7.0, synthetic data only. Probes ran from a scratch directory and are not committed. No application code or tests were changed.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 104 passed, one macOS-specific skip |
+| `npm run test:desktop` | All 34 scenarios passed, including both graph benchmarks |
+| `npm audit` / `npm audit --omit=dev` | 12 moderate development-only findings / zero |
+| `git diff --check b96624e..f36cc5a` | Passed |
+
+### Before approval
+
+Apply the R1 change and the R2 assertions, then run a short re-check. Native macOS regression verification, owner evaluation and the deferred visual review remain open.
