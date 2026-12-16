@@ -89,7 +89,7 @@ export function overviewCorridors(boxes) {
       let span = queue[i];
       const target = targets.get(span);
       if (target) {
-        const points = target.points.toReversed();
+        const points = [...target.points];
         let step = visited.get(span);
         while (step.gate) {
           const y = clamp(points.at(-1).y, step.gate);

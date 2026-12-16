@@ -120,11 +120,29 @@ test('overview routes around unrelated cards, including a card dragged across an
 });
 
 function assertRouteClear(cards, edge, route) {
+  for (const [id, { x, y }] of [[edge.start, route.start], [edge.end, route.end]]) {
+    const { left, right, top, bottom } = cardRect(cards.find(card => card.id === id));
+    assert.ok(x >= left && x <= right && y >= top && y <= bottom &&
+      [x - left, right - x, y - top, bottom - y].some(gap => Math.abs(gap) < 1e-6), `${edge.id} does not end on ${id}`);
+  }
   for (const card of cards) {
     const endpoint = card.id === edge.start || card.id === edge.end;
     const box = cardRect(card, endpoint ? 0 : cardClearance);
     assert.ok(route.points.slice(1).every((point, i) => !crossesBox(route.points[i], point, box)),
       `${edge.id} crosses ${card.id}`);
+  }
+}
+
+function assertLabelSides(cards, edge, route) {
+  const away = (label, id) => {
+    const { left, right, top, bottom } = cardRect(cards.find(card => card.id === id));
+    return Math.hypot(Math.max(left - label.x, 0, label.x - right), Math.max(top - label.y, 0, label.y - bottom));
+  };
+  for (const [index, size] of edge.labels.entries()) {
+    const { w, h } = route.labels[index];
+    assert.deepEqual({ w, h }, size);
+    const [near, far] = index ? [edge.end, edge.start] : [edge.start, edge.end];
+    assert.ok(away(route.labels[index], near) < away(route.labels[index], far), `${edge.id} label is not beside ${near}`);
   }
 }
 
@@ -144,12 +162,30 @@ test('overview finds the five-card manual detour during drag and after rebuildin
   for (const route of [preview[0], rebuilt.edges[0]]) {
     assertRouteClear(cards, edge, route);
     assert.ok(route.points.length > 2);
-    for (const [index, size] of edge.labels.entries()) {
-      const { x, y, w, h } = route.labels[index];
-      assert.deepEqual({ w, h }, size);
-      const [near, far] = index ? [route.end, route.start] : [route.start, route.end];
-      assert.ok(Math.hypot(x - near.x, y - near.y) < Math.hypot(x - far.x, y - far.y));
-    }
+    assertLabelSides(cards, edge, route);
+  }
+  // Detours in either direction, including a parallel pair, must end on both cards and keep label sides.
+  const edges = [{ ...edge, id: 'ba', start: 'b', end: 'a' }, edge, { ...edge, id: 'ab2' }];
+  const routes = routeOverview(cards, edges);
+  assert.equal(routes.length, edges.length);
+  for (const route of routes) {
+    const current = edges.find(({ id }) => id === route.id);
+    assert.ok(route.points.length > 2);
+    assertRouteClear(cards, current, route);
+    assertLabelSides(cards, current, route);
+  }
+});
+
+test('overview keeps both ends and clearance throughout an automatic layout', () => {
+  const nodes = Array.from({ length: 30 }, (_, i) => ({ id: String(i), w: i % 5 ? 144 : 204, h: 56 }));
+  const edges = nodes.slice(1).flatMap(({ id }, i) => [
+    { id: 'tree' + id, start: String(Math.floor(i / 2)), end: id, labels: [null, null] },
+    ...(i % 3 ? [] : [{ id: 'cross' + id, start: id, end: String((i * 7 + 11) % 30), labels: [null, null] }])
+  ]).filter(edge => edge.start !== edge.end);
+  const layout = layoutRelationshipOverview(nodes, edges);
+  assert.equal(layout.edges.length, edges.length);
+  for (const route of layout.edges) {
+    assertRouteClear(layout.cards, edges.find(({ id }) => id === route.id), route);
   }
 });
 
@@ -179,7 +215,7 @@ test('overview routes long links throughout a jittered manual grid with narrow c
   }));
   const routes = routeOverview(cards, edges);
   assert.deepEqual(routeOverview(cards, edges), routes);
-  routes.forEach((route, index) => assertRouteClear(cards, edges[index], route));
+  routes.forEach(route => assertRouteClear(cards, edges.find(({ id }) => id === route.id), route));
 });
 
 test('drag preview retries a blocked connector when a card moves away and opens a detour', () => {

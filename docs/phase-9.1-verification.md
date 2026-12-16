@@ -137,7 +137,7 @@ Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, f
 
 ## Part 5 Relationship Overview
 
-The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The focused re-review of the latest correction returned [CHANGES REQUIRED](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a). [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Correction results](#manual-obstacle-routing-correction)
+The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The findings of the focused re-review are [corrected](#endpoint-ordering-correction) and await independent re-review by Codex. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Correction results](#manual-obstacle-routing-correction)
 
 ### Approach
 
@@ -267,3 +267,27 @@ The manual stress probe uses the same unlabeled jittered grids and random long l
 | 300 / 450 | 1,031.52 / 119.57 | 134.40 / 9.66 | 173 / 0 | 176 / 0 |
 
 In the 300-card manual fixture the corrected preview reached 16.75 ms before paint, and the reconstructed median connector length grew from 1,413 to 2,140 graph units as the routes cleared cards. The unit and desktop runs used synthetic data and disposable libraries. Native macOS regression verification and focused independent re-review by Claude Code remain open.
+
+### Endpoint ordering correction
+
+The [focused re-review of `f36cc5a`](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a) found that detoured connectors could stop short of their destination card (R1) and that the tests did not check route ends (R2). `connect` now seeds the backward path with the destination's border point first. No other application code changed.
+
+The clearance assertion now also requires both route ends to lie on their card borders, which covers the five-card, blocked-port, jittered-grid and drag-retry tests. The five-card test adds a reversed edge and a parallel pair, and checks that each description sits nearer its own card than the other. A new test checks ends and clearance throughout an automatic layout. With the old line restored in a scratch copy, the five-card and jittered-grid tests fail. The automatic-layout test passes either way and serves as a regression guard.
+
+On native CachyOS x86-64 under Wayland with Node 26.15.0 and Electron 45.7.0, `npm test` passed 105 tests with one macOS-specific skip and all 34 desktop scenarios passed. The audits reported 12 moderate development-only packaging findings and zero production findings. `git diff --check` passed.
+
+| Automatic fixture, entities / edges | Open median (ms) | Preview median (ms) | Proper crossings | Shared pairs | Unrelated edge–card pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 / 27 | 4.8 | 0.3 | 0 | 0 | 0 |
+| 100 / 143 | 13.9 | 0.3 | 10 | 2 | 0 |
+| 300 / 699 | 104.8 | 1.6 | 1,556 | 158 | 0 |
+| 100 / 103, high-degree | 23.6 | 15.2 | 0 | 0 | 0 |
+
+The dense fixture has one more proper crossing than before the correction. At 160 neighbors and 190 links, the entity-centered map opened in 16.9 ms wide and 19.5 ms narrow.
+
+Scratch probes, not committed, repeated the re-review's checks:
+
+- In 8,000 random layouts each, non-overlapping and overlapping, every route ended on both cards and no viable detour was missed, compared with an independent reachability search.
+- The manual grids at 30, 100 and 300 cards had no detached ends and no routes through unrelated padding. Rebuild medians were 2.4, 16.6 and 97 ms and preview medians 0.9, 1.3 and 18 ms, matching `f36cc5a`.
+
+The owner accepts stacked connectors in dense manual layouts and slower performance with heavily overlapping cards. [Re-review measurements](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a) Native macOS regression verification, owner evaluation and the deferred visual and interaction review remain open.
