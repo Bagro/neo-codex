@@ -204,7 +204,7 @@ The independent review of `95b1daf` returned **CHANGES REQUIRED**. A saved card 
 
 ### Corrections after the independent review
 
-The owner requested corrections for all five [findings](phase-9.1-part5-review.md#findings). They are held for a targeted independent re-review.
+The owner requested corrections for all five [findings](phase-9.1-part5-review.md#findings). The correction commit is `b96624e`.
 
 - **F1.** Displaced automatic cards now move in one pass over the occupied boxes, sorted from the top, to a whole-unit position. The work is bounded by the number of boxes and no longer depends on floating-point equality. A unit test runs 5,604 fractional layouts for four card heights in a worker with a time limit. It does not terminate against `95b1daf`. Positions already saved need no repair.
 - **F2.** An outside lane steps up to three times further out, 8 units at a time, while an unrelated connector uses it. Every candidate still passes the card clearance checks, and a shared line now costs the same as a crossing. A unit test covers the two links in one column.
@@ -234,3 +234,7 @@ Edge–card intersections and card–card overlaps stayed at zero in all four. D
 | `git diff --check` | Passed |
 
 The dependency manifest, lockfile, locale files, main process and the files changed for the cross-platform reliability corrections are unchanged. The package build, native macOS and native Windows were not run. Very high-degree hubs can still take much longer than one frame during a drag, as [recorded in the review](phase-9.1-part5-review.md#theoretical-risks-and-optional-improvements).
+
+### Targeted independent re-review
+
+The re-review of `b96624e` returned **CHANGES REQUIRED**. The freeze, lane separation and fit cancellation checks passed, and the complete Linux suites and graph benchmarks ran successfully. A five-card manual layout with a clear detour still produces a route through an unrelated card on both revisions. The owner accepts the increase in dense-graph crossings in exchange for fewer shared connector segments. Part 5 remains open for owner evaluation and macOS regression verification. [Reproduction and results](phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)

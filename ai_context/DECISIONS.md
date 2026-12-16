@@ -60,6 +60,7 @@
 - The owner agreed to the future scope for Phase 10. A searchable, autosaving Documentation tab holds Codex-wide Markdown documents with optional book and chronology associations managed from each document. Directly readable Markdown with stable identities and associated metadata is preferred. The storage design requires architectural review. [Phase 10 scope](../docs/roadmap.md#phase-10--documentation)
 
 - The owner authorized Phase 9.1 Part 5 with automatic layout, obstacle routing and label improvements, free card positioning saved in the Codex, automatic placement for newly added entities, and a reset. Zoom and pan remain local. Stop for owner evaluation, a separate visual and interaction review, then independent technical review. [Architecture](../docs/architecture.md#portable-relationship-layout)
+- For Phase 9.1 Part 5, the owner accepts more proper crossings in dense relationship graphs in exchange for fewer ambiguous shared connector segments. Hold the targeted re-review for owner evaluation and macOS regression verification. [Targeted re-review](../docs/phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)
 
 ## Deferred
 

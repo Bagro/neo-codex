@@ -4,7 +4,7 @@ Reviewed commit `95b1daf` against `48d7e45`. **Verdict: CHANGES REQUIRED.**
 
 One defect (F1) freezes the Relationships view after an ordinary card drag, and the freeze returns on every reopen. The rest of the feature held up: storage, scope and revision handling are sound, and the added crossings are an acceptable trade-off. The visual and interaction review is deferred by the owner and was not part of this review. No application code or tests were changed. [Implementation verification](phase-9.1-verification.md#part-5-relationship-overview) · [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture](architecture.md#portable-relationship-layout)
 
-Corrections for F1–F5 followed and await targeted re-review. The findings below describe `95b1daf`. [Corrections](phase-9.1-verification.md#corrections-after-the-independent-review)
+The first review findings describe `95b1daf`. The [targeted independent re-review](#targeted-independent-re-review-of-b96624e) records the disposition after corrections. [Corrections](phase-9.1-verification.md#corrections-after-the-independent-review)
 
 ## Verification run
 
@@ -111,3 +111,69 @@ A better ordering pass could lower the count. It is not needed for this phase.
 ## Before approval
 
 Fix F1 with its test, then run a targeted re-review. F2 to F5 can be fixed alongside or accepted by the owner.
+
+## Targeted independent re-review of b96624e
+
+**CHANGES REQUIRED**
+
+The original saved-position freeze is fixed. Connector separation and drag cancellation work as intended in the reviewed cases. The remaining blocker is an avoidable route through a card in a sparse, non-overlapping manual layout. Both revisions reproduce it. The approved scope includes automatic routing around cards while authors position them freely. [Approved scope](roadmap.md#part-5--relationship-overview-refinements)
+
+| Finding | Independent result |
+| --- | --- |
+| F1 | Fixed. The displaced-card pass visits each occupied box once after sorting, so floating-point equality cannot cause a retry loop. The original `(110, 209.4)` position was saved and reloaded through a disposable store. The old layout timed out in a worker and the corrected layout placed the unpinned card at `(110, 280)` with the pin preserved. A further 3,000 synthetic layouts with mixed card sizes, multiple fractional pins and boundary coordinates terminated without automatic-card overlaps. |
+| F2 | The original four-card reproduction separates the two outside lanes and preserves card clearance. The dense benchmark reproduced 157 shared connector pairs, down from 516, with a modest increase in opening time and zero unrelated card intersections across all four automatic fixtures. The routing change adds a bounded number of lane candidates and applies the same card-clearance checks to each. |
+| F3 | Fixed. An active drag captures the fit flag before the preview changes it. Escape and `pointercancel` restore fitted resize behavior and make zero portable position writes in the desktop scenario. Cancellation from a custom view still follows the existing center and zoom restoration path. |
+| F4 | The documentation now describes Git conflicts and routes through cards in manual layouts without overlaps. The five-card reproduction below establishes that the obstacle-routing limitation reaches a sparse layout with a clear detour. |
+| F5 | The 5,604-case fractional sweep timed out against `95b1daf` and the four-card lane test failed on the shared-line assertion. Both pass against `b96624e`. The desktop test starts an actual drag, verifies preview geometry, cancels and checks automatic refitting before pressing Reset view. The version-2 file check verifies read, move and reset refusal and preserves its bytes. The exact persisted F1 position and the manual obstacle case were checked in scratch probes. |
+
+### Confirmed blocker in manual obstacle routing
+
+Use five 160 × 52 cards with these graph-space centers and one unlabeled relationship from A to B.
+
+| Card | x | y |
+| --- | ---: | ---: |
+| A | 210 | 175 |
+| B | 957 | 184 |
+| C | 212 | 255 |
+| D | 198 | 107 |
+| E | 382 | 191 |
+
+Both `95b1daf` and `b96624e` return a two-point connector from about `(290, 176)` to `(877, 183)` through E. The cards are disjoint. A detour through `(130, 175)`, `(100, 175)`, `(100, 70)`, `(957, 70)` and `(957, 158)` was checked against the router's 9-unit padding on every unrelated card. It clears them all. The bounded corner search can miss this corridor and the final straight fallback crosses E. [Router fallback](../src/ui/relationship-overview-routing.js#L207-L215)
+
+Handle this sparse case and verify clearance on a fixed manual-layout reproduction. Dense or severely obstructed layouts can still warrant a bounded routing limit. Global crossing minimization and exhaustive path search are outside this review.
+
+### Accepted trade-off and optional follow-up
+
+- The owner accepts the increase from 1,370 to 1,548 proper crossings in the dense automatic fixture in exchange for fewer ambiguous shared connector segments. Some shared segments and label collisions remain. Those counts do not drive the verdict.
+- Adjacent Git edits and concurrent file creation can conflict. The documented recovery behavior preserves the layout file and flags it as unavailable.
+- Additional manual-layout performance fixtures would help track search cost if dense, freely positioned graphs become common in practical use.
+
+### Independent verification
+
+Native CachyOS x86-64 under Hyprland/Wayland, Node 26.15.0 and Electron 45.7.0. The complete unit and desktop suites used disposable fixtures.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 100 passed, one macOS-specific skip |
+| `npm run test:desktop` | All 34 scenarios passed |
+| `npm audit` and `npm audit --omit=dev` | 12 moderate development-only packaging findings and zero production findings |
+| `git diff --check 95b1daf..b96624e` | Passed |
+
+| Automatic fixture, entities / edges | Open median (ms) | Preview median (ms) | Proper crossings | Shared pairs | Unrelated edge–card pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 / 27 | 5.0 | 0.3 | 0 | 0 | 0 |
+| 100 / 143 | 14.5 | 0.3 | 10 | 2 | 0 |
+| 300 / 699 | 106.4 | 1.6 | 1,548 | 157 | 0 |
+| 100 / 103, high-degree | 25.7 | 15.4 | 0 | 0 | 0 |
+
+The dense opening median was 98.4 ms for `95b1daf` in the same harness. The entity-centered map benchmark reached 160 neighbors and 190 links, with opening medians of 17.2 ms wide and 19.6 ms narrow. Both benchmarks exclude paint. [Earlier comparison and measurement method](phase-9.1-verification.md#comparison-with-95b1daf)
+
+A separate routing-only stress probe used jittered manual grids with random long links and no labels. The same routes crossed unrelated cards on both revisions in each sample. These fixtures differ from the original review's jittered grids. Timings are medians of nine calls per revision after four warm-ups, with revisions alternating order.
+
+| Manual fixture, entities / edges | Routing median before / after (ms) | Routes through unrelated cards, both revisions |
+| --- | ---: | ---: |
+| 30 / 45 | 2.5 / 2.9 | 0 |
+| 100 / 160 | 113.9 / 116.2 | 20 |
+| 300 / 450 | 1,001.3 / 1,017.6 | 173 |
+
+Part 5 remains open for owner evaluation and native macOS regression verification.
