@@ -1,5 +1,13 @@
 # Phase 9.1 verification
 
+## Formal closure
+
+**Complete.** The owner formally accepted Phase 9.1, including Part 5, after successful hands-on evaluation. The independent technical re-review of Part 5 at `141a67c` returned **APPROVED** and was documented in `985120a`. Native CachyOS x86-64 under Hyprland/Wayland passed 105 unit tests with one macOS-specific skip, all 34 desktop scenarios and both graph benchmarks. [Independent verification](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c)
+
+The owner accepted the documented routing and performance limitations, including crossings and shared connector segments in dense graphs, the straight fallback where no clear passage exists, and slower routing with heavily overlapping cards or high-degree hubs. The separate visual and interaction review is deferred and has been removed from the closure requirements. [Limits and open checks](#limits-and-open-checks) · [Manual obstacle routing](#manual-obstacle-routing-correction)
+
+Native macOS regression verification for Part 5 and Windows verification remain outstanding and non-blocking. Going forward, platform-specific regression verification is ongoing maintenance. Phases may close with outstanding platform checks. Phase 10, Documentation, is next and implementation has yet to begin. [Phase 10 scope](roadmap.md#phase-10--documentation)
+
 ## Part 1 storage separation
 
 Part 1 implements physical storage separation by Codex and the schema 2 to schema 3 upgrade. Book bindings, membership and portable source identities remain shared. [Architecture and recovery](architecture.md#codex-storage) · [Roadmap](roadmap.md#phase-91--practical-use-refinements)
@@ -137,7 +145,7 @@ Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, f
 
 ## Part 5 Relationship Overview
 
-The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The focused independent re-review of `141a67c` returned **APPROVED**. Owner evaluation, native macOS regression verification and the deferred visual and interaction review remain open. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Independent re-review](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c)
+The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. Part 5 closed after independent technical approval, native CachyOS verification and successful owner evaluation. [Formal closure](#formal-closure) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview)
 
 ### Approach
 
@@ -196,7 +204,7 @@ Regenerate these two captures by setting `NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS` t
 - The portable layout is one file. Concurrent moves of entries on adjacent lines, or two branches that each create the file, can conflict in Git. Conflict markers leave the file intact, show the layout as unavailable and disable reset.
 - Labels can still compete in congested areas and may move away from the nominal 10 px endpoint gap. Hover highlights the relationship and reveals its full description. Very tall layers can extend beyond the viewport at minimum zoom.
 - Opening and releasing a drag run full routing. Moving a very high-degree hub can consume a frame at 60 Hz before paint. The reported benchmarks cover up to 300 entities and 699 edges.
-- Native macOS and Windows, manual screen-reader testing, and the separate visual and interaction review remain open for Part 5. The existing macOS reliability acceptance predates these changes.
+- Native macOS regression verification for Part 5 and Windows verification are outstanding maintenance checks. The existing macOS reliability acceptance predates Part 5. Manual screen-reader testing remains open, and the separate visual and interaction review is deferred. [Formal closure](#formal-closure)
 
 ### Independent technical review
 
@@ -237,7 +245,7 @@ The dependency manifest, lockfile, locale files, main process and the files chan
 
 ### Targeted independent re-review
 
-The re-review of `b96624e` returned **CHANGES REQUIRED**. The freeze, lane separation and fit cancellation checks passed, and the complete Linux suites and graph benchmarks ran successfully. A five-card manual layout with a clear detour still produces a route through an unrelated card on both revisions. The owner accepts the increase in dense-graph crossings in exchange for fewer shared connector segments. Part 5 remains open for owner evaluation and macOS regression verification. [Reproduction and results](phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)
+The re-review of `b96624e` returned **CHANGES REQUIRED**. The freeze, lane separation and fit cancellation checks passed, and the complete Linux suites and graph benchmarks ran successfully. A five-card manual layout with a clear detour still produced a route through an unrelated card on both revisions. The owner accepted the increase in dense-graph crossings in exchange for fewer shared connector segments. [Reproduction and results](phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)
 
 ### Manual obstacle-routing correction
 
@@ -290,6 +298,6 @@ Scratch probes, not committed, repeated the re-review's checks:
 - In 8,000 random layouts each, non-overlapping and overlapping, every route ended on both cards and no viable detour was missed, compared with an independent reachability search.
 - The manual grids at 30, 100 and 300 cards had no detached ends and no routes through unrelated padding. Rebuild medians were 2.4, 16.6 and 97 ms and preview medians 0.9, 1.3 and 18 ms, matching `f36cc5a`.
 
-The owner accepts stacked connectors in dense manual layouts and slower performance with heavily overlapping cards. [Re-review measurements](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a) Native macOS regression verification, owner evaluation and the deferred visual and interaction review remain open.
+The owner accepts stacked connectors in dense manual layouts and slower performance with heavily overlapping cards. [Re-review measurements](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a) · [Formal closure](#formal-closure)
 
 The independent re-review of `141a67c` verified that R1 and R2 were resolved and returned **APPROVED**. Native CachyOS passed 105 unit tests with one macOS-specific skip, all 34 desktop scenarios and both graph benchmarks. [Independent verification and measurements](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c)

@@ -5,6 +5,8 @@
 3. **Record progress.** At meaningful checkpoints, before context compaction, before a handoff and before ending the session, update the relevant context files with completed work, checks and results, known issues, pending decisions and next steps. Record owner approvals in the relevant project document and index them in [DECISIONS.md](DECISIONS.md).
 4. **Hand off.** Replace superseded status and next steps in [AGENT_HANDOFF.md](AGENT_HANDOFF.md). Link to the supporting documents and record any checks that still need to run. Include the relevant context files in the same Git changeset as the work.
 
+Platform-specific regression verification continues as ongoing maintenance. Development phases may close with platform checks outstanding. Report results for the platforms and revisions actually tested, and record outstanding checks explicitly.
+
 ## Phase 2 division of responsibilities
 
 | Role | Scope | Currently preferred tool |

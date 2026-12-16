@@ -24,7 +24,7 @@ Phase 8 is complete (`fa81d8f`). It added optional entity reference images and p
 
 Phase 9 is complete. It adds a dedicated Application Settings modal (`CmdOrCtrl+,`), independent Application theme (`System`, `Dark`, `Light`) and Manuscript appearance (`Follow application theme`, `Paper`), per-Codex Settings and independent per-Codex interface languages. [Phase 9 verification and screenshots](docs/phase-9-verification.md)
 
-Phase 9.1 Parts 1–4 are complete, covering Codex-specific storage with offline migration and recovery, timeline refinements and Character Age. Part 5, Relationship Overview Refinements, is ready for owner evaluation. The owner-approved roadmap then schedules Phase 10 Documentation, Phase 11 Fictional Calendars and Alternative Time Reckoning, and Phase 12 Markdown Export. [Phase 9.1 verification](docs/phase-9.1-verification.md) · [Roadmap](docs/roadmap.md#phase-91--practical-use-refinements)
+Phase 9.1 is complete. It covers Codex-specific storage with offline migration and recovery, timeline refinements, Character Age and the refined Relationship Overview. The owner accepted Part 5 after successful evaluation, independent technical approval of `141a67c`, and successful native CachyOS verification. Native macOS regression verification for Part 5 and Windows verification remain open as non-blocking maintenance. Phase 10, Documentation, is next and implementation has yet to begin. [Phase 9.1 closure](docs/phase-9.1-verification.md#formal-closure) · [Phase 10 scope](docs/roadmap.md#phase-10--documentation)
 
 ## Install locally
 

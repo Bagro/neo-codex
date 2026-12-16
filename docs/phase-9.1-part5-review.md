@@ -1,6 +1,6 @@
 # Phase 9.1 Part 5 independent technical review
 
-The latest [focused re-review of `141a67c`](#focused-independent-re-review-of-141a67c) returned **APPROVED**. R1 and R2 are resolved.
+The latest focused re-review of `141a67c` returned **APPROVED** and was documented in `985120a`. R1 and R2 are resolved. The owner subsequently completed evaluation and formally accepted Part 5. [Focused re-review](#focused-independent-re-review-of-141a67c) · [Owner acceptance and closure](#owner-acceptance-and-closure)
 
 Reviewed commit `95b1daf` against `48d7e45`. **Verdict: CHANGES REQUIRED.**
 
@@ -178,7 +178,7 @@ A separate routing-only stress probe used jittered manual grids with random long
 | 100 / 160 | 113.9 / 116.2 | 20 |
 | 300 / 450 | 1,001.3 / 1,017.6 | 173 |
 
-Part 5 remains open for owner evaluation and native macOS regression verification.
+At this review stage, owner evaluation and native macOS regression verification were still open.
 
 The findings and verdict above apply to `b96624e`. The subsequent corridor-routing correction is reviewed [below](#focused-independent-re-review-of-f36cc5a). [Correction and comparison](phase-9.1-verification.md#manual-obstacle-routing-correction)
 
@@ -290,4 +290,6 @@ Native CachyOS x86-64 under Hyprland/Wayland, Node 26.15.0 and Electron 45.7.0. 
 
 The entity-centered map benchmark completed all 12 cases. At 160 neighbors and 190 links, opening medians were 17.15 ms wide and 19.90 ms narrow. Both benchmarks exclude paint. The dense overview fixture gained one proper crossing, one edge–label intersection and one label–card overlap compared with the recorded `f36cc5a` run, while label–label overlaps fell from 50 to 48. These counts fall within the accepted dense-graph trade-offs. Every overview fixture had zero card–card overlaps.
 
-Part 5 remains open for owner evaluation, native macOS regression verification and the deferred visual and interaction review. [Correction and earlier benchmark results](phase-9.1-verification.md#endpoint-ordering-correction)
+### Owner acceptance and closure
+
+After the independent technical approval of `141a67c` in `985120a` and successful native CachyOS verification, the owner confirmed successful evaluation and formally closed Phase 9.1, including Part 5. The owner accepted the documented routing and performance limitations. The separate visual and interaction review is deferred and has been removed from the closure requirements. Native macOS regression verification for Part 5 and Windows verification are outstanding and non-blocking. [Formal closure and accepted limitations](phase-9.1-verification.md#formal-closure)

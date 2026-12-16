@@ -4,6 +4,8 @@
 
 Native CachyOS verification passed with 95 unit tests and one intentional macOS-specific skip, plus 34/34 desktop scenarios in each of three consecutive runs. The Arch package build and offline installed-application probe both passed.
 
+The later independent review of the Phase 9.1 Part 5 correction at `141a67c` verified 105 passing unit tests with one macOS-specific skip, all 34 desktop scenarios and both graph benchmarks on native CachyOS. Native macOS regression verification for Part 5 and Windows verification remain outstanding and non-blocking. [Part 5 independent verification and closure](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c)
+
 CachyOS x86-64, Hyprland with native Wayland, Node.js 26.15.0, npm 12.2.3 and the repository's pinned Electron 45.7.0. All automated library tests used synthetic data and disposable profiles. The installed package was left in place.
 
 ## Scroll preservation

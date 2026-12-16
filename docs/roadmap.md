@@ -70,7 +70,7 @@ Phase 9 delivered the following features. [Codex storage](architecture.md#codex-
 
 ## Phase 9.1 · Practical Use Refinements
 
-Phase 9.1 remains open for Part 5. The independent review of `de7cab8` returned **APPROVED WITH MINOR CHANGES**. The owner approved Character Age, and Parts 2–4 are complete after the final corrections and verification. [Final verification](phase-9.1-verification.md#parts-24-closure-verification)
+**Complete.** The owner formally accepted all five parts and authorized Phase 9.1 closure. [Formal closure](phase-9.1-verification.md#formal-closure)
 
 1. **Part 1 is complete.** Library schema 3 physically separates each Codex's metadata, records and managed images and provides an explicit, recoverable offline migration from schema 2. The owner authorized closure after the independent re-review of `dc9b974` returned **APPROVED** with no verified defects. The owner successfully migrated the actual library to schema 3 and verified its contents through practical use. [Storage and migration](architecture.md#codex-storage) · [Final verification](phase-9.1-verification.md#final-independent-re-review-and-owner-closure)
 2. **Complete.** Birth dates stay on character records. Births appear in chronology when explicitly authored as events.
@@ -81,11 +81,13 @@ The owner accepted the cross-platform reliability corrections in `0ba10db`. Nati
 
 ### Part 5 · Relationship Overview Refinements
 
-The owner authorized automatic routing around cards, directional label placement, free card dragging, portable per-Codex positions, automatic placement of new cards and reset to automatic layout. Zoom and pan remain local. The focused independent re-review of `141a67c` returned **APPROVED** after confirming the endpoint-ordering correction and its regression coverage. Owner evaluation and native macOS regression verification remain open. The separate visual and interaction review remains deferred. [Architecture](architecture.md#codex-wide-relationship-overview) · [Independent re-review](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c) · [Correction](phase-9.1-verification.md#endpoint-ordering-correction)
+**Complete.** Part 5 adds automatic routing around cards, directional label placement, free card dragging, portable per-Codex positions, automatic placement of new cards and reset to automatic layout. Zoom and pan remain local. The independent re-review of `141a67c` returned **APPROVED**, as documented in `985120a`. Native CachyOS verification and owner evaluation succeeded. The owner accepted the documented routing and performance limitations and deferred the separate visual and interaction review. [Architecture](architecture.md#codex-wide-relationship-overview) · [Independent re-review](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c) · [Accepted limitations](phase-9.1-verification.md#limits-and-open-checks)
+
+Native macOS regression verification for Part 5 and Windows verification remain outstanding and non-blocking. For future phases, platform-specific regression verification continues as ongoing maintenance, and phases may close with platform checks outstanding. [Formal closure](phase-9.1-verification.md#formal-closure)
 
 ## Phase 10 · Documentation
 
-The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
+**Next development phase.** Implementation has yet to begin. The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
 
 - A searchable list of Codex-wide documents, each with a title, Markdown content and automatic saving.
 - Optional book associations that indicate where the information is used. Authors manage these associations from the document. New documents and newly added books never create associations automatically.
