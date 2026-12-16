@@ -12,7 +12,7 @@ import { createTimelineQuickEntry } from './workspace-quick-entry.js';
 import { renderTimeline, storySelect, timelineFilterControls } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
-  node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
+  node, button, t, lang, invoke, chapterLabel, foldText, missing, libraryId, codexId, catalog: getCatalog, inBooks,
   labelForBook, confirmModal, openMenuAt, redraw, writeReference, writeTimeline, saveTimelineEvent, reload, preferences, persist, openReader, pick, startEvent, startTimelineEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
@@ -59,13 +59,20 @@ export function createStoryWorkspace({
   }
 
   function showAge(date, focusKey) {
-    const scope = getCatalog().libraryId;
     openCharacterAge({ node, button, t, lang, foldText, date, selected: ageCharacterIds, persist,
       fallbackFocus: () => restoreControl(focusKey) || restoreControl('character-age') || restoreControl('timeline-select'),
       async readCharacters() {
         const catalog = await invoke('records');
-        if (catalog.libraryId !== scope) throw new Error('conflict');
-        return catalog.entities.filter(entity => entity.type === 'character');
+        // Scoped record operations use the Codex ID in the legacy libraryId field.
+        if (catalog.libraryId !== codexId || catalog.codexLibraryId !== libraryId) throw new Error('conflict');
+        const entitiesPath = 'codices/' + codexId + '/entities';
+        const incomplete = catalog.problems.some(({ file }) =>
+          file === entitiesPath || file.startsWith(entitiesPath + '/'));
+        const present = new Set(catalog.entities.map(entity => entity.id));
+        return {
+          characters: catalog.entities.filter(entity => entity.type === 'character'),
+          deletedIds: incomplete ? [] : [...ageCharacterIds].filter(id => !present.has(id))
+        };
       }
     });
   }

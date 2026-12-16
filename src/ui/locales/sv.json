@@ -289,6 +289,7 @@
   "textualMentions": "Omnämnanden i texten",
   "characterAge": "Karaktärsålder",
   "characterAgeFor": "Karaktärsålder för {name}",
+  "ageCharacterReadFailed": "Det gick inte att läsa in karaktärerna.",
   "searchAgeCharacters": "Sök karaktärer att lägga till",
   "ageCharacterMatches": "Matchande karaktärer",
   "noAgeCharacters": "Inga karaktärer valda.",

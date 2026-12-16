@@ -101,13 +101,17 @@ export function openCharacterAge({ node, button, t, lang, foldText, date, select
 
   ages.hidden = results.hidden = true;
   search.addEventListener('input', renderMatches);
-  void readCharacters().then(people => {
+  void readCharacters().then(({ characters: people, deletedIds }) => {
     if (!modal.isConnected) return;
     characters = people.sort((a, b) => a.name.localeCompare(b.name, lang()));
+    if (deletedIds.length) {
+      for (const id of deletedIds) selected.delete(id);
+      persist();
+    }
     ready = true;
     renderAges();
     renderMatches();
   }).catch(() => {
-    if (modal.isConnected) status.textContent = t('catalogReloadFailed');
+    if (modal.isConnected) status.textContent = t('ageCharacterReadFailed');
   });
 }

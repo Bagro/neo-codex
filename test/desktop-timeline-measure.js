@@ -45,7 +45,7 @@ export async function measureTimeline(evaluate) {
         const start = performance.now();
         const view = renderParallelTimeline({ node, button, t, lang: () => 'en', choices,
           state: { tracks: choices.map(([id]) => id), undatedTracks: [] }, entriesFor: id => tracks[Number(id)],
-          entryTitle: entry => entry.entity.name, openEntry() {}, renderFilters() {}, redraw() {} {}, persist() {} });
+          entryTitle: entry => entry.entity.name, openEntry() {}, showAge() {}, renderFilters() {}, redraw() {}, persist() {} });
         host.replaceChildren(view.panel);
         await renderFrame();
         visible = view.panel.querySelectorAll('.parallel-marker').length;

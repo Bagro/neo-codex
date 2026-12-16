@@ -178,7 +178,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     return current?.online === false || !binding.mapped ? title + ' · ' + t('offline') : title;
   };
   const story = createStoryWorkspace({
-    node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: () => catalog,
+    node, button, t, lang, invoke, chapterLabel, foldText, missing, libraryId, codexId: codex.id, catalog: () => catalog,
     inBooks: () => type === 'books', labelForBook: id => {
       const binding = catalog.books.find(item => item.id === id);
       return binding ? labelForBook(binding) : missing(id);

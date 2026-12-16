@@ -240,7 +240,7 @@ try {
   const addChronology = (type, name, extra) => makeEntity(chronologyId, type, name, extra);
   const lea = await addChronology('character', 'Lea', { birthDate: '2000-02-29', bookIds: [chronologyBookA], aliases: ['Lookout'] });
   const early = await addChronology('character', 'Early keeper', { birthDate: '0100-01-01' });
-  await addChronology('character', 'Siv');
+  const siv = await addChronology('character', 'Siv');
   const depot = await addChronology('location', 'Depot', { bookIds: [chronologyBookA] });
   const lantern = await addChronology('object', 'Lantern', { bookIds: [chronologyBookA] });
   const addEvent = (name, bookId, date, time) => addChronology('event', name, {
@@ -267,7 +267,7 @@ try {
   const chronologyLibraryId = (await chronology('openStory', chronologyId)).libraryId;
   await chronology('closeStory');
   await chronology('openStory', otherChronologyId);
-  await makeEntity(otherChronologyId, 'character', 'Lea', { birthDate: '1997-04-04' });
+  const otherLea = await makeEntity(otherChronologyId, 'character', 'Lea', { birthDate: '1997-04-04' });
   await chronology('closeStory');
   const chronologySettings = path.join(chronologyProfile, 'settings.json');
   const savedChronologySettings = JSON.parse(await readFile(chronologySettings));
@@ -279,9 +279,16 @@ try {
   const sourceBefore = await tree(chronologySource);
   const chronologyBefore = await tree(chronologyLibrary);
   const checkChronology = async () => assert.deepEqual(await tree(chronologySource), sourceBefore);
+  const checkAgeSelections = async expected => {
+    const { workspaces } = JSON.parse(await readFile(chronologySettings));
+    const saved = workspaces[chronologyLibraryId];
+    assert.deepEqual(saved[chronologyId].timeline.ageCharacterIds.toSorted(), expected.toSorted());
+    assert.deepEqual(saved[otherChronologyId].timeline.ageCharacterIds, [otherLea]);
+  };
   await launch('phase91-timelines', chronologyProfile, async () => {
     await checkChronology();
     assert.deepEqual(await tree(chronologyLibrary), chronologyBefore);
+    await checkAgeSelections([early, lea, siv]);
   });
 
   await chronology('openStory', chronologyId);
@@ -295,6 +302,7 @@ try {
   await launch('phase91-timelines-returning', chronologyProfile, async () => {
     await checkChronology();
     assert.deepEqual(await tree(chronologyLibrary), chronologyAfterEdits);
+    await checkAgeSelections([lea, siv]);
   });
 
   const shutdownLibrary = path.join(root, 'Shutdown Codex Library');

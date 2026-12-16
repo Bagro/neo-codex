@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pressPointer } from './desktop-pointer.js';
 
-export async function checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme }) {
+export async function checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme, setDispatch }) {
   const query = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const all = selector => '[...document.querySelectorAll(' + JSON.stringify(selector) + ')]';
   const text = selector => evaluate(query(selector) + '?.textContent');
@@ -59,12 +59,46 @@ export async function checkTimelineRefinements({ scenario, evaluate, until, clic
     await writeFile(path.join(directory, file), (await window.webContents.capturePage()).toPNG());
   };
   const ageAction = focusKey('character-age');
+  const ageStatus = dialog + ' [role=status]';
+  const checkAgeRead = async (respond, verify) => {
+    setDispatch((name, dispatch) => name === 'records' ? respond(dispatch) : dispatch());
+    try {
+      await press(ageAction);
+      await verify();
+      await closeAge();
+    } finally {
+      setDispatch(undefined);
+    }
+  };
+  const expectAgeReadError = message => async () => {
+    await until(`${query(ageStatus)}?.textContent === ${JSON.stringify(message)}`);
+    assert.deepEqual(await ageRows(), []);
+  };
   const ruler = '.parallel-ruler';
   await command('Emulation.setFocusEmulationEnabled', { enabled: true });
   await open('Chronology story');
   await until(query('.story-filters'));
 
   if (scenario.endsWith('returning')) {
+    const catalog = await run('records');
+    const error = expectAgeReadError('Could not load characters.');
+    await checkAgeRead(() => { throw new Error('conflict'); }, error);
+    await checkAgeRead(async () => ({ ...catalog, libraryId: catalog.codexLibraryId }), error);
+    await checkAgeRead(async () => ({ ...catalog, codexLibraryId: catalog.libraryId }), error);
+
+    const siv = catalog.entities.find(entity => entity.name === 'Siv').id;
+    const entitiesPath = 'codices/' + catalog.libraryId + '/entities';
+    for (const file of [entitiesPath, entitiesPath + '/' + siv + '.json']) {
+      await checkAgeRead(async () => ({
+        ...catalog,
+        entities: catalog.entities.filter(entity => entity.id !== siv),
+        problems: [{ file, kind: 'unreadable' }]
+      }), async () => {
+        await until(query(selected));
+        assert.deepEqual(await ageRows(), [['Lea', '']]);
+      });
+    }
+
     await press(ageAction);
     await set(date, '2010-03-01', 'change');
     await until(query(selected));
@@ -72,6 +106,8 @@ export async function checkTimelineRefinements({ scenario, evaluate, until, clic
     await closeAge();
     await click('⇤ Bookshelf');
     await open('Other chronology');
+    await checkAgeRead(() => { throw new Error('conflict'); },
+      expectAgeReadError('Det gick inte att läsa in karaktärerna.'));
     await press(ageAction);
     await set(date, '2010-03-01', 'change');
     await until(query(selected));

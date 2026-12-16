@@ -620,6 +620,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       const catalog = scoped(state, all, codexId);
       return {
         libraryId: codexId ?? state.data.id,
+        ...(codexId ? { codexLibraryId: state.data.id } : {}),
         books: activeBooks(state, codexId).map(({ binding }) => binding),
         problems: [...state.problems, ...catalog.problems],
         ...Object.fromEntries(collections.map(collection => [collection,

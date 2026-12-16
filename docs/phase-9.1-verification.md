@@ -95,7 +95,7 @@ Verification ran on macOS arm64 with Node 24.14.0 and Electron 45.7.0.
 | `npm audit --omit=dev` | Zero production findings |
 | `git diff --check` | Passed |
 
-The dependency manifest and lockfile are unchanged. Parts 2–4 await owner evaluation and independent technical review.
+The dependency manifest and lockfile were unchanged. This was the implementation baseline before owner evaluation and independent technical review.
 
 Two Electron scenarios exercise the refinements with a disposable schema 3 library, two Codices, a manuscript fixture and a profile containing a legacy Birth-only filter. The tests verify an explicit birth event remains visible and a character born centuries earlier contributes no row or date-range extent. They apply all five filters in comparison, check the reduced range, cluster count, connector, undated entries and empty track, then confirm the same results in the list and the restored range after reset.
 
@@ -104,3 +104,29 @@ The age scenarios exercise name and alias lookup, individual add and remove, eff
 The earlier chronology scenarios now check the first authored reference after birth projection removal and the named empty track that an Event filter produces for manuscript-only membership. The manuscript scenario still checks that comparison browsing leaves the authored library byte-for-byte identical. During a full run, the existing cover scenario queried a tile before the Bookshelf transition finished. Its wait now tolerates the tile's temporary absence and still requires the cover menu button to be enabled before clicking.
 
 The live Electron captures were inspected in dark English and light Swedish with synthetic story data. The light dialog fit an 840 × 620 window. The existing workspace header crowds the Codex settings icon and first tab at that width. The captures stay outside the repository. Native CachyOS and Windows, manual screen-reader testing and system-initiated shutdown verification remain open.
+
+### Independent review and final corrections
+
+The independent review of `de7cab8` returned **APPROVED WITH MINOR CHANGES**. The reviewer found no shipped application defects and reproduced a syntax error in the opt-in timeline benchmark. The independent run passed 96 unit tests and 34 desktop scenarios, confirmed English and Swedish locale parity, and matched both synthetic library trees before and after each Character Age launch. The owner approved Character Age and requested the final corrections.
+
+- Removed the extra braces in the benchmark stub and supplied the current `showAge` callback. The benchmark still uses eight trials per case and measures opening and keyboard panning after discarding three warm-up trials.
+- Used both the physical library UUID and the Codex UUID to validate the fresh character catalog. A failed or mismatched read now shows a localized character loading error.
+- Saved the removal of deleted UUIDs in the local profile after a complete entity read. A failed read or an entity file or directory diagnostic preserves the selection. The desktop scenarios inject scope mismatches, read failures and incomplete responses, and verify persisted selections across two Codices. The portable and NEO fixture snapshots bracket each launch, with the deliberate external birth-date edit and character deletion between launches.
+
+The review confirmed that a single comparison marker opens entry details, where Character Age and the original entry link are available. The pure age function uses ISO date ordering and Gregorian anniversary rules. Alternative calendars would need their own ordering and anniversary rules. The workspace header still crowds the Codex settings icon and first tab at 840 px.
+
+Native CachyOS and Windows, manual screen-reader testing and system-initiated shutdown verification remain open.
+
+### Parts 2–4 closure verification
+
+The final verification used macOS arm64, Node 24.14.0 and Electron 45.7.0. All 96 unit tests and 34 desktop scenarios passed. The English and Swedish locale keys and placeholders matched. `npm audit` reported 12 moderate vulnerabilities in development-only packaging dependencies. `npm audit --omit=dev` reported zero production vulnerabilities. The dependency manifest and lockfile stayed unchanged. `git diff --check` passed.
+
+`NEO_CODEX_TEST_TIMELINE_MEASURE=1 npm run test:desktop` completed all 34 scenarios and exercised the repaired opt-in benchmark. Opening and keyboard pan durations include animation frame waits. The five measured trials per case produced these results.
+
+| Synthetic range | Entries | Tracks | Visible markers at opening | Opening median / max (ms) | Pan median / max (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| One day | 36 | 3 | 35 | 11.1 / 11.5 | 8.3 / 8.7 |
+| Historical | 3,000 | 8 | 256 | 11.5 / 13.1 | 10.2 / 10.7 |
+| Dense | 10,000 | 8 | 24 | 10.0 / 10.4 | 8.6 / 8.7 |
+
+Phase 9.1 Parts 2–4 are complete. Part 5 remains open and awaits separate authorization. [Roadmap](roadmap.md#phase-91--practical-use-refinements)

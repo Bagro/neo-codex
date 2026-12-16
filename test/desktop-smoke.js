@@ -285,7 +285,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario.startsWith('phase91-timelines')) {
-    await checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme });
+    await checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }

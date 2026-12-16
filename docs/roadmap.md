@@ -72,12 +72,12 @@ Future features such as Markdown export and fictional calendars remain out of sc
 
 ## Phase 9.1 · Practical Use Refinements
 
-Phase 9.1 remains open for owner evaluation and independent review of Parts 2–4.
+Phase 9.1 remains open for Part 5. The independent review of `de7cab8` returned **APPROVED WITH MINOR CHANGES**. The owner approved Character Age, and Parts 2–4 are complete after the final corrections and verification. [Final verification](phase-9.1-verification.md#parts-24-closure-verification)
 
 1. **Part 1 is complete.** Library schema 3 physically separates each Codex's metadata, records and managed images and provides an explicit, recoverable offline migration from schema 2. The owner authorized closure after the independent re-review of `dc9b974` returned **APPROVED** with no verified defects. The owner successfully migrated the actual library to schema 3 and verified its contents through practical use. [Storage and migration](architecture.md#codex-storage) · [Final verification](phase-9.1-verification.md#final-independent-re-review-and-owner-closure)
-2. **Implemented.** Birth dates stay on character records. Births appear in chronology when explicitly authored as events.
-3. **Implemented.** Lists and parallel tracks apply shared filters before determining which entries are visible and how the comparison fits them.
-4. **Implemented.** Character Age calculates completed years at an entry's effective date or a date chosen in comparison. The character selection is local to each Codex. [Timeline architecture](architecture.md#timeline-workspace) · [Verification](phase-9.1-verification.md#parts-24-timeline-refinements)
+2. **Complete.** Birth dates stay on character records. Births appear in chronology when explicitly authored as events.
+3. **Complete.** Lists and parallel tracks apply shared filters before determining which entries are visible and how the comparison fits them.
+4. **Complete.** Character Age calculates completed years at an entry's effective date or a date chosen in comparison. The character selection is local to each Codex. [Timeline architecture](architecture.md#timeline-workspace) · [Verification](phase-9.1-verification.md#parts-24-timeline-refinements)
 5. Improve the relationship overview with obstacle-aware edge routing, fewer crossings and better label placement. Investigate manual node positioning.
 
 Part 5 awaits separate implementation authorization.

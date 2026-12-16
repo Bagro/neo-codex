@@ -289,6 +289,7 @@
   "textualMentions": "Textual mentions",
   "characterAge": "Character Age",
   "characterAgeFor": "Character age for {name}",
+  "ageCharacterReadFailed": "Could not load characters.",
   "searchAgeCharacters": "Search characters to add",
   "ageCharacterMatches": "Matching characters",
   "noAgeCharacters": "No characters selected.",

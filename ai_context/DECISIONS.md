@@ -53,7 +53,7 @@
 
 - The owner authorized Phase 9.1 Part 1 migration corrections following the independent review of `70411fc`, then authorized formal closure after the targeted independent re-review of `dc9b974` returned **APPROVED** with no verified defects. The owner subsequently confirmed successful migration of the actual library and practical verification of its contents. [Final verification](../docs/phase-9.1-verification.md#final-independent-re-review-and-owner-closure) · [Migration precautions](../docs/phase-9.1-verification.md#owner-library-migration)
 
-- The owner authorized Phase 9.1 Parts 2–4 after practical acceptance of Part 1. Keep birth dates as reference data, share Timeline filters across list and comparison, and offer Character Age on demand with locally remembered per-Codex character UUIDs. Stop for owner evaluation and independent technical review. [Timeline architecture](../docs/architecture.md#timeline-workspace)
+- The owner authorized Phase 9.1 Parts 2–4 after practical acceptance of Part 1, then approved Character Age and authorized closure after final corrections. The independent review of `de7cab8` returned **APPROVED WITH MINOR CHANGES**. Birth dates remain reference data, Timeline filters are shared across list and comparison, and Character Age keeps per-Codex character UUIDs in the local profile. [Timeline architecture](../docs/architecture.md#timeline-workspace) · [Closure verification](../docs/phase-9.1-verification.md#parts-24-closure-verification)
 
 ## Deferred
 
