@@ -48,6 +48,8 @@ Codex Settings keeps its lookup guard without disabling controls rebuilt during 
 
 ### Detail-pane scroll
 
+Later CachyOS tracing identified a product redraw race in the rename and language checks. The original Light-theme failure remains historically unresolved. [Native Linux investigation](native-linux-verification.md#scroll-preservation)
+
 The reported scroll reset did not recur in the isolated baseline or in 225 traced appearance checks across five runs. The appearance handlers update body classes and Settings controls. The gated save stays at the IPC boundary before publication or catalog reload. The original test installed a gate but could start switching appearance before the debounced save reached it. That is a synchronization gap in the test setup. The original reset remains unexplained, and the investigation did not establish a product scroll defect.
 
 The test now waits for the description's initial resize and sufficient scroll range, edits the focused field, confirms the exact starting offset of 140, and waits for the save request to reach the gate. Each selection must be pressed and Settings controls enabled before Escape. The test checks the draft and the same exact offset after every change, with the save held throughout. [Settings scenario](../test/desktop-settings.js)

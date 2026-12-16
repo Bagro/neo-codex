@@ -4,7 +4,8 @@ import path from 'node:path';
 import { pressPointer } from './desktop-pointer.js';
 import { measureRelationshipOverview } from './desktop-relationship-overview-measure.js';
 
-export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window }) {
+export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize }) {
+  await resize(1060, 760);
   const panel = "document.querySelector('.relationship-overview')";
   const viewport = panel + ".querySelector('.relationship-map-viewport')";
   const scene = panel + ".querySelector('.relationship-map-scene')";
@@ -176,7 +177,7 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   await clickAria('Reset view');
 
   const reset = await state();
-  window.setSize(520, 500);
+  await resize(520, 500);
   await until(`${viewport}.clientWidth < 540`);
   assert.deepEqual(await geometry(), baseline);
   await clickAria('Zoom in');
@@ -197,7 +198,7 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...moved, button: 'left', clickCount: 1 });
   assert.notDeepEqual(await state(), scrolled);
   await clickAria('Zoom out');
-  window.setSize(1060, 760);
+  await resize(1060, 760);
   await until(`${viewport}.clientWidth > 900`);
   await clickAria('Reset view');
   assert.deepEqual(await state(), reset);

@@ -1646,11 +1646,6 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     });
     descWrap.append(descInput);
     panel.append(descWrap);
-    requestAnimationFrame(() => {
-      if (!descInput.isConnected) return;
-      autoResize(descInput);
-      restoreDetailScroll?.();
-    });
 
     if (entity && draft.id) {
       panel.append(relationships.render(entity), associatedBooksSection());
@@ -1818,6 +1813,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const scroller = detail(entity);
     layout.append(sidebar(), scroller);
     tabPanel.append(layout);
+    // Give the attached detail its full scroll range before restoring its offset.
+    const description = scroller.querySelector('.entry-description');
+    if (description) autoResize(description);
     trackScroll(sidebarListEl, () => listScroll, value => { listScroll = value; });
     restoreDetailScroll = entity && draft?.id !== null
       ? trackScroll(scroller, () => detailScroll, value => { detailScroll = value; })

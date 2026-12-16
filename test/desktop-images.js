@@ -94,7 +94,7 @@ function drawFixture(type, width, height, scene) {
     new Uint8Array(await blob.arrayBuffer()).toBase64());
 }
 
-export async function checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setPicker }) {
+export async function checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setPicker }) {
   const debug = window.webContents.debugger;
   await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   const press = async (key, code, windowsVirtualKeyCode) => {
@@ -329,7 +329,7 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   assert.ok(longLayout.name.right <= longLayout.menu.left);
   assert.ok(longLayout.menu.right <= longLayout.img.left);
   assert.ok(longLayout.meta.top >= longLayout.name.bottom);
-  window.setSize(440, 720);
+  await resize(440, 720);
   await until('window.innerWidth <= 460');
   const narrowLayout = await evaluate(`(() => {
     const scroll = document.querySelector('.codex-detail-scroll');
@@ -349,7 +349,7 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   assert.ok(narrowLayout.img.top >= narrowLayout.name.bottom);
   assert.ok(narrowLayout.desc.top >= narrowLayout.header.bottom);
   assert.ok(narrowLayout.img.width <= 180);
-  window.setSize(1060, 760);
+  await resize(1060, 760);
   await until('window.innerWidth >= 1000');
   await evaluate(`(() => {
     const input = document.querySelector('.entry-name-input');

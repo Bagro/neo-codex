@@ -130,3 +130,7 @@ The final verification used macOS arm64, Node 24.14.0 and Electron 45.7.0. All 9
 | Dense | 10,000 | 8 | 24 | 10.0 / 10.4 | 8.6 / 8.7 |
 
 Phase 9.1 Parts 2–4 are complete. Part 5 remains open and awaits separate authorization. [Roadmap](roadmap.md#phase-91--practical-use-refinements)
+
+## Native Linux follow-up
+
+The CachyOS follow-up covers the owner’s installed use, product scroll restoration, test harness corrections and native run results. [Native Linux verification](native-linux-verification.md)

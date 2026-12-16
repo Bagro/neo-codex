@@ -19,6 +19,8 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
   const source = path.join(process.env.NEO_CODEX_TEST_DOCUMENTS, 'NEO Library');
   const before = await tree(source).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const contents = window.webContents;
+  // Hidden smoke-test windows still need renderer frames for layout and input checks.
+  contents.backgroundThrottling = false;
   const messages = [];
   let rendererExit;
   const rendererGone = new Promise((_, reject) => {
@@ -47,12 +49,16 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
     }
   });
   const evaluate = expression => contents.executeJavaScript(expression);
+  // The compositor owns native window bounds. Control the renderer viewport for layout checks.
+  const resize = (width, height) => debuggerApi.sendCommand('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: 0, mobile: false
+  });
   try {
     await Promise.race([rendererGone, (async () => {
       const loading = load();
       debuggerApi.attach('1.3');
       await Promise.all([loading, debuggerApi.sendCommand('Network.enable'), debuggerApi.sendCommand('Runtime.enable')]);
-      await checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch);
+      await checkInterface(window, evaluate, resize, run, remoteRequests, source, setPicker, setConfirm, setDispatch);
     })()]);
     assert.deepEqual(await tree(source).catch(error => { if (error.code !== 'ENOENT') throw error; }), before);
     // The hostile chapter fixture deliberately includes an inline onerror handler.
@@ -67,6 +73,12 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
       readyState: document.readyState,
       heading: document.querySelector('.codex-book-title, h1')?.textContent,
       language: document.documentElement.lang,
+      viewport: { width: innerWidth, height: innerHeight, visibility: document.visibilityState },
+      comparison: document.querySelector('.parallel-ruler') && {
+        width: document.querySelector('.parallel-ruler').clientWidth,
+        range: document.querySelector('.parallel-ruler').getAttribute('aria-label'),
+        markers: [...document.querySelectorAll('.parallel-marker')].map(marker => marker.dataset.precision)
+      },
       status: document.getElementById('status')?.textContent,
       controls: [...document.querySelectorAll('button, select')].map(control => ({
         label: control.getAttribute('aria-label') || control.textContent.trim(),
@@ -86,7 +98,7 @@ export async function smoke(window, load, run, setPicker, setConfirm, setDispatc
   }
 }
 
-async function checkInterface(window, evaluate, run, remoteRequests, source, setPicker, setConfirm, setDispatch) {
+async function checkInterface(window, evaluate, resize, run, remoteRequests, source, setPicker, setConfirm, setDispatch) {
   async function until(expression) {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (await evaluate(`Boolean(${expression})`)) return;
@@ -270,12 +282,12 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario.startsWith('phase9-')) {
-    await checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker, setDispatch });
+    await checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, resize, setPicker, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario.startsWith('phase8-')) {
-    await checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setPicker });
+    await checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setPicker });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -285,12 +297,12 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario.startsWith('phase91-timelines')) {
-    await checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme, setDispatch });
+    await checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, resize, setTheme, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario.startsWith('phase7-')) {
-    await checkTimelines({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setDispatch });
+    await checkTimelines({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -300,14 +312,14 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     return;
   }
   if (scenario.startsWith('relationship-overview')) {
-    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window });
+    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize });
     assert.deepEqual(remoteRequests, []);
     return;
   }
   if (scenario === 'relationship-map') {
     await checkRelationshipMap({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, run,
       command: (method, params) => window.webContents.debugger.sendCommand(method, params),
-      resize: (width, height) => window.setSize(width, height) });
+      resize });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -525,7 +537,7 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
   if (scenario === 'phase3') {
     await until("document.querySelector('.codex-cover .tile')");
-    await checkPhase3({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, resize: (width, height) => window.setSize(width, height) });
+    await checkPhase3({ evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, resize });
     assert.deepEqual(remoteRequests, []);
     return;
   }

@@ -157,11 +157,11 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await setLanguage('en');
   await until("document.documentElement.lang === 'en'");
 
-  resize(1060, 760);
+  await resize(1060, 760);
   await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   await until('!' + query('.relationship-map-scene.is-narrow'));
   const wideGeometry = await geometry();
-  resize(400, 470);
+  await resize(400, 470);
   await until(query('.relationship-map-scene.is-narrow'));
   await clickAria('Reset view');
   const fitZoom = await evaluate(`Number(${query('.relationship-map-scene')}.style.zoom)`);
@@ -187,13 +187,13 @@ export async function checkRelationshipMap({ evaluate, until, click, clickAria, 
   await command('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y: y - 50, button: 'left', buttons: 1 });
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y: y - 50, button: 'left', clickCount: 1 });
   assert.notEqual(await evaluate(query(viewport) + '.scrollTop'), resetScrollTop);
-  resize(1060, 760);
+  await resize(1060, 760);
   await until('!' + query('.relationship-map-scene.is-narrow'));
   assert.deepEqual(await geometry(), wideGeometry);
-  resize(400, 470);
+  await resize(400, 470);
   await until(query('.relationship-map-scene.is-narrow'));
   assert.deepEqual(await geometry(), narrowGeometry);
-  resize(1060, 760);
+  await resize(1060, 760);
   await until('!' + query('.relationship-map-scene.is-narrow'));
 
   await focus(viewport);

@@ -8,7 +8,8 @@ import { pressPointer } from './desktop-pointer.js';
 import { tree } from './fixture.js';
 import { measureTimeline } from './desktop-timeline-measure.js';
 
-export async function checkTimelines({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, setDispatch }) {
+export async function checkTimelines({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setDispatch }) {
+  await resize(1060, 760);
   const panel = "document.querySelector('.story-panel')";
   const select = "document.querySelector('[data-story-focus=timeline-select]')";
   const dialog = "document.querySelector('.modal-backdrop:last-child .codex-modal')";
@@ -338,7 +339,6 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await exerciseFilters(keeperTimeline, true, false);
   await browseComparison(filterProbe, keeperTimeline, ['Main Timeline', 'Planning notes', 'Keeper’s chronology'], true);
   assert.deepEqual(await tree(codexPath), before);
-  window.hide();
   await selectTimeline('main');
   await capture('main-timeline.png');
   await headerMenu('New event');
@@ -601,7 +601,6 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   window.showInactive();
   await selectFilter('kinds', 'event');
   await assertSavedFilter((await timeline('Foundations')).id, ['event']);
-  window.hide();
   const settings = await readSettings();
   const authored = await tree(settings.codex);
   await click('Compare timelines');
@@ -648,9 +647,9 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await until(`Number(document.querySelector('.parallel-pan').value) > ${pan}`);
   assert.equal(await evaluate(`${view}.matches(':focus-visible') && parseFloat(getComputedStyle(${view}).outlineWidth) >= 2`), true);
   const originalWidth = await evaluate("document.querySelector('.parallel-ruler').clientWidth");
-  window.setSize(840, 675);
+  await resize(840, 675);
   await until(`document.querySelector('.parallel-ruler').clientWidth < ${originalWidth}`);
-  window.setSize(1060, 760);
+  await resize(1060, 760);
   await click('Reset view');
   const exact = ".parallel-marker[data-precision=exact]";
   await until(`document.querySelector('${exact}')`);

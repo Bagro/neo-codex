@@ -3,7 +3,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pressPointer } from './desktop-pointer.js';
 
-export async function checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme, setDispatch }) {
+export async function checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, resize, setTheme, setDispatch }) {
   const query = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   const all = selector => '[...document.querySelectorAll(' + JSON.stringify(selector) + ')]';
   const text = selector => evaluate(query(selector) + '?.textContent');
@@ -228,7 +228,7 @@ export async function checkTimelineRefinements({ scenario, evaluate, until, clic
   await set(date, '2010-03-01', 'change');
   await add('Lea', 'Lea', 'Lägg till ');
   assert.deepEqual(await ageRows(), [['Lea', '12 år']]);
-  window.setSize(840, 620);
+  await resize(840, 620);
   await until('window.innerWidth <= 840');
   assert.equal(await evaluate(`${query(dialog)}.scrollWidth === ${query(dialog)}.clientWidth`), true);
   await capture('phase91-age-light-sv.png');

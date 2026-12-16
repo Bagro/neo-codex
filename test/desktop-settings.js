@@ -5,7 +5,7 @@ import path from 'node:path';
 import { savedCodices } from './fixture.js';
 import { Menu, nativeTheme } from 'electron';
 
-export async function checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, setPicker, setDispatch }) {
+export async function checkSettings({ scenario, evaluate, until, click, clickAria, menu, run, window, resize, setPicker, setDispatch }) {
   const debug = window.webContents.debugger;
   await debug.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   const press = async (key, code, windowsVirtualKeyCode, modifiers = 0) => {
@@ -465,12 +465,15 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await click('Characters');
   await until(`${jq('.entry-description')}?.value === ${JSON.stringify(expectedDesc)}`);
 
-  // Open Codex Settings from workspace while unsaved draft & scroll exist.
+  assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll,
+    'Returning to Characters restores the detail offset before opening Codex Settings');
+
+  // Open Codex Settings from workspace with the description and scroll restored.
   await evaluate("document.getElementById('codex-settings-btn').focus(); document.getElementById('codex-settings-btn').click()");
   await until(jq('.settings-modal'));
   assert.equal(await evaluate(`${jq('.settings-modal')}.textContent.includes('Delete Codex')`), false);
 
-  // Rename Codex in place -> updates topbar without losing Aria Stone's draft or scroll!
+  // Rename Codex in place while preserving Aria Stone's description and scroll.
   await evaluate(`(() => { const input = document.querySelector('.settings-modal input[type="text"]');
     input.value = 'Copper Coast Revised'; input.dispatchEvent(new Event('input')); })()`);
   await click('Save');
@@ -500,12 +503,12 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await evaluate(`(${iconBox}).click()`);
   await until(`(${iconBox})?.checked === true && !(${iconBox})?.disabled`);
 
-  // Switch Codex language to Svenska -> updates workspace, menus, and Codex Settings immediately while keeping draft & scroll!
+  // Switch Codex language while preserving the description and scroll.
   await click('Svenska');
   await until("document.documentElement.lang === 'sv' && document.querySelector('#codex-tab-character')?.textContent === 'Karaktärer'");
-  await shot('codex-settings-sv');
   assert.equal(await evaluate("document.querySelector('.entry-description').value"), expectedDesc);
   assert.equal(await evaluate("document.querySelector('.codex-detail-scroll').scrollTop"), beforeScroll);
+  await shot('codex-settings-sv');
   assert.ok(Menu.getApplicationMenu().items.some(item => item.label === 'Visa'));
   await closeModal();
   assert.equal(await evaluate("document.activeElement.id"), 'codex-settings-btn');
@@ -533,15 +536,15 @@ export async function checkSettings({ scenario, evaluate, until, click, clickAri
   await closeModal();
   await run('changeCodex', edited.id, 'Copper Coast Revised');
 
-  // Responsive check at narrow window size (440x720).
-  window.setSize(440, 720);
+  // Responsive check at narrow viewport size (440x720).
+  await resize(440, 720);
   await until('window.innerWidth <= 460');
   assert.ok(await evaluate("document.getElementById('codex-settings-btn').getBoundingClientRect().width > 0"));
   assert.ok(await evaluate("document.getElementById('app-settings-btn').getBoundingClientRect().width > 0"));
   await openAppViaMenu();
   assert.equal(await evaluate("document.querySelector('.settings-modal').scrollWidth <= document.querySelector('.settings-modal').clientWidth + 1"), true);
   await closeModal();
-  window.setSize(1060, 760);
+  await resize(1060, 760);
   await until('window.innerWidth >= 1000');
 
   // Verify unsaved-edit safeguard when attempting Choose Codex Library from inside workspace.

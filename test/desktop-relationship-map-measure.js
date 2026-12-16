@@ -1,7 +1,7 @@
 export async function measureRelationshipMaps({ evaluate, resize }) {
   for (const [width, height] of [[1060, 760], [400, 470]]) {
-    resize(width, height);
-    // Let the native window resize reach the renderer before measuring.
+    await resize(width, height);
+    // Let the map finish its resize-driven layout before measuring.
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
     const results = await evaluate(`(async () => {
       const { openRelationshipMap } = await import('codex://app/relationship-map.js');

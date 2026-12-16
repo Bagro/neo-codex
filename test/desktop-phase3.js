@@ -126,7 +126,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
   await until(`[...(${selector(targetPicker)})?.options || []].some(option => option.textContent.includes('Scene 1'))`);
   const choice = await evaluate(`[...${selector(targetPicker)}.options].find(option => option.textContent.includes('Scene 1')).value`);
   await typeValue(targetPicker, choice);
-  resize(420, 520);
+  await resize(420, 520);
   await until("window.innerWidth <= 420");
   assert.ok(await evaluate(`(() => {
     const modal = document.querySelector('.codex-modal');
@@ -137,7 +137,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
       modal.scrollWidth <= modal.clientWidth && document.querySelector('.story-target-preview')
         .textContent.includes('Long manuscript excerpt') && !modal.querySelector('button[type=submit]').disabled;
   })()`));
-  resize(1060, 760);
+  await resize(1060, 760);
   await button(modal + ' button[type=submit]');
   await closeModal();
   await until("[...document.querySelectorAll('.relation-target')].some(item => item.textContent.includes('The Forest'))");

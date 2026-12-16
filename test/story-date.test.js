@@ -20,13 +20,14 @@ test('civil Gregorian dates validate leap years and optional minute-precision ti
 test('story dates render the same civil day and wall-clock time in other timezones', () => {
   const url = new URL('../src/ui/story-date.js', import.meta.url).href;
   const script = `import { displayMoment, ageAt } from ${JSON.stringify(url)};
-    console.log(displayMoment({ date: '2024-03-10', time: '02:30' }, 'en'));
-    console.log(ageAt('2000-02-29', '2024-03-10'));`;
+    const moment = displayMoment({ date: '2024-03-10', time: '02:30' }, 'en');
+    const age = ageAt('2000-02-29', '2024-03-10');
+    process.stdout.write(moment + '\\n' + age + '\\n');`;
   const run = TZ => execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     env: { ...process.env, TZ }, encoding: 'utf8'
   });
   assert.equal(run('America/Los_Angeles'), run('Pacific/Kiritimati'));
-  assert.match(run('UTC'), /Mar 10, 2024 · 02:30\n24/u);
+  assert.equal(run('UTC'), 'Mar 10, 2024 · 02:30\n24\n');
 });
 
 test('scene inheritance carries the chapter date alone and explicit values override it', () => {
