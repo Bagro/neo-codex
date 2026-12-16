@@ -3,12 +3,13 @@ import { displayMoment, sceneMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
 import { entityCombobox } from './workspace-combobox.js';
 import { openWorkspaceModal } from './workspace-modal.js';
-import { timelineEntries } from './timeline.js';
+import { filterTimeline, timelineEntries } from './timeline.js';
 import { chronologyKey, mainTimeline, projectTimeline } from './timeline-membership.js';
 import { createCustomTimelines } from './workspace-custom-timelines.js';
 import { renderParallelTimeline } from './workspace-parallel-timeline.js';
+import { openCharacterAge } from './workspace-character-age.js';
 import { createTimelineQuickEntry } from './workspace-quick-entry.js';
-import { renderTimeline, storySelect } from './workspace-timeline.js';
+import { renderTimeline, storySelect, timelineFilterControls } from './workspace-timeline.js';
 
 export function createStoryWorkspace({
   node, button, t, lang, invoke, chapterLabel, foldText, missing, catalog: getCatalog, inBooks,
@@ -26,6 +27,7 @@ export function createStoryWorkspace({
     ])),
     undated: preferences.undated
   };
+  const ageCharacterIds = new Set(preferences.ageCharacterIds);
   const expanded = new Set();
   const scroll = new Map(Object.entries(preferences.scroll || {}));
   let parallelObserver;
@@ -53,8 +55,19 @@ export function createStoryWorkspace({
 
   function entryTitle(entry) {
     if (entry.missingId) return missing(entry.missingId);
-    if (entry.kind === 'birth') return t('birthEntry', { name: entry.entity.name });
     return entry.entity?.name || labelForEntry(entry.chapter, entry.scene, entry.record);
+  }
+
+  function showAge(date, focusKey) {
+    const scope = getCatalog().libraryId;
+    openCharacterAge({ node, button, t, lang, foldText, date, selected: ageCharacterIds, persist,
+      fallbackFocus: () => restoreControl(focusKey) || restoreControl('character-age') || restoreControl('timeline-select'),
+      async readCharacters() {
+        const catalog = await invoke('records');
+        if (catalog.libraryId !== scope) throw new Error('conflict');
+        return catalog.entities.filter(entity => entity.type === 'character');
+      }
+    });
   }
 
   async function openEntry(entry) {
@@ -658,6 +671,7 @@ export function createStoryWorkspace({
         start: timelineState.start, span: timelineState.span, anchor: timelineState.anchor, trackScroll: timelineState.trackScroll,
         scroll: Object.fromEntries([...scroll].filter(([key]) =>
           key === mainTimeline || key === 'parallel' || catalogHasTimeline(key))),
+        ageCharacterIds: [...ageCharacterIds],
         bookIds: [...filters.bookIds], kinds: [...filters.kinds], undated: filters.undated,
         entities: Object.fromEntries(Object.entries(filters.entities).map(([type, ids]) => [type, [...ids]]))
       };
@@ -706,14 +720,32 @@ export function createStoryWorkspace({
         quickEntry,
         canLeave: quickEntry.confirmLeave
       });
+      const selected = catalog.entities.filter(entity => filters.entities[entity.type]?.has(entity.id));
+      function renderFilters(panel) {
+        return timelineFilterControls({ node, button, t, lang, panel, catalog, filters, labelForBook,
+          changed() {
+            delete timelineState.start;
+            delete timelineState.span;
+            delete timelineState.anchor;
+            persist();
+            redraw();
+          }
+        });
+      }
+      function project(id) {
+        if (id === mainTimeline) return filterTimeline(main, { ...filters, entities: selected });
+        const definition = catalog.timelines.find(item => item.id === id);
+        const { membership, unresolved } = projectTimeline(definition, chronology, catalog.entities);
+        const entries = [...chronology, ...[...membership.keys()].filter(entry => entry.missingId)];
+        return { ...filterTimeline(entries, { ...filters, entities: selected, membership }), membership, unresolved };
+      }
       if (timelineState.parallel) {
         const comparison = renderParallelTimeline({ node, button, t, lang, choices: custom.choices(), state: timelineState,
           entriesFor(id) {
-            if (id === mainTimeline) return main;
-            const definition = catalog.timelines.find(item => item.id === id);
-            return [...projectTimeline(definition, chronology, catalog.entities).membership.keys()];
+            const { dated, undated } = project(id);
+            return [...dated, ...undated];
           },
-          entryTitle, openEntry, redraw, persist
+          entryTitle, openEntry, showAge, renderFilters, redraw, persist
         });
         comparison.panel.prepend(navigation);
         if (busy || incomplete) comparison.panel.insertBefore(node('p', t(busy ? 'loading' : 'incompleteTimeline'),
@@ -724,28 +756,29 @@ export function createStoryWorkspace({
         }
         return comparison.panel;
       }
-      const projection = timeline && projectTimeline(timeline, chronology, catalog.entities);
-      const entries = timeline ? [...chronology, ...[...projection.membership.keys()].filter(entry => entry.missingId)] : main;
-
-      const panel = renderTimeline({ node, button, t, lang, catalog, entries, membership: projection?.membership,
+      const projection = project(timelineState.selected);
+      const panel = renderTimeline({ node, button, t, lang, ...projection,
         showMembershipOrigin: timeline?.mode === 'entity',
-        busy, incomplete, filters, labelForBook, entryTitle, openEntry, redraw, persist,
+        busy, incomplete, filters, selected, labelForBook, entryTitle, openEntry, renderFilters, persist,
         renderQuickEntry: quickEntry.draw,
         entryActions(row, _body, entry, included) {
-          if (entry.kind === 'birth' || !custom.timelines().length) return;
           const canAdd = !entry.missingId && custom.canAdd(entry);
           const canRemove = Boolean(timeline && included?.manual);
-          if (!canAdd && !canRemove) return;
+          if (!entry.moment && !canAdd && !canRemove) return;
           const title = entryTitle(entry);
           const openActions = async event => {
             const items = [
+              ...(entry.moment ? [{ label: t('characterAge'), value: 'age' }] : []),
               ...(canAdd ? [{ label: t('timelineAddTo'), value: 'add' }] : []),
               ...(canRemove ? [{ label: t('timelineRemoveEntry'), value: 'remove', danger: true }] : [])
             ];
             moreBtn.setAttribute('aria-expanded', 'true');
             const chosen = await openMenuAt(event, items, title);
             if (moreBtn.isConnected) moreBtn.removeAttribute('aria-expanded');
-            if (chosen === 'add') custom.contextual(entry);
+            if (chosen === 'age' && moreBtn.isConnected) {
+              moreBtn.focus({ preventScroll: true });
+              showAge(entry.moment.date, moreBtn.dataset.storyFocus);
+            } else if (chosen === 'add') custom.contextual(entry);
             else if (chosen === 'remove') custom.removeEntry(timeline, entry);
           };
           const moreBtn = button('⋯', openActions, 'timeline-row-menu-btn');

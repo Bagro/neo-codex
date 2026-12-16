@@ -396,8 +396,8 @@ export async function checkImages({ scenario, evaluate, until, click, clickAria,
   await select('⇤ Bookshelf');
   const coverAction = async (codex, label, file) => {
     fileToPick = file;
-    const frame = `${jq(`.codex-tile[aria-label="${codex}"]`)}.parentElement`;
-    await until(`${frame}.querySelector('.card-menu-btn').disabled === false`);
+    const frame = `${jq(`.codex-tile[aria-label="${codex}"]`)}?.parentElement`;
+    await until(`${frame}?.querySelector('.card-menu-btn')?.disabled === false`);
     await evaluate(`${frame}.querySelector('.card-menu-btn').click()`);
     await select('Codex settings');
     await until("document.querySelector('.settings-modal')");

@@ -46,7 +46,7 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
       const options = await evaluate(`[...${query(menu)}.querySelectorAll('input')]
         .map(input => input.dataset.storyFocus.split(':').at(-1))`);
       assert.equal(options.length > 0, connected || dimension !== 'books', dimension);
-      if (dimension === 'kinds') assert.deepEqual(options, ['chapter', 'scene', 'event', 'birth']);
+      if (dimension === 'kinds') assert.deepEqual(options, ['chapter', 'scene', 'event']);
       for (const value of options) {
         await selectFilter(dimension, value);
         const shown = await kinds();
@@ -144,9 +144,12 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
     if (hasDates) {
       assert.deepEqual(await showTrackNames(), trackNames);
     } else {
+      const [mainName, manualName, entityName] = trackNames;
       assert.match(await evaluate(panel + '.textContent'), /The selected tracks have no dated entries/u);
+      assert.ok(await evaluate(`[...${panel}.querySelectorAll('p.story-secondary')].some(item =>
+        item.textContent === ${JSON.stringify(manualName + ' · No matching entries')})`));
       assert.deepEqual(await evaluate("[...document.querySelectorAll('.parallel-undated summary')]"
-        + ".map(item => item.textContent.split(' · ')[0])"), trackNames);
+        + ".map(item => item.textContent.split(' · ')[0])"), [mainName, entityName]);
       await pointer('.parallel-undated summary');
       await until(query('.parallel-undated[open] li'));
     }
@@ -652,6 +655,8 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   const exact = ".parallel-marker[data-precision=exact]";
   await until(`document.querySelector('${exact}')`);
   await evaluate(`document.querySelector('${exact}').click()`);
+  await until("document.querySelector('.parallel-entry-details:not([hidden]) .relation-target')");
+  await evaluate("document.querySelector('.parallel-entry-details .relation-target').click()");
   await until("document.querySelector('#codex-tab-event').getAttribute('aria-selected') === 'true'");
   await click('Timeline');
   await until(`document.querySelector('${exact}')`);
@@ -662,8 +667,8 @@ export async function checkTimelines({ scenario, evaluate, until, click, clickAr
   await evaluate(`document.querySelector('${cluster}').click()`);
   await until("document.querySelector('.parallel-entry-details:not([hidden]) li')");
   assert.equal(await evaluate("document.querySelectorAll('.parallel-entry-details li .relation-target').length"), 40);
-  await until("document.querySelector('.parallel-entry-details li > .section-action')?.textContent.startsWith('Show more')");
-  await evaluate("document.querySelector('.parallel-entry-details li > .section-action').click()");
+  await until("document.querySelector('.parallel-entry-details .parallel-show-more')?.textContent.startsWith('Show more')");
+  await evaluate("document.querySelector('.parallel-entry-details .parallel-show-more').click()");
   assert.ok(await evaluate("document.querySelectorAll('.parallel-entry-details li .relation-target').length >= 45"));
   await capture('parallel-dense-undated.png');
   await click('Close');

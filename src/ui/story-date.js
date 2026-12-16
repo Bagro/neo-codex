@@ -27,6 +27,14 @@ export function ageAt(birthDate, date) {
   return Number(year) - Number(birthDate.slice(0, 4)) - Number(date < birthday);
 }
 
+// The Character Age tool formats these results separately from Gregorian date arithmetic.
+export function characterAgeAt(birthDate, date) {
+  if (!isStoryDate(birthDate) || !isStoryDate(date)) return { status: 'unknown' };
+  if (date < birthDate) return { status: 'beforeBirth' };
+  const age = ageAt(birthDate, date);
+  return age === null ? { status: 'unknown' } : { status: 'known', age };
+}
+
 // A February 29 birth reaches the next completed year on March 1 in common years.
 export function birthdayInYear(birthDate, year) {
   const anniversary = year + birthDate.slice(4);

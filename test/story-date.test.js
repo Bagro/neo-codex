@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { ageAt, isStoryDate, isStoryMoment, sceneMoment } from '../src/ui/story-date.js';
+import { ageAt, characterAgeAt, isStoryDate, isStoryMoment, sceneMoment } from '../src/ui/story-date.js';
 import { indexReferences, indexScenes, persistentSceneTarget, resolveReference } from '../src/ui/manuscript-references.js';
 
 test('civil Gregorian dates validate leap years and optional minute-precision times', () => {
@@ -106,4 +106,17 @@ test('fingerprint promotion requires a unique match and a unique persistent ID i
   indexScenes(index);
   assert.equal(resolveReference(record.target, index).status, 'missing');
   assert.equal(resolveReference(target, index).scene, scene);
+});
+
+test('the age tool distinguishes missing birth dates, dates before birth and completed years', () => {
+  const birth = '2000-02-29';
+  for (const [date, expected] of [
+    ['2000-02-28', { status: 'beforeBirth' }],
+    ['2000-02-29', { status: 'known', age: 0 }],
+    ['2001-02-28', { status: 'known', age: 0 }],
+    ['2001-03-01', { status: 'known', age: 1 }],
+    ['2004-02-29', { status: 'known', age: 4 }],
+    ['2004-03-01', { status: 'known', age: 4 }]
+  ]) assert.deepEqual(characterAgeAt(birth, date), expected);
+  assert.deepEqual(characterAgeAt(undefined, '2004-03-01'), { status: 'unknown' });
 });

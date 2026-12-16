@@ -95,7 +95,7 @@ test('event conflict merges preserve unrelated edits, removals and manuscript ad
 
 test('derived timeline orders historical mentions and events, keeping time and evidence explicit', async () => {
   const { indexScenes, indexReferences } = await import('../src/ui/manuscript-references.js');
-  const { agesForEntry, filterTimeline, timelineEntries } = await import('../src/ui/timeline.js');
+  const { filterTimeline, timelineEntries } = await import('../src/ui/timeline.js');
   const first = 'night';
   const second = 'day';
   const person = { type: 'character', id: 'nils', name: 'Nils Eriksson', aliases: [], bookIds: [first, second],
@@ -118,17 +118,18 @@ test('derived timeline orders historical mentions and events, keeping time and e
   ];
   const entities = [person, place, object, { type: 'event', id: 'crossing', name: 'Crossing', bookIds: [first],
     manuscriptIds: ['three'], moment: { date: '1921-03-01', time: '02:30' } },
-  { type: 'event', id: 'other', name: 'Lost map', bookIds: [first], manuscriptIds: [] }];
+  { type: 'event', id: 'other', name: 'Lost map', bookIds: [first], manuscriptIds: [] },
+  { type: 'event', id: 'birth', name: 'Nils is born', bookIds: [first], manuscriptIds: [],
+    moment: { date: person.birthDate } }];
   const relationships = [{ entityIds: ['crossing', person.id] }, { entityIds: ['crossing', place.id] }];
   const entries = timelineEntries({ manuscript, entities, relationships }, indexes, indexReferences(manuscript, indexes));
+  assert.ok(entries.every(entry => entry.kind !== 'birth'));
+  assert.equal(entries.find(entry => entry.entity?.id === 'birth').kind, 'event');
+  assert.equal(person.birthDate, '1904-02-29');
   const result = filterTimeline(entries, { bookIds: new Set([first, second]), entities: [person] });
-  assert.deepEqual(result.dated.map(entry => entry.kind), ['birth', 'event', 'scene', 'chapter', 'chapter']);
-  assert.deepEqual(result.dated.map(entry => entry.moment.time), [undefined, '02:30', undefined, '21:00', undefined]);
+  assert.deepEqual(result.dated.map(entry => entry.kind), ['event', 'scene', 'chapter', 'chapter']);
+  assert.deepEqual(result.dated.map(entry => entry.moment.time), ['02:30', undefined, '21:00', undefined]);
   assert.deepEqual(result.undated.map(entry => entry.kind), ['chapter']);
-  assert.deepEqual(result.dated.flatMap(entry => agesForEntry(entry, [person], [person])).map(item => [item.age, item.birthday]),
-    [[17, true], [17, true], [76, false], [93, false]]);
-  assert.deepEqual(agesForEntry(result.dated[2], [person]), []);
-  assert.equal(agesForEntry(result.dated[1], [person])[0].age, 17);
   assert.deepEqual(filterTimeline(entries, { bookIds: new Set([second]), kinds: new Set(['event']), entities: [place] })
     .dated.map(entry => entry.entity.id), ['crossing']);
   assert.deepEqual(filterTimeline(entries, { bookIds: new Set([first]), kinds: new Set(['scene']), entities: [place, object] })
@@ -154,15 +155,14 @@ test('timeline places date-only chapters and untimed scenes around authored scen
     scene('scene 6', '08:00'),
     scene('scene 7'),
     { id: 'later event', kind: 'event', bookIds: [], moment: { date, time: '10:00' } },
-    { id: 'birth', kind: 'birth', bookIds: [], moment: { date } },
     { id: 'date-only event', kind: 'event', bookIds: [], moment: { date } }
   ];
   const expected = ['flashback', 'chapter', 'scene 1', 'scene 1b', 'scene 6', 'scene 7', 'scene 2', 'scene 3', 'scene 4',
-    'later event', 'birth', 'date-only event'];
+    'later event', 'date-only event'];
   const original = structuredClone(entries);
   assert.deepEqual(filterTimeline(entries, { bookIds: new Set() }).dated.map(entry => entry.id), expected);
   assert.deepEqual(filterTimeline(entries, { bookIds: new Set(), kinds: new Set(['scene', 'event']) }).dated.map(entry => entry.id),
-    expected.filter(id => id !== 'chapter' && id !== 'birth'));
+    expected.filter(id => id !== 'chapter'));
   assert.deepEqual(entries, original);
 });
 

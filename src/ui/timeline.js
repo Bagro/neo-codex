@@ -1,7 +1,7 @@
 import { entityMentionMatcher } from './occurrences.js';
-import { ageAt, birthdayInYear, sceneMoment } from './story-date.js';
+import { sceneMoment } from './story-date.js';
 
-export const timelineTypes = ['chapter', 'scene', 'event', 'birth'];
+export const timelineTypes = ['chapter', 'scene', 'event'];
 
 export const eventBookIds = (event, manuscript) => [...new Set([
   ...event.bookIds,
@@ -45,8 +45,6 @@ export function timelineEntries(catalog, indexes, references) {
     if (entity.type === 'event') {
       entries.push({ kind: 'event', entity, bookIds: eventBookIds(entity, manuscript),
         moment: entity.moment, related: participants.get(entity.id) });
-    } else if (entity.type === 'character' && entity.birthDate) {
-      entries.push({ kind: 'birth', entity, bookIds: entity.bookIds, moment: { date: entity.birthDate } });
     }
   }
   return entries;
@@ -88,7 +86,6 @@ function orderDated(entries) {
 
 function matchesEntity(entry, entity, find = entityMentionMatcher(entity)) {
   if (entry.kind === 'event') return entry.related?.has(entity.id);
-  if (entry.kind === 'birth') return entry.entity.id === entity.id;
   return entry.bookIds.some(id => entity.bookIds.includes(id)) && entry.blocks?.some(block => find(block).length);
 }
 
@@ -108,20 +105,4 @@ export function filterTimeline(entries, { bookIds, kinds = new Set(), entities =
     dated: orderDated(entries.filter(entry => entry.moment)).filter(matches),
     undated: entries.filter(entry => !entry.moment && matches(entry))
   };
-}
-
-export function agesForEntry(entry, characters, selected = []) {
-  if (!entry.moment || entry.kind === 'birth') return [];
-  let people;
-  if (entry.kind === 'event') {
-    people = (selected.length ? selected : characters).filter(entity => entry.related?.has(entity.id));
-  } else {
-    people = selected.filter(entity => matchesEntity(entry, entity));
-  }
-  return people.flatMap(entity => {
-    const { date } = entry.moment;
-    const age = ageAt(entity.birthDate, date);
-    if (age === null) return [];
-    return [{ entity, age, birthday: age > 0 && date === birthdayInYear(entity.birthDate, date.slice(0, 4)) }];
-  });
 }

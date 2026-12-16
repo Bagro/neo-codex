@@ -117,6 +117,13 @@ body.light .parallel-seek input { color-scheme: light; }
   inset: 50% 0 auto;
   border-top: 1px solid color-mix(in srgb, var(--track-tone) 30%, var(--edge-soft));
 }
+.parallel-strip.is-empty {
+  display: flex;
+  align-items: center;
+  padding-inline: 8px;
+}
+.parallel-strip.is-empty::before { content: none; }
+.parallel-entry-age { margin-inline-start: 8px; }
 .parallel-connectors {
   position: absolute;
   z-index: 1;

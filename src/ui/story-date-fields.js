@@ -1,4 +1,4 @@
-export function storyDateFields({ node, button, t, dateOnly = false, allowInheritedTime = false, showClear = false, moment, onChange = () => {} }) {
+export function storyDateFields({ node, button, t, dateOnly = false, allowInheritedTime = false, showClear = false, dateLabel = dateOnly ? 'birthDate' : 'storyDate', moment, onChange = () => {} }) {
   const element = node('div', '', 'story-date-fields');
   const date = node('input');
   date.type = 'date';
@@ -29,7 +29,7 @@ export function storyDateFields({ node, button, t, dateOnly = false, allowInheri
     input.addEventListener('change', changed);
     element.append(field);
   }
-  add(dateOnly ? 'birthDate' : 'storyDate', date);
+  add(dateLabel, date);
   if (!dateOnly) add('storyTime', time);
   if (showClear && button) {
     clearBtn = button('×', () => {

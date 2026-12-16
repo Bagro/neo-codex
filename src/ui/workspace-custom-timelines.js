@@ -122,7 +122,7 @@ export function createCustomTimelines({ node, button, t, lang, getCatalog, actio
     const anchored = new Map();
     timelines();
     const explicit = membership.get(timeline.id);
-    const available = entries.filter(entry => entry.kind !== 'birth' && !entry.missingId &&
+    const available = entries.filter(entry => !entry.missingId &&
       !explicit.has(entry.record?.id || entry.entity?.id) &&
       (entry.entity || entry.canAnchor || (entry.record && entry.bookIds.length)))
       .map(entry => [entry, entryTitle(entry), entry.bookIds.map(labelForBook).join(' · ')]);

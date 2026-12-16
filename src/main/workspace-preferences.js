@@ -45,6 +45,7 @@ export function workspacePreferences(input) {
       kinds: values(timeline?.kinds, kind => timelineTypes.includes(kind)),
       entities: Object.fromEntries(entityTypes.slice(0, 3).map(type => [type, values(timeline?.entities?.[type], uuid)])),
       undated: timeline?.undated === true,
+      ageCharacterIds: values(timeline?.ageCharacterIds, uuid),
       selected: timelineId(timeline?.selected) ? timeline.selected : mainTimeline,
       parallel: timeline?.parallel === true,
       tracks: values(timeline?.tracks, timelineId),

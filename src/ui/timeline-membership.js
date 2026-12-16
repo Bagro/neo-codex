@@ -55,7 +55,6 @@ export function projectTimeline(timeline, entries, entities) {
   const explicit = new Set(timeline.entryIds);
   const membership = new Map();
   for (const entry of entries) {
-    if (entry.kind === 'birth') continue;
     const id = entry.record?.id || entry.entity?.id;
     const manual = explicit.delete(id);
     const automatic = Boolean(basis && (entry.kind === 'event'

@@ -72,15 +72,15 @@ Future features such as Markdown export and fictional calendars remain out of sc
 
 ## Phase 9.1 · Practical Use Refinements
 
-Phase 9.1 remains open for four refinements identified during practical use.
+Phase 9.1 remains open for owner evaluation and independent review of Parts 2–4.
 
-1. **Part 1 is complete.** Library schema 3 physically separates each Codex's metadata, records and managed images and provides an explicit, recoverable offline migration from schema 2. The owner authorized closure after the independent re-review of `dc9b974` returned **APPROVED** with no verified defects. Migration of the owner's library is approved with the documented precautions and remains pending. [Storage and migration](architecture.md#codex-storage) · [Final verification](phase-9.1-verification.md#final-independent-re-review-and-owner-closure)
-2. Remove automatically generated birth entries from timelines. Births appear as timeline events only when explicitly authored.
-3. Apply consistent filters to timeline lists and parallel timeline comparisons.
-4. Calculate character ages interactively at selected story dates without adding age entries to timelines.
+1. **Part 1 is complete.** Library schema 3 physically separates each Codex's metadata, records and managed images and provides an explicit, recoverable offline migration from schema 2. The owner authorized closure after the independent re-review of `dc9b974` returned **APPROVED** with no verified defects. The owner successfully migrated the actual library to schema 3 and verified its contents through practical use. [Storage and migration](architecture.md#codex-storage) · [Final verification](phase-9.1-verification.md#final-independent-re-review-and-owner-closure)
+2. **Implemented.** Birth dates stay on character records. Births appear in chronology when explicitly authored as events.
+3. **Implemented.** Lists and parallel tracks apply shared filters before determining which entries are visible and how the comparison fits them.
+4. **Implemented.** Character Age calculates completed years at an entry's effective date or a date chosen in comparison. The character selection is local to each Codex. [Timeline architecture](architecture.md#timeline-workspace) · [Verification](phase-9.1-verification.md#parts-24-timeline-refinements)
 5. Improve the relationship overview with obstacle-aware edge routing, fewer crossings and better label placement. Investigate manual node positioning.
 
-Items 2–5 await separate implementation authorization. Part 2 has not started.
+Part 5 awaits separate implementation authorization.
 
 ## Future priorities
 

@@ -213,6 +213,90 @@ try {
   const planningAfter = await tree(planningLibrary);
   await launch('phase7-returning', planningProfile, async () => assert.deepEqual(await tree(planningLibrary), planningAfter));
 
+  const chronologyProfile = path.join(root, 'chronology-profile');
+  const chronologyLibrary = path.join(root, 'Chronology Codex Library');
+  const chronologySource = await fixture(path.join(root, 'Chronology Novels'));
+  const chronologyMetadata = path.join(chronologySource, 'book-night', 'book.json');
+  const chronologyBook = JSON.parse(await readFile(chronologyMetadata));
+  await writeFile(chronologyMetadata, JSON.stringify({ ...chronologyBook, chapterOrder: ['ch-a'] }));
+  await writeFile(path.join(chronologySource, 'book-night', 'chapters', 'ch-a.html'),
+    '<p data-sec-id="sec-one">Lea carried the Lantern back to the Depot.</p>');
+  await mkdir(chronologyProfile);
+  const chronology = await workspace(chronologyProfile, documents, { standalone: true });
+  await chronology('chooseCodex', chronologyLibrary);
+  await chronology('language', 'en');
+  const chronologyId = await chronology('changeCodex', null, 'Chronology story');
+  const otherChronologyId = await chronology('changeCodex', null, 'Other chronology', { language: 'sv' });
+  await chronology('openStory', chronologyId);
+  await chronology('selectSource', chronologySource);
+  await chronology('availableBooks');
+  await chronology('addBook', 'book-night');
+  await chronology('addBook', 'book-forest');
+  const boundBooks = (await chronology('records')).books;
+  const chronologyBookA = boundBooks.find(book => book.folderId === 'book-night').id;
+  const chronologyBookB = boundBooks.find(book => book.folderId === 'book-forest').id;
+  const makeEntity = (codex, type, name, extra = {}) => chronology('changeRecord', codex, 'entities', null, null,
+    { type, name, aliases: [], description: '', bookIds: [], ...extra });
+  const addChronology = (type, name, extra) => makeEntity(chronologyId, type, name, extra);
+  const lea = await addChronology('character', 'Lea', { birthDate: '2000-02-29', bookIds: [chronologyBookA], aliases: ['Lookout'] });
+  const early = await addChronology('character', 'Early keeper', { birthDate: '0100-01-01' });
+  await addChronology('character', 'Siv');
+  const depot = await addChronology('location', 'Depot', { bookIds: [chronologyBookA] });
+  const lantern = await addChronology('object', 'Lantern', { bookIds: [chronologyBookA] });
+  const addEvent = (name, bookId, date, time) => addChronology('event', name, {
+    manuscriptIds: [], bookIds: [bookId], ...(date ? { moment: { date, ...(time ? { time } : {}) } } : {})
+  });
+  const arrival = await addEvent('First Bell', chronologyBookA, '2010-03-01', '10:00');
+  const secondBell = await addEvent('Second Bell', chronologyBookA, '2010-03-01', '10:00');
+  const birth = await addEvent('Lea is born', chronologyBookA, '2000-02-29');
+  const letter = await addEvent('Winter Letter', chronologyBookB, '1970-01-01');
+  const report = await addEvent('Unsent report', chronologyBookA);
+  const unsorted = await addEvent('Unsorted list', chronologyBookA);
+  for (const [event, related] of [[arrival, [lea, depot, lantern]], [secondBell, [lea, depot]], [birth, [lea]],
+    [report, [lea, depot, lantern]]]) {
+    for (const id of related) await chronology('changeRecord', chronologyId, 'relationships', null, null,
+      { entityIds: [event, id], descriptions: {} });
+  }
+  await chronology('changeRecord', chronologyId, 'manuscript', null, null, {
+    target: { bookId: chronologyBookA, chapterId: 'ch-a' }, moment: { date: '2004-02-29' }
+  });
+  const addTrack = (name, order, entryIds) => chronology('changeRecord', chronologyId, 'timelines', null, null,
+    { name, mode: 'manual', order, entryIds });
+  const watch = await addTrack('Bell watch', '3', [arrival, secondBell, report, unsorted]);
+  const history = await addTrack('Earlier history', '6', [birth, letter]);
+  const chronologyLibraryId = (await chronology('openStory', chronologyId)).libraryId;
+  await chronology('closeStory');
+  await chronology('openStory', otherChronologyId);
+  await makeEntity(otherChronologyId, 'character', 'Lea', { birthDate: '1997-04-04' });
+  await chronology('closeStory');
+  const chronologySettings = path.join(chronologyProfile, 'settings.json');
+  const savedChronologySettings = JSON.parse(await readFile(chronologySettings));
+  savedChronologySettings.theme = 'dark';
+  savedChronologySettings.workspaces = { [chronologyLibraryId]: { [chronologyId]: {
+    activeView: 'timeline', timeline: { kinds: ['birth'], tracks: ['main', watch, history] }
+  } } };
+  await writeFile(chronologySettings, JSON.stringify(savedChronologySettings));
+  const sourceBefore = await tree(chronologySource);
+  const chronologyBefore = await tree(chronologyLibrary);
+  const checkChronology = async () => assert.deepEqual(await tree(chronologySource), sourceBefore);
+  await launch('phase91-timelines', chronologyProfile, async () => {
+    await checkChronology();
+    assert.deepEqual(await tree(chronologyLibrary), chronologyBefore);
+  });
+
+  await chronology('openStory', chronologyId);
+  const altered = (await chronology('records')).entities.find(entity => entity.id === lea);
+  await chronology('changeRecord', chronologyId, 'entities', lea, altered.revision,
+    { type: altered.type, name: altered.name, aliases: altered.aliases, description: altered.description,
+      bookIds: altered.bookIds, birthDate: '2004-02-29' });
+  const deleted = (await chronology('records')).entities.find(entity => entity.id === early);
+  await chronology('changeRecord', chronologyId, 'entities', early, deleted.revision, null);
+  const chronologyAfterEdits = await tree(chronologyLibrary);
+  await launch('phase91-timelines-returning', chronologyProfile, async () => {
+    await checkChronology();
+    assert.deepEqual(await tree(chronologyLibrary), chronologyAfterEdits);
+  });
+
   const shutdownLibrary = path.join(root, 'Shutdown Codex Library');
   await cp(planningLibrary, shutdownLibrary, { recursive: true });
   for (const scenario of ['shutdown-window', 'shutdown-timeline-writes', 'shutdown-quit']) {

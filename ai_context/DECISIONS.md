@@ -51,11 +51,13 @@
 
 - The owner authorized Phase 9.1 Part 1 to separate Codex-owned data physically and requested independent review and owner evaluation before proceeding. Schema 3 implements that scope. Its global book registry and membership table preserve a binding through unassigned, inactive and reassigned states. [Architecture](../docs/architecture.md#codex-storage) · [Roadmap](../docs/roadmap.md#phase-91--practical-use-refinements)
 
-- The owner authorized Phase 9.1 Part 1 migration corrections following the independent review of `70411fc`, then authorized formal closure after the targeted independent re-review of `dc9b974` returned **APPROVED** with no verified defects. Migration of the owner's actual library is approved with the documented precautions and has not been performed. [Final verification](../docs/phase-9.1-verification.md#final-independent-re-review-and-owner-closure) · [Migration precautions](../docs/phase-9.1-verification.md#owner-library-migration)
+- The owner authorized Phase 9.1 Part 1 migration corrections following the independent review of `70411fc`, then authorized formal closure after the targeted independent re-review of `dc9b974` returned **APPROVED** with no verified defects. The owner subsequently confirmed successful migration of the actual library and practical verification of its contents. [Final verification](../docs/phase-9.1-verification.md#final-independent-re-review-and-owner-closure) · [Migration precautions](../docs/phase-9.1-verification.md#owner-library-migration)
+
+- The owner authorized Phase 9.1 Parts 2–4 after practical acceptance of Part 1. Keep birth dates as reference data, share Timeline filters across list and comparison, and offer Character Age on demand with locally remembered per-Codex character UUIDs. Stop for owner evaluation and independent technical review. [Timeline architecture](../docs/architecture.md#timeline-workspace)
 
 ## Deferred
 
-- The remaining four Phase 9.1 refinements await separate implementation authorization. Phase 10 fictional calendars and Phase 11 Markdown export are deferred until concrete author needs arise. [Roadmap](../docs/roadmap.md#future-priorities)
+- Phase 9.1 Part 5 awaits separate implementation authorization. Phase 10 fictional calendars and Phase 11 Markdown export are deferred until concrete author needs arise. [Roadmap](../docs/roadmap.md#future-priorities)
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
 - The owner deferred GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, and distribution signing and notarization. Windows-specific packaging and native acceptance remain deferred. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 

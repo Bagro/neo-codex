@@ -1,5 +1,5 @@
 import { displayDate } from './story-date.js';
-import { agesForEntry, filterTimeline, timelineTypes } from './timeline.js';
+import { timelineTypes } from './timeline.js';
 
 export function storySelect(node, label, options, value, change) {
   const field = node('label', '', 'story-select');
@@ -60,6 +60,7 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
   menu.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !menu.open) return;
     event.preventDefault();
+    event.stopPropagation();
     menu.open = false;
     summary.focus();
   });
@@ -72,19 +73,11 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
   return menu;
 }
 
-export function renderTimeline({
-  node, button, t, lang, catalog, entries, membership, showMembershipOrigin = false, busy, incomplete, filters,
-  labelForBook, entryTitle, openEntry, entryActions, renderQuickEntry, redraw, persist
-}) {
-  const panel = node('section', '', 'story-panel');
+export function timelineFilterControls({ node, button, t, lang, panel, catalog, filters, labelForBook, changed }) {
   const controls = node('div', '', 'story-filters');
   controls.setAttribute('role', 'group');
   controls.setAttribute('aria-label', t('timelineFilters'));
 
-  function changed() {
-    persist();
-    redraw();
-  }
   const known = new Set(catalog.books.map(book => book.id));
   const dimensions = [
     ['books', t('associatedBooks'), [...known].map(id => [id, labelForBook(id)]), filters.bookIds],
@@ -120,8 +113,15 @@ export function renderTimeline({
     }
   });
 
-  const selected = catalog.entities.filter(entity => filters.entities[entity.type]?.has(entity.id));
-  const { dated, undated } = filterTimeline(entries, { ...filters, entities: selected, membership });
+  return resetFilters;
+}
+
+export function renderTimeline({
+  node, button, t, lang, dated, undated, membership, showMembershipOrigin = false, busy, incomplete,
+  filters, selected, labelForBook, entryTitle, openEntry, entryActions, renderQuickEntry, renderFilters, persist
+}) {
+  const panel = node('section', '', 'story-panel');
+  const resetFilters = renderFilters(panel);
   const quickEl = renderQuickEntry?.({ dated, undated, resetFilters });
   if (quickEl) panel.append(quickEl);
 
@@ -130,8 +130,6 @@ export function renderTimeline({
     panel.append(node('p', t('incompleteTimeline'), 'story-secondary'));
   }
 
-  const selectedCharacters = selected.filter(entity => entity.type === 'character');
-  const characters = catalog.entities.filter(entity => entity.type === 'character' && entity.birthDate);
   function entryRow(entry) {
     const row = node('li', '', 'story-timeline-entry' + (entry.moment ? '' : ' is-undated'));
     const { chapter, record, inherited, status } = entry;
@@ -164,16 +162,6 @@ export function renderTimeline({
     if (meta.length) metaRow.append(node('span', meta.join(' · '), 'story-secondary'));
     if (status) metaRow.append(node('span', t('reference_' + status), 'story-status-tag is-warning'));
     body.append(metaRow);
-    const ages = agesForEntry(entry, characters, selectedCharacters);
-    if (ages.length) {
-      const agesRow = node('div', '', 'story-ages');
-      for (const { entity, age, birthday } of ages) {
-        const number = new Intl.NumberFormat(lang()).format(age);
-        agesRow.append(node('span', t(birthday ? 'ageBirthday' : 'ageAtEntry', { name: entity.name, age: number }),
-          'story-age-chip' + (birthday ? ' is-birthday' : '')));
-      }
-      body.append(agesRow);
-    }
     row.append(body);
     entryActions(row, body, entry, included);
     return row;

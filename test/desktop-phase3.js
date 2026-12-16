@@ -64,8 +64,8 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
   assert.deepEqual((await run('records')).relationships.find(item => item.id === edge).descriptions, {});
 
   await click('Timeline');
-  await until(`document.querySelector('.story-panel')?.textContent.includes('Nils Eriksson is born') &&
-    document.querySelector('.story-panel')?.textContent.includes('Crossing, remembered')`);
+  await until(`document.querySelector('.story-panel')?.textContent.includes('Crossing, remembered')`);
+  assert.doesNotMatch(await evaluate("document.querySelector('.story-panel').textContent"), /Nils Eriksson is born/u);
   await click('Characters');
   await click(name);
   await until("[...document.querySelectorAll('.book-chip')].some(chip => chip.textContent.includes('Natt över sjön'))");
@@ -186,17 +186,15 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
 
   await click('Timeline');
   await until("document.querySelector('.story-day h3')");
-  assert.match(await evaluate("document.querySelector('.story-day h3').textContent"), /1904/u);
+  assert.equal(await evaluate("document.querySelector('.story-day h3').textContent"), "Jan 3, 1920");
   const openFilter = id => button('[data-story-filter="' + id + '"] summary');
   const filterOption = (id, value) => button('[data-story-focus="filter-option:' + id + ':' + value + '"]');
   await openFilter('character');
   await filterOption('character', character.id);
-  await until("document.querySelector('.story-timeline-list')?.textContent.includes('Nils Eriksson is born')");
+  await until("document.querySelector('[data-story-filter=character].is-filtered')");
   const chronology = await evaluate("[...document.querySelectorAll('.story-day')].map(item => item.textContent)");
-  assert.match(chronology[1], /Crossing, remembered.*02:30|02:30.*Crossing, remembered/u);
-  assert.match(chronology[1], /Nils Eriksson · turns 27/u);
-  assert.match(chronology[2], /Textual mentions.*Nils Eriksson · age 27/u);
-  assert.match(chronology[3], /age 76/u);
+  assert.match(chronology[0], /Crossing, remembered.*02:30|02:30.*Crossing, remembered/u);
+  assert.match(chronology[1], /Textual mentions/u);
   await click(event);
   await named(event);
   assert.equal(await evaluate("document.activeElement !== document.querySelector('.entry-name-input')"), true);

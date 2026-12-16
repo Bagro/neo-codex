@@ -10,6 +10,7 @@ import { checkFinalization } from './desktop-finalization.js';
 import { checkRelationshipOverview } from './desktop-relationship-overview.js';
 import { checkImages } from './desktop-images.js';
 import { checkShutdown } from './desktop-shutdown.js';
+import { checkTimelineRefinements } from './desktop-timeline-refinements.js';
 import { checkTimelines } from './desktop-timelines.js';
 import { checkRelationshipMap } from './desktop-relationship-map.js';
 import { checkSettings } from './desktop-settings.js';
@@ -280,6 +281,11 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
   }
   if (scenario.startsWith('shutdown-')) {
     await checkShutdown({ scenario, evaluate, until, click, clickAria, run, window, setDispatch });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario.startsWith('phase91-timelines')) {
+    await checkTimelineRefinements({ scenario, evaluate, until, click, clickAria, run, window, setTheme });
     assert.deepEqual(remoteRequests, []);
     return;
   }

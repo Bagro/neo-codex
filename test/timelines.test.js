@@ -219,3 +219,14 @@ test('timeline comparison settings retain intentional track order and remain loc
   assert.equal(next.span, 180);
   assert.deepEqual(workspacePreferences({}).timeline.tracks, []);
 });
+
+test('legacy Birth preferences discard only obsolete types and age preferences accept unique UUIDs', () => {
+  const id = '40196c61-7fb7-482a-80f3-9875cc623afb';
+  const restored = workspacePreferences({ timeline: {
+    kinds: ['birth', 'scene', 'event'], ageCharacterIds: [id, id, 'invalid']
+  } }).timeline;
+  assert.deepEqual(restored.kinds, ['scene', 'event']);
+  assert.deepEqual(restored.ageCharacterIds, [id]);
+  assert.deepEqual(workspacePreferences({ timeline: { kinds: ['birth'] } }).timeline.kinds, []);
+  assert.deepEqual(workspacePreferences().timeline.ageCharacterIds, []);
+});

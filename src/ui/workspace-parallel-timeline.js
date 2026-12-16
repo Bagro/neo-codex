@@ -5,12 +5,14 @@ import { chronologyKey } from './timeline-membership.js';
 
 const svgNS = 'http://www.w3.org/2000/svg';
 
-export function renderParallelTimeline({ node, button, t, lang, choices, state, entriesFor, entryTitle, openEntry, redraw, persist }) {
+export function renderParallelTimeline({ node, button, t, lang, choices, state, entriesFor, entryTitle, openEntry, showAge, renderFilters, redraw, persist }) {
   const panel = node('section', '', 'story-panel parallel-timeline');
+  renderFilters(panel);
   const picker = node('details', '', 'parallel-track-picker');
-  picker.dataset.storyFocus = 'parallel-picker';
   picker.open = state.trackPicker;
-  picker.append(node('summary', t('compareTracks')));
+  const pickerSummary = node('summary', t('compareTracks'));
+  pickerSummary.dataset.storyFocus = 'parallel-picker';
+  picker.append(pickerSummary);
   picker.addEventListener('toggle', () => { if (picker.isConnected) state.trackPicker = picker.open; });
   const selected = state.tracks.filter(id => choices.some(([key]) => key === id));
   const names = new Map(choices);
@@ -56,7 +58,10 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     picker.append(row);
   }
   panel.append(picker);
+  const age = control('characterAge', () => showAge(undefined, 'character-age'), 'character-age');
+  age.setAttribute('aria-haspopup', 'dialog');
   if (!selected.length) {
+    panel.append(age);
     panel.append(node('p', t('chooseComparisonTracks'), 'story-secondary'));
     return { panel };
   }
@@ -83,6 +88,12 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     (source || viewport).focus();
   }, 'cluster-close');
   details.append(closeDetails, detailsList);
+  details.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeDetails.click();
+  });
 
   const controls = node('div', '', 'parallel-controls');
   const viewport = node('div', '', 'parallel-viewport');
@@ -99,12 +110,13 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
   connectors.classList.add('parallel-connectors');
   connectors.setAttribute('aria-hidden', 'true');
   trackGroup.append(connectors);
-  const strips = selected.map(id => {
+  const strips = selected.map((id, i) => {
     const row = node('section', '', 'parallel-track');
     row.setAttribute('aria-label', names.get(id));
     const label = node('h3', names.get(id), 'parallel-track-name');
     label.title = names.get(id);
     const strip = node('div', '', 'parallel-strip');
+    if (!tracks[i].dated.length) strip.classList.add('is-empty');
     row.append(label, strip);
     trackGroup.append(row);
     return strip;
@@ -190,10 +202,17 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     }
   });
   if (hasDates) controls.append(zoomIn, zoomOut, reset, jump);
-  controls.append(finder);
+  controls.append(age, finder);
   panel.append(controls);
   if (hasDates) panel.append(viewport, slider);
-  else panel.append(node('p', t('timelineComparisonNoDates'), 'story-secondary'));
+  else {
+    panel.append(node('p', t('timelineComparisonNoDates'), 'story-secondary'));
+    for (const [i, track] of tracks.entries()) {
+      if (!track.undated.length) {
+        panel.append(node('p', names.get(selected[i]) + ' · ' + t('timelineEmptyTrack'), 'story-secondary'));
+      }
+    }
+  }
   panel.append(details);
   const precision = node('p', t('timelineDayPrecision'), 'story-secondary parallel-precision');
   precision.hidden = true;
@@ -231,13 +250,19 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     const row = node('li');
     if (entry.missingId || (!entry.entity && !entry.bookIds.length)) row.textContent = describe(entry);
     else row.append(button(describe(entry), () => { void openEntry(entry); }, 'relation-target'));
+    if (entry.moment) {
+      const age = button(t('characterAge'), () => showAge(entry.moment.date, 'parallel-chart'), 'section-action parallel-entry-age');
+      age.setAttribute('aria-label', t('characterAgeFor', { name: entryTitle(entry) }));
+      age.setAttribute('aria-haspopup', 'dialog');
+      row.append(age);
+    }
     return row;
   }
   function renderDetails(list, items) {
     list.replaceChildren();
     let count = 0;
     const moreRow = node('li');
-    const more = button('', extend, 'section-action');
+    const more = button('', extend, 'section-action parallel-show-more');
     moreRow.append(more);
     function extend() {
       const advance = items.slice(count, count + 40);
@@ -317,16 +342,17 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     precision.hidden = !clusters.some(markers => markers.some(marker => marker.items.length === 1 && !marker.items[0].position.exact));
     clusters.forEach((markers, i) => {
       const strip = strips[i];
+      if (!tracks[i].dated.length) {
+        strip.replaceChildren(node('span', t(tracks[i].undated.length ? 'noDatedEntries' : 'timelineEmptyTrack'), 'story-secondary'));
+        return;
+      }
       const fragment = document.createDocumentFragment();
       markers.forEach((marker, j) => {
         const { center, left, right, items } = marker;
         const item = items[0];
         const exact = items.length === 1 && item.position.exact;
         const key = 'marker:' + selected[i] + ':' + item.key;
-        const element = button(items.length > 1 ? String(items.length) : '', () => {
-          if (items.length > 1 || item.entry.missingId || (!item.entry.entity && !item.entry.bookIds.length)) showDetails(items, key);
-          else void openEntry(item.entry);
-        }, 'parallel-marker');
+        const element = button(items.length > 1 ? String(items.length) : '', () => showDetails(items, key), 'parallel-marker');
         element.dataset.storyFocus = key;
         element.dataset.entryKey = item.key;
         element.dataset.precision = items.length > 1 ? 'cluster' : exact ? 'exact' : 'day';

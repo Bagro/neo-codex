@@ -1,8 +1,10 @@
-# Phase 9.1 Part 1 verification
+# Phase 9.1 verification
 
-Part 1 implements physical storage separation by Codex and the schema 2 to schema 3 upgrade. Book bindings, membership and portable source identities remain shared. Changes to chronology, filtering, age calculation and graph layout remain on the roadmap. [Architecture and recovery](architecture.md#codex-storage) · [Roadmap](roadmap.md#phase-91--practical-use-refinements)
+## Part 1 storage separation
 
-## Initial implementation verification
+Part 1 implements physical storage separation by Codex and the schema 2 to schema 3 upgrade. Book bindings, membership and portable source identities remain shared. [Architecture and recovery](architecture.md#codex-storage) · [Roadmap](roadmap.md#phase-91--practical-use-refinements)
+
+### Initial implementation verification
 
 Run on macOS arm64 with Node 24.14.0 and Electron 45.7.0. All library, image, manuscript and profile fixtures are synthetic and disposable.
 
@@ -26,11 +28,11 @@ The migration tests compare the full logical graph before and after upgrade and 
 
 The desktop upgrade scenario cancels and then confirms both the historical grouping and the physical migration. It reopens the migrated content and renames a Codex. The harness checks the moved record and its original backup bytes. The full suite retains the Settings, timeline, draft-conflict, shutdown, relationship view and image coverage. During development, the desktop suite caught stale flat-path checks in draft and relationship diagnostics. Those checks now recognize the scoped paths and retain the original unavailable-record behavior.
 
-## Open verification
+### Open verification
 
 Native Windows and CachyOS remain separate checks. The macOS run exercises simulated Windows sharing retries and tests path and link guards in disposable libraries. Manual screen-reader testing and system-initiated shutdown verification remain open from earlier phases. Migration tests inject filesystem failures and check process-interruption states. Device power loss and concurrent synchronization by an external provider remain unverified.
 
-## Targeted recovery corrections
+### Targeted recovery corrections
 
 The independent review of `70411fc` against `e2f9c36` returned **APPROVED WITH MINOR CHANGES** and found no data loss or corruption. The owner requested corrections before migrating the authored library. The correction work used disposable profiles and synthetic libraries throughout.
 
@@ -51,9 +53,9 @@ The correction run used macOS arm64, Node 24.14.0 and Electron 45.7.0. `npm test
 
 Manual reconciliation is required when the authoritative version is unclear, staged files contain independent work, a prior journal's full fingerprint cannot be reproduced, or no unique verified backup matches the current schema 3 data and remaining flat files. The recovery guide covers these cases and records the Windows path-length and power-loss limitations. Native Windows and CachyOS remain open. The owner's library was outside verification. [Recovery procedures](architecture.md#schema-3-backup-recovery-and-synchronization)
 
-## Final independent re-review and owner closure
+### Final independent re-review and owner closure
 
-The targeted independent re-review of `dc9b974` against `70411fc` returned **APPROVED**, with no verified defects. The reviewer observed no data loss or corruption, and every recovery refusal preserved the affected files. The owner authorized formal closure of physical per-Codex storage separation and schema 3 migration on 2026-12-16. Phase 9.1 remains open for its four remaining refinements. [Roadmap](roadmap.md#phase-91--practical-use-refinements)
+The targeted independent re-review of `dc9b974` against `70411fc` returned **APPROVED**, with no verified defects. The reviewer observed no data loss or corruption, and every recovery refusal preserved the affected files. The owner authorized formal closure of physical per-Codex storage separation and schema 3 migration on 2026-12-16. At closure, four Phase 9.1 refinements remained open. [Roadmap](roadmap.md#phase-91--practical-use-refinements)
 
 | Final verification | Result |
 | --- | --- |
@@ -65,7 +67,7 @@ The targeted independent re-review of `dc9b974` against `70411fc` returned **APP
 
 The independent tests confirmed recovery after changes to ordinary OS metadata on both sides of the schema switch, while links, special files and unexpected content continued to block unsafe operations. They exercised abandonment by copy, recovery with one matching verified backup and safe refusal when evidence was changed, missing or ambiguous. They also confirmed safe retries after interruption during journal recreation or cleanup. Persistent sharing errors left cleanup pending with an error naming the affected file. The review confirmed that hand-edited records retained their bytes apart from insertion of missing ownership, the logical graph and image SHA-256 hashes were unchanged, and the backup folder remained visible in Settings after restart.
 
-### Non-blocking recovery risks and maintenance observations
+#### Non-blocking recovery risks and maintenance observations
 
 - Abandoning an attempt that left a verified backup and retrying on a working copy can leave two matching backups. If the retry later loses its journal, recovery refuses as ambiguous, reports the profile path as unreadable and requires manual reconciliation.
 - The total retry back-off for sharing errors is 350 ms. Antivirus or indexing locks, especially on Windows, can outlast it and require a manual resume.
@@ -75,6 +77,30 @@ The independent tests confirmed recovery after changes to ordinary OS metadata o
 
 The open checks above remain outstanding, including native CachyOS and Windows, manual screen-reader testing and system-initiated shutdown. The Windows path-length limitation remains. Durability of directory updates during abrupt power loss and concurrent edits by external synchronization providers remain unverified. [Open verification](#open-verification) · [Recovery procedures](architecture.md#schema-3-backup-recovery-and-synchronization)
 
-### Owner library migration
+#### Owner library migration
 
-Migration of the owner's actual library on macOS is approved with the documented precautions and has not been performed. Before migrating, make an independent full backup outside the application profile, commit and finish Git synchronization, and quit Codex on other machines and profiles. Keep the Codex Library and application profile on local APFS, with synchronization and external editors paused during migration. After migration, review the result, commit the finished layout as one changeset and keep the profile backup and its adjacent `.verified.json` marker together at least until the review is complete. [Backup, recovery and synchronization](architecture.md#schema-3-backup-recovery-and-synchronization)
+The owner reported successfully migrating the actual library to schema 3 and verifying its contents through practical use. This records the owner's practical acceptance of Part 1. The implementation and verification runs used disposable libraries. For future migrations, make an independent full backup outside the application profile, commit and finish Git synchronization, and quit Codex on other machines and profiles. Keep the Codex Library and application profile on local APFS, with synchronization and external editors paused during migration. After migration, review the result, commit the finished layout as one changeset and keep the profile backup and its adjacent `.verified.json` marker together at least until the review is complete. [Backup, recovery and synchronization](architecture.md#schema-3-backup-recovery-and-synchronization)
+
+## Parts 2–4 timeline refinements
+
+The owner authorized removing automatic birth entries, sharing timeline filters and adding the Character Age tool after accepting the schema 3 migration in practical use. [Roadmap](roadmap.md#phase-91--practical-use-refinements) · [Timeline architecture](architecture.md#timeline-workspace)
+
+Verification ran on macOS arm64 with Node 24.14.0 and Electron 45.7.0.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 96 passed |
+| `npm run test:desktop` | 34 passed |
+| `npm audit` | 12 moderate findings in development packaging dependencies |
+| `npm audit --omit=dev` | Zero production findings |
+| `git diff --check` | Passed |
+
+The dependency manifest and lockfile are unchanged. Parts 2–4 await owner evaluation and independent technical review.
+
+Two Electron scenarios exercise the refinements with a disposable schema 3 library, two Codices, a manuscript fixture and a profile containing a legacy Birth-only filter. The tests verify an explicit birth event remains visible and a character born centuries earlier contributes no row or date-range extent. They apply all five filters in comparison, check the reduced range, cluster count, connector, undated entries and empty track, then confirm the same results in the list and the restored range after reset.
+
+The age scenarios exercise name and alias lookup, individual add and remove, effective dates for inherited scenes, another dated entry, and dates chosen without comparison tracks. They check pre-birth, leap-day and missing-date results, Escape and focus restoration, and preservation of an unsaved quick-entry title. The second launch checks each Codex's separate selection, reflects an external birth-date edit and skips a deleted Character. The harness compares the entire NEO and portable library trees before and after each run. Its intentional external birth-date edit and deletion occur between snapshots. Unit coverage also checks legacy mixed entry-type filters and UUID validation.
+
+The earlier chronology scenarios now check the first authored reference after birth projection removal and the named empty track that an Event filter produces for manuscript-only membership. The manuscript scenario still checks that comparison browsing leaves the authored library byte-for-byte identical. During a full run, the existing cover scenario queried a tile before the Bookshelf transition finished. Its wait now tolerates the tile's temporary absence and still requires the cover menu button to be enabled before clicking.
+
+The live Electron captures were inspected in dark English and light Swedish with synthetic story data. The light dialog fit an 840 × 620 window. The existing workspace header crowds the Codex settings icon and first tab at that width. The captures stay outside the repository. Native CachyOS and Windows, manual screen-reader testing and system-initiated shutdown verification remain open.
