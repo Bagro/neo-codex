@@ -1284,15 +1284,22 @@ body.light .codex-modal {
 }
 
 /* ==================== RESPONSIVE ==================== */
-@media (max-width: 720px) {
+/* Nine tabs leave too little room to center them and still show the story title. */
+@media (max-width: 1200px) {
+  .codex-topbar-left { flex: 1 1 auto; }
+  .codex-topbar-right { flex: 0 0 auto; }
+  .codex-tab { padding-inline: 10px; }
+}
+@media (max-width: 960px) {
   .codex-topbar {
     flex-wrap: wrap;
     padding-inline: 14px;
     gap: 6px 12px;
   }
-  .codex-topbar-left { flex: 1 1 auto; }
-  .codex-topbar-right { flex: 0 0 auto; }
   .codex-tabs { order: 3; flex-basis: 100%; max-width: 100%; overflow-x: auto; }
+}
+
+@media (max-width: 720px) {
   .codex-save-state { display: none; }
   .codex-layout {
     grid-template-columns: 1fr;

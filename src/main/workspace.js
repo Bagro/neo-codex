@@ -558,6 +558,16 @@ export async function workspace(profile, documents, { standalone = false } = {})
       if (id !== codexId || state.data.id !== libraryId) throw fail('conflict');
       return library.changeRelationshipLayout(libraryId, id, expected, move);
     },
+    documents: async libraryId => {
+      const { library, state, id } = await scope();
+      if (id !== libraryId) throw fail('conflict');
+      return library.documents(state.data.id, id);
+    },
+    changeDocument: async (libraryId, documentId, expected, fields, carried) => {
+      const { library, state, id } = await scope();
+      if (id !== libraryId) throw fail('conflict');
+      return library.changeDocument(state.data.id, id, documentId, expected, fields, carried);
+    },
     changeRecord: async (libraryId, collection, recordId, expected, fields) => {
       if (!standalone) return (await store()).changeRecord(libraryId, collection, recordId, expected, fields);
       const { library, state, id } = await scope();

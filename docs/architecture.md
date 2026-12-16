@@ -43,6 +43,7 @@ NEO Codex Library/
     <codex-id>/
       codex.json
       categories/
+      documents/
       entities/
       images/
       manuscript/
@@ -251,3 +252,17 @@ Choosing **+ Add event** opens an inline event composer directly above the chron
 The comparison uses author-selected tracks and local per-Codex settings for the comparison order, individual timeline selection and scrolling, horizontal viewport and vertical track scrolling. Each track applies the same filters as the list before fitting the date range or building markers, clusters, connectors and undated disclosures. Empty tracks remain named. Changing or resetting a filter refits the comparison and clears any explicit date jump, while retaining the track selection and order. A proportional axis projects Gregorian date and local wall-clock minute to a civil minute coordinate across `0001-01-01` through `9999-12-31`. UTC supplies arithmetic and formatting anchors for equal-length days. Timestamped entries use the recorded minute. Date-only entries use a dashed marker and the visible extent of the possible day, as an indication of precision. The inherited date of a scene follows the list's rules. Undated rows are accessible below the tracks.
 
 Tick generation follows the visible viewport with hour/day intervals and calendar-aligned months and years up to millennia. Parallel track DOM and SVG use the independently testable projection and coordinate modules. Connectors identify shared single markers by underlying chronology ID. Crowded markers group nearby entries and offer a paginated list with full labels. Unanchored live manuscript rows use their current shared index identity for comparison. Stable portable manuscript UUIDs take over once authored. Local settings keep the comparison and viewport separate from the authored tracks. [Verification, limits and owner steps](phase-7-verification.md)
+
+## Documentation
+
+Each document is one file, `codices/<codex-id>/documents/<uuid>.md`: a JSON header between `---` lines, a blank line and the Markdown body. The header holds `version`, `id`, `codexId`, `title`, `bookIds` and `chronology`. The ID must match the file name and `codexId` the directory. Writes are deterministic, revision-checked and published atomically. Reading accepts a byte order mark and CRLF. A save that changes nothing keeps the existing bytes. The body is limited to 1,000,000 characters and the file to 4 MiB. [Format and recovery rules](phase-10-plan.md#storage)
+
+Documents are read by their own loader and are not a record collection, so record loading, layout migration and older builds ignore them. A damaged, newer, misplaced or linked file is listed by path and left untouched. It never blocks records or other documents. `src/main/documents.js` owns the format; `store.js` owns paths, scope and writes.
+
+New associations may name only books active in the Codex, its events and its custom timelines. Saved references survive while their target is unavailable, including in a copy or replacement made from the document.
+
+Timeline rows are derived in memory from dates and periods. They join the Main Timeline and the custom timelines each association names, never entity timelines automatically. Book, entry-type and date rules apply; character, location and object filters hide them. Event associations add no row and no data to the event: views look up referencing documents by event ID. Comparison view draws periods in a separate layer under each track.
+
+The preview parses with `markdown-it` (HTML and link detection off) and builds DOM nodes from its tokens in `src/ui/markdown.js`. Links and images become inert text. The protocol handler serves the parser's browser build from `node_modules` under one fixed name, and the Content Security Policy is unchanged.
+
+The selected document, search, book filter, view mode and scroll positions are local workspace preferences.

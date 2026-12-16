@@ -1,13 +1,27 @@
-# Phase 10 · Documentation: proposal
+# Phase 10 · Documentation: approved plan
 
-**Status: proposal awaiting owner approval.** Nothing here is implemented or approved. The approved scope is in the [roadmap](roadmap.md#phase-10--documentation). Choices that need an answer are under [Decisions for the owner](#decisions-for-the-owner).
+**Status: approved by the owner with amendments**, on the proposal committed as `198b51b`, and implementation authorized. The [roadmap](roadmap.md#phase-10--documentation) holds the scope. Results are in the [verification report](phase-10-verification.md).
+
+## Owner approval and amendments
+
+1. **Storage:** approved as proposed. One UUID-named Markdown file per document with embedded JSON metadata.
+2. **Markdown preview:** required. **Edit**, **Preview** and **Split** modes, remembered as a local preference. Headings, paragraphs, lists, emphasis, tables, blockquotes, horizontal rules, inline and fenced code. A small established Markdown dependency is permitted. No executable HTML, automatic network requests, local file access through references or weaker Content Security Policy. No rich-text framework.
+3. **Custom timelines:** date and period associations support explicit, manual membership in custom timelines, managed from the document. All of them appear on the Main Timeline. Nothing is assigned to entity-based timelines automatically, and book associations have no effect on membership. Event references appear wherever the event is displayed.
+4. **Periods:** full start and end dates, both required.
+5. **Entity filters:** character, location and object filters hide document date and period entries.
+6. **Deletion:** permanent after confirmation. Git or a backup is the recovery route.
+7. **Untitled documents:** allowed.
+
+The five second maximum autosave interval is approved.
+
+Considerations recorded for Phase 11, none implemented here: year-only dates, approximate historical dates, open-ended periods, dates before year 1, and fictional calendars or alternative time reckoning.
 
 ## Recommendation in brief
 
 - One Markdown file per document at `codices/<codex-id>/documents/<uuid>.md`, with a small JSON metadata header. All associations live in that header.
-- A **Documentation** tab (**Dokumentation**) with the familiar list and detail layout and a plain text editor. No preview.
-- Dates and periods appear as rows in the Main Timeline. A linked event carries a link to the document wherever the event appears.
-- No schema migration, database or new dependency.
+- A **Documentation** tab (**Dokumentation**) with the familiar list and detail layout, a plain text editor and a Markdown preview.
+- Dates and periods appear as rows on the Main Timeline and on the custom timelines the author chooses. A linked event carries a link to the document wherever the event appears.
+- No schema migration or database. One runtime dependency, `markdown-it`, for parsing Markdown.
 
 ## Storage
 
@@ -43,7 +57,10 @@ Illustrative file with synthetic content:
       "kind": "moment",
       "moment": {
         "date": "0412-03-05"
-      }
+      },
+      "timelineIds": [
+        "5e0f8b2a-91d4-4c37-8a6b-3f2d7e1c9a48"
+      ]
     },
     {
       "kind": "period",
@@ -52,7 +69,8 @@ Illustrative file with synthetic content:
       },
       "end": {
         "date": "0412-12-31"
-      }
+      },
+      "timelineIds": []
     }
   ]
 }
@@ -118,6 +136,7 @@ The tab sits between Timeline and Books.
 │ [Search…]          │  Why the Varn bridge was never rebuilt     ⋯  │
 │ [All books ▾]      │  Books:    [Ashfall ×]  + Link book           │
 │ + New document     │  Timeline: [0380-01-01 – 0412-12-31 ×] + Add  │
+│                    │  [Edit] [Preview] [Split]                     │
 │                    │ ───────────────────────────────────────────── │
 │ Guild charter      │  ## Established                               │
 │ Why the Varn …     │                                               │
@@ -134,9 +153,16 @@ The tab sits between Timeline and Books.
 - **Remember.** The local workspace profile stores the selection, search, filter and scroll positions.
 - **Language and appearance.** All strings ship in Swedish and English. Existing theme variables apply. Authored text is never translated.
 
-### No preview
+### Preview
 
-Markdown is readable as written. A preview needs either a new dependency or a renderer of our own, plus rules for HTML, links and images. It can be added later without changing storage. Without it, document text only ever reaches the text area and `textContent`.
+`markdown-it` 15.0.3 (MIT) parses the text with raw HTML disabled. Codex builds the preview element by element from the parser's tokens and never inserts HTML. Links show their address and cannot be activated. Images show their description and address and are never loaded.
+
+| Candidate | Result |
+| --- | --- |
+| `markdown-it` 15.0.3 | Chosen. CommonMark parser, self-contained browser module, six small transitive packages. Adversarial samples parsed in under 50 ms. |
+| `marked` 18 | Rejected. No dependencies, but one 90,000 character adversarial sample took 36 seconds. |
+
+The mode choice is stored with the other local view preferences for each Codex.
 
 ### Autosave and conflicts
 
@@ -150,21 +176,21 @@ Unsaved text lives only in memory. A forced kill or power loss can lose the last
 
 ## Timeline integration
 
-Associations are stored only in the document. Codex derives timeline rows and links in memory and writes nothing to events or timeline definitions. `chronology` refers to the Codex's single story chronology, so it stores no timeline IDs.
+Associations are stored only in the document. Codex derives timeline rows and links in memory and writes nothing to events or timeline definitions. A date or period lists the custom timelines chosen for it in `timelineIds`.
 
-| Association | Main Timeline list | Comparison |
-| --- | --- | --- |
-| Date or date-time | A **Document** row at that moment | A marker on the Main Timeline track |
-| Period | One row at its start, labelled with both ends | A bar spanning the period on the Main Timeline track |
-| Event | A document link on the event row, using the event's own date | The link appears in the event's details on any track |
-| None | Not shown | Not shown |
+| Association | Main Timeline | Custom timeline | Comparison |
+| --- | --- | --- | --- |
+| Date or date-time | A **Document** row | A row when chosen for it | A marker on those tracks |
+| Period | One row at its start, labelled with both ends | A row when chosen for it | A bar in a period layer under the track |
+| Event | A link on the event row | A link wherever the event is a member | A link in the event's details |
+| None | Not shown | Not shown | Not shown |
 
-- A document can have any number of associations. Each date or period gets its own row. Activating a row or link opens the document.
-- An undated event keeps its link in the undated section. A missing event produces no timeline entry and shows as unavailable in the document.
-- Date and period rows follow today's same-day ordering. A period leads its start day. Both ends are included, and the start must not follow the end.
-- **Document** joins the entry type filter. The book filter matches the document's book chips, or the event's books for an event link. An active character, location or object filter hides document date and period rows, because documents have no entity links. Text mentions create no associations.
-- Custom timelines keep their current membership. Event links show there. Date and period rows appear only on the Main Timeline, which can be selected beside custom tracks in comparison.
-- Existing marker clustering assumes an entry lasts at most one day. Periods therefore need their own bar layer. Feeding them to `visibleClusters` would drop a period that starts left of the view.
+- A document can have any number of associations. Activating a row or link opens the document.
+- Event links also appear on the event's own page.
+- An undated event keeps its link in the undated section. A missing event or deleted timeline shows as unavailable in the document, where it can be removed.
+- Date and period rows follow the same-day ordering. A period leads its start day. Both ends are included, and the start must not follow the end.
+- **Document** joins the entry type filter when a document has a date or period. The book filter matches the document's book chips, or the event's books for an event link. An active character, location or object filter hides document rows. Text mentions create no associations.
+- Membership is manual. Entity-based timelines gain no documents automatically.
 
 ### Room for Phase 11
 
@@ -181,8 +207,6 @@ Each stage ends with passing tests.
 5. **Comparison.** Markers and period bars.
 6. **Finish.** README, architecture, screenshots, verification report, full regression and independent review.
 
-An owner evaluation after stage 3 is recommended, so writing comfort is judged before timeline work.
-
 ## Verification
 
 Synthetic fixtures, disposable libraries and profiles only.
@@ -194,11 +218,11 @@ Synthetic fixtures, disposable libraries and profiles only.
 | Recovery | Malformed header, merge conflict, newer version, duplicate ID, missing and oversized files. |
 | Autosave and conflicts | Continuous typing, close during a pending write, external edit, external delete, every conflict choice, failed write. |
 | Associations | No automatic book links, including after adding a book. Inactive book and deleted event survive edits and can be removed. Another Codex's IDs are rejected. |
-| Markdown safety | Script, HTML, link and image text stays inert. No network requests. |
+| Markdown | Supported syntax, Edit, Preview and Split. Script, HTML, link and image content stays inert. No network requests. |
 | Long documents | A 1,000,000-character document: typing latency, caret, undo and scroll across saves. Listing and search with 500 documents. Record measurements. |
 | Timeline | Existing list, filter and comparison tests unchanged. Ordering, periods crossing the view edge, undated and missing events, filter rules. |
 | Security | Links, path traversal, scope checks, atomic publication failures. The NEO fixture stays byte-identical. |
-| Interface | Both languages, all themes, keyboard use, and the eight tabs at the minimum window width. |
+| Interface | Both languages, all themes, keyboard use, and the nine tabs at the minimum window width. |
 
 Platform regression checks continue as ongoing maintenance and do not gate closure.
 
@@ -211,18 +235,4 @@ Platform regression checks continue as ongoing maintenance and do not gate closu
 - **Date precision.** Historical periods need full start and end dates, even when only years are known.
 - **Tab width.** An eighth tab with a long Swedish label may require layout work.
 
-Out of scope: preview, rich text, links between documents, folders, categories, status, attachments, chapter or scene associations, mention scanning of documents, listing documents on entity pages, and Markdown export.
-
-## Decisions for the owner
-
-Approving the proposal as written accepts every recommendation below.
-
-| # | Question | Recommendation | Alternative |
-| --- | --- | --- | --- |
-| 1 | Storage format | One `<uuid>.md` with a JSON header | Separate metadata file, or title-based filenames |
-| 2 | Markdown preview | None in Phase 10 | A small renderer for a safe subset |
-| 3 | Dates and periods on custom timelines | Main Timeline only. Event links show everywhere | Let an association also name custom timelines, or show documents on every timeline |
-| 4 | Periods | Both ends required, inclusive, full dates | Open-ended periods, or year-only precision |
-| 5 | Entity filters | Hide document date and period rows | Always keep them visible |
-| 6 | Deletion | Permanent after confirmation | A recoverable tombstone or trash |
-| 7 | Untitled documents | Allowed | Require a title before the first save |
+Out of scope: rich text, links between documents, folders, categories, status, attachments, chapter or scene associations, mention scanning of documents, listing documents on entity pages, and Markdown export.

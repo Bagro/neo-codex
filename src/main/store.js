@@ -4,6 +4,7 @@ import path from 'node:path';
 import { bookFolder } from './neo.js';
 import { canonical, entry, fail, samePath, separate } from './paths.js';
 
+import { documentBytes, documentFields, readDocument } from './documents.js';
 import { codexBytes, codexData, libraryBytes, libraryData, migrationOwnership, storyName } from './codices.js';
 export { libraryBytes } from './codices.js';
 import { ensureDirectory, replace, revision, sameBytes, sameEntry, snapshot, temporaryPrefix } from './portable-files.js';
@@ -20,6 +21,7 @@ const codexParts = id => ['codices', id, 'codex.json'];
 const ownedParts = (state, id, ...parts) => state.data.version === 3 ? ['codices', id, ...parts] : parts;
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
+const documentDirectory = id => ['codices', id, 'documents'];
 const overviewParts = id => ['codices', id, 'relationship-layout.json'];
 const coordinate = value => Number.isFinite(value) && Math.abs(value) <= 250_000;
 const overviewPoint = point => point && coordinate(point.x) && coordinate(point.y);
@@ -123,7 +125,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
     }
     try {
       if (!names.includes('.gitattributes')) {
-        await replace(root, ['.gitattributes'], null, Buffer.from('*.json text eol=lf\n'), { guard, link });
+        await replace(root, ['.gitattributes'], null, Buffer.from('*.json text eol=lf\n*.md text eol=lf\n'), { guard, link });
       }
       if (!names.includes('.gitignore')) {
         await replace(root, ['.gitignore'], null, publicationIgnore, { guard, link });
@@ -378,6 +380,31 @@ export async function openStore(location, exclusions, { create = true, link = fs
     } catch {
       return parts.join('/');
     }
+  }
+
+  async function removeFile(parts, expected, checkWrite) {
+    await checkWrite();
+    const parent = await entry(root, parts.slice(0, -1), true);
+    const original = await entry(root, parts);
+    if (!sameBytes(expected, await read(parts))) throw fail('conflict');
+    await checkWrite();
+    const current = await entry(root, parts.slice(0, -1), true);
+    if (!sameEntry(parent.info, current.info)) throw fail('conflict');
+    const target = await entry(root, parts);
+    if (target.info.nlink !== 1 || !sameEntry(original.info, target.info) ||
+      original.info.ctimeMs !== target.info.ctimeMs ||
+      original.info.mtimeMs !== target.info.mtimeMs) throw fail('conflict');
+    await fs.unlink(target.location);
+  }
+
+  // Documents live only in the schema 3 layout and stay outside the record catalog,
+  // so an unreadable document never blocks other records.
+  async function documentScope(libraryId, codexId) {
+    const state = await load({ tolerateDirectoryError: true });
+    if (state.data.id !== libraryId) throw fail('conflict');
+    if (state.data.version !== 3 || state.migrationPending || state.layoutMixed) throw fail('migrationRequired');
+    requireCodex(state, codexId);
+    return state;
   }
 
   async function entityImageOwner(state, codexId, entityId) {
@@ -713,18 +740,7 @@ export async function openStore(location, exclusions, { create = true, link = fs
       }
       const parts = ownedParts(state, codexId, collection, recordId + '.json');
       if (fields === null) {
-        await checkWrite();
-        const parent = await entry(root, parts.slice(0, -1), true);
-        const original = await entry(root, parts);
-        if (!sameBytes(existing.raw, await read(parts))) throw fail('conflict');
-        await checkWrite();
-        const current = await entry(root, parts.slice(0, -1), true);
-        if (!sameEntry(parent.info, current.info)) throw fail('conflict');
-        const target = await entry(root, parts);
-        if (target.info.nlink !== 1 || !sameEntry(original.info, target.info) ||
-          original.info.ctimeMs !== target.info.ctimeMs ||
-          original.info.mtimeMs !== target.info.mtimeMs) throw fail('conflict');
-        await fs.unlink(target.location);
+        await removeFile(parts, existing.raw, checkWrite);
         if (existing.record.imageId) {
           const cleanup = await cleanupImage(imageParts(state, codexId, recordId, existing.record.imageId), async () => {
             await checkWrite();
@@ -749,6 +765,77 @@ export async function openStore(location, exclusions, { create = true, link = fs
         return result;
       }
       return recordId;
+    },
+    async documents(libraryId, codexId) {
+      await documentScope(libraryId, codexId);
+      const problems = [];
+      const documents = [];
+      const parent = documentDirectory(codexId);
+      for (const name of (await directoryNames(parent, problems)).sort()) {
+        if (!/\.md$/iu.test(name)) continue;
+        const parts = [...parent, name];
+        const file = parts.join('/');
+        try {
+          const id = name.slice(0, -3);
+          if (!uuid(id) || !name.endsWith('.md')) throw fail('malformed');
+          const raw = await read(parts);
+          if (!raw) throw fail('changed');
+          documents.push({ ...readDocument(raw, id, codexId), revision: revision(raw) });
+        } catch (error) {
+          problems.push({ file, kind: diagnostic(error) });
+        }
+      }
+      return { documents, problems };
+    },
+    async changeDocument(libraryId, codexId, id, expected, fields, carried) {
+      if (id === null ? expected !== null || fields === null
+        : !uuid(id) || typeof expected !== 'string' || !/^[0-9a-f]{64}$/u.test(expected)) throw fail('malformed');
+      const state = await documentScope(libraryId, codexId);
+      await checkWritable(state);
+      const documentId = id ?? randomUUID();
+      const parts = [...documentDirectory(codexId), documentId + '.md'];
+      let raw = null;
+      let previous;
+      if (id !== null) {
+        const present = (await directoryNames(documentDirectory(codexId))).includes(id + '.md');
+        raw = present ? await read(parts) : null;
+        if (!raw || revision(raw) !== expected) throw fail('conflict');
+        previous = readDocument(raw, id, codexId);
+      }
+      const checkWrite = bindingGuard(state, codexId);
+      if (fields === null) {
+        await removeFile(parts, raw, checkWrite);
+        return { id };
+      }
+      const next = documentFields(fields);
+      // Only new references are checked. Saved ones survive while their target is unavailable,
+      // also when a new file takes them over from a conflicted or removed original.
+      if (id === null && carried !== undefined) previous = documentFields({ title: '', body: '', ...carried });
+      const books = new Set(activeBooks(state, codexId).map(({ binding }) => binding.id));
+      const added = (values, before) => values.filter(value => !before.includes(value));
+      if (added(next.bookIds, previous?.bookIds ?? []).some(value => !books.has(value))) throw fail('recordReference');
+      const before = previous?.chronology ?? [];
+      const events = added(next.chronology.filter(item => item.kind === 'event').map(item => item.eventId),
+        before.filter(item => item.kind === 'event').map(item => item.eventId));
+      const timelines = added(next.chronology.flatMap(item => item.timelineIds ?? []),
+        before.flatMap(item => item.timelineIds ?? []));
+      if (events.length || timelines.length) {
+        const catalog = scoped(state, (await loadRecords(state, codexId)).catalog, codexId);
+        if (events.some(value => !catalog.entities.some(({ record }) => record.id === value && record.type === 'event')) ||
+          timelines.some(value => !catalog.timelines.some(({ record }) => record.id === value))) {
+          throw fail('recordReference');
+        }
+      }
+      const bytes = documentBytes(documentId, codexId, next);
+      const result = { id: documentId, ...next, revision: revision(bytes) };
+      // An unchanged document keeps its bytes, including hand-written line endings.
+      if (previous && id !== null) {
+        const { id: _id, ...saved } = previous;
+        if (documentBytes(documentId, codexId, saved).equals(bytes)) return { ...result, revision: revision(raw) };
+      }
+      await ensureDirectory(root, documentDirectory(codexId), checkWrite);
+      await replace(root, parts, raw, bytes, { guard: checkWrite, link });
+      return result;
     },
     async addSource(state) {
       await writable(state);

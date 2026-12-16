@@ -2,7 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 const operations = [
   'shelf', 'chooseCodex', 'chooseSource', 'activate', 'language', 'theme', 'manuscriptAppearance', 'relink', 'resetSettings',
-  'records', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter', 'setupDefault', 'saveWorkspace', 'relationshipLayout', 'changeRelationshipLayout',
+  'records', 'documents', 'changeDocument', 'changeRecord', 'saveEntity', 'boundBook', 'boundChapter', 'setupDefault', 'saveWorkspace', 'relationshipLayout', 'changeRelationshipLayout',
   'openStory', 'closeStory', 'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'addBook',
   'removeBook', 'changeCodex', 'migration', 'migrate', 'layoutPreview', 'migrateLayout', 'managedImage', 'changeImage'
 ];

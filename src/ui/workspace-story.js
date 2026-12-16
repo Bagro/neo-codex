@@ -3,6 +3,7 @@ import { displayMoment, sceneMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
 import { entityCombobox } from './workspace-combobox.js';
 import { openWorkspaceModal } from './workspace-modal.js';
+import { documentEntries, eventDocuments } from './document-chronology.js';
 import { filterTimeline, timelineEntries } from './timeline.js';
 import { chronologyKey, mainTimeline, projectTimeline } from './timeline-membership.js';
 import { createCustomTimelines } from './workspace-custom-timelines.js';
@@ -13,12 +14,13 @@ import { renderTimeline, storySelect, timelineFilterControls } from './workspace
 
 export function createStoryWorkspace({
   node, button, t, lang, invoke, chapterLabel, foldText, missing, libraryId, codexId, catalog: getCatalog, inBooks,
-  labelForBook, confirmModal, openMenuAt, redraw, writeReference, writeTimeline, saveTimelineEvent, reload, preferences, persist, openReader, pick, startEvent, startTimelineEvent, attachEvent, showFromEntity
+  labelForBook, confirmModal, openMenuAt, redraw, documentation, openDocument, writeReference, writeTimeline, saveTimelineEvent, reload, preferences, persist, openReader, pick, startEvent, startTimelineEvent, attachEvent, showFromEntity
 }) {
   let cache = new Map();
   let requests = new Map();
   let view;
   let destination;
+  let documentFocus;
   const filters = {
     bookIds: new Set(preferences.bookIds),
     kinds: new Set(preferences.kinds),
@@ -54,6 +56,7 @@ export function createStoryWorkspace({
   });
 
   function entryTitle(entry) {
+    if (entry.document) return entry.document.title || t('untitledDocument');
     if (entry.missingId) return missing(entry.missingId);
     return entry.entity?.name || labelForEntry(entry.chapter, entry.scene, entry.record);
   }
@@ -79,6 +82,7 @@ export function createStoryWorkspace({
 
   async function openEntry(entry) {
     if (!(await quickEntry.confirmLeave())) return;
+    if (entry.document) return openDocument(entry.document.id);
     if (entry.entity) return pick(entry.entity);
     if (entry.bookIds.length) return showStructure(entry.bookIds[0], entry);
   }
@@ -629,6 +633,20 @@ export function createStoryWorkspace({
       const next = storyView();
       panel.dataset.storyView = next;
       panel.scrollTop = scroll.get(next) || 0;
+      if (documentFocus) {
+        const target = restoreControl(documentFocus);
+        documentFocus = undefined;
+        if (target) {
+          target.scrollIntoView({ block: 'center' });
+          target.focus({ preventScroll: true });
+        } else {
+          const note = node('p', t('documentHiddenByFilters'), 'story-status-tag is-warning');
+          note.setAttribute('role', 'status');
+          panel.querySelector('.story-panel-head')?.after(note);
+          panel.scrollTop = 0;
+        }
+        return;
+      }
       const nextFocus = quickEntry.takeFocus();
       if (nextFocus) {
         restoreControl(nextFocus)?.focus({ preventScroll: true });
@@ -663,6 +681,14 @@ export function createStoryWorkspace({
     canAddEvent: event => custom.canAdd({ kind: 'event', entity: event }),
     addEvent: event => custom.contextual({ kind: 'event', entity: event }),
     structureOpen: () => Boolean(view),
+    showDocument(documentId, association) {
+      view = destination = undefined;
+      timelineState.parallel = false;
+      timelineState.selected = mainTimeline;
+      documentFocus = 'entry:' + chronologyKey({ document: { id: documentId }, association });
+      persist();
+      redraw();
+    },
     enterTimeline() { view = destination = undefined; quickEntry.reset(); },
     capturePreferences() {
       const panel = document.querySelector('.story-panel');
@@ -706,7 +732,11 @@ export function createStoryWorkspace({
       const indexes = new Map(bookIds.filter(id => cache.has(id)).map(id => [id, cache.get(id)]));
       const known = new Set(catalog.books.map(book => book.id));
       const resolved = references();
-      const all = timelineEntries(catalog, indexes, resolved);
+      const documents = documentation.list();
+      const documentRows = documentEntries(documents);
+      const linked = eventDocuments(documents);
+      const documentLinks = entry => (entry.entity && linked.get(entry.entity.id)) || [];
+      const all = [...timelineEntries(catalog, indexes, resolved), ...documentRows];
       const chronology = all.map(entry => ({ ...entry, bookIds: entry.bookIds.filter(id => known.has(id)),
         canAnchor: Boolean(entry.chapter && canAnchor(entry)) }));
       const main = chronology.filter(entry => !entry.record || known.has(entry.record.target.bookId));
@@ -721,7 +751,7 @@ export function createStoryWorkspace({
       }
       const navigation = custom.navigation({
         timeline,
-        entries: chronology,
+        entries: chronology.filter(entry => !entry.document),
         startEvent: startTimelineEvent,
         busy,
         quickEntry,
@@ -730,6 +760,7 @@ export function createStoryWorkspace({
       const selected = catalog.entities.filter(entity => filters.entities[entity.type]?.has(entity.id));
       function renderFilters(panel) {
         return timelineFilterControls({ node, button, t, lang, panel, catalog, filters, labelForBook,
+          hasDocuments: documentRows.length > 0,
           changed() {
             delete timelineState.start;
             delete timelineState.span;
@@ -752,9 +783,10 @@ export function createStoryWorkspace({
             const { dated, undated } = project(id);
             return [...dated, ...undated];
           },
-          entryTitle, openEntry, showAge, renderFilters, redraw, persist
+          entryTitle, openEntry, showAge, renderFilters, redraw, persist, documentLinks, openDocument
         });
         comparison.panel.prepend(navigation);
+        if (documentation.incomplete()) navigation.after(node('p', t('documentsIncomplete'), 'story-secondary'));
         if (busy || incomplete) comparison.panel.insertBefore(node('p', t(busy ? 'loading' : 'incompleteTimeline'),
           'story-secondary'), navigation.nextSibling);
         if (comparison.resize) {
@@ -767,10 +799,11 @@ export function createStoryWorkspace({
       const panel = renderTimeline({ node, button, t, lang, ...projection,
         showMembershipOrigin: timeline?.mode === 'entity',
         busy, incomplete, filters, selected, labelForBook, entryTitle, openEntry, renderFilters, persist,
-        renderQuickEntry: quickEntry.draw,
+        renderQuickEntry: quickEntry.draw, documentLinks, openDocument,
         entryActions(row, _body, entry, included) {
           const canAdd = !entry.missingId && custom.canAdd(entry);
-          const canRemove = Boolean(timeline && included?.manual);
+          // A document's timelines are managed from the document.
+          const canRemove = Boolean(timeline && included?.manual && !entry.document);
           if (!entry.moment && !canAdd && !canRemove) return;
           const title = entryTitle(entry);
           const openActions = async event => {
@@ -807,6 +840,7 @@ export function createStoryWorkspace({
         panel.prepend(node('p', description, projection.unresolved ? 'story-status-tag is-warning' : 'story-secondary'));
       }
       panel.prepend(navigation);
+      if (documentation.incomplete()) navigation.after(node('p', t('documentsIncomplete'), 'story-secondary'));
       panel.addEventListener('scroll', () => {
         if (!panel.isConnected) return;
         scroll.set(panel.dataset.storyView, panel.scrollTop);

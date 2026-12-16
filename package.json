@@ -17,6 +17,9 @@
     "package": "electron-builder --dir --publish never",
     "package:mac": "npm run package -- --mac --arm64"
   },
+  "dependencies": {
+    "markdown-it": "15.0.3"
+  },
   "devDependencies": {
     "electron": "45.7.0",
     "electron-builder": "26.18.0"

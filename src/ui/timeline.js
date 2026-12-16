@@ -1,7 +1,7 @@
 import { entityMentionMatcher } from './occurrences.js';
 import { sceneMoment } from './story-date.js';
 
-export const timelineTypes = ['chapter', 'scene', 'event'];
+export const timelineTypes = ['chapter', 'scene', 'event', 'document'];
 
 export const eventBookIds = (event, manuscript) => [...new Set([
   ...event.bookIds,
@@ -79,7 +79,8 @@ function orderDated(entries) {
     }
   }
 
-  const timeForSort = entry => entry.moment.time ?? anchors.get(entry) ?? '\uffff';
+  // A period leads the day on which it starts.
+  const timeForSort = entry => entry.moment.time ?? (entry.periodEnd ? '' : anchors.get(entry) ?? '\uffff');
   return entries.sort((a, b) => compare(a.moment.date, b.moment.date) ||
     compare(timeForSort(a), timeForSort(b)));
 }

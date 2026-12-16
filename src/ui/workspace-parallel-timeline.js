@@ -1,11 +1,12 @@
 import { displayMoment } from './story-date.js';
 import { chronologyPosition, day, firstMinute, indexedTrack, lastMinute, minuteLabel, seekDate, sharedTimelineMarkers,
   timelineDomain, timelineTicks, timelineViewport, visibleClusters } from './timeline-axis.js';
+import { associationSpan } from './document-chronology.js';
 import { chronologyKey } from './timeline-membership.js';
 
 const svgNS = 'http://www.w3.org/2000/svg';
 
-export function renderParallelTimeline({ node, button, t, lang, choices, state, entriesFor, entryTitle, openEntry, showAge, renderFilters, redraw, persist }) {
+export function renderParallelTimeline({ node, button, t, lang, choices, state, entriesFor, entryTitle, openEntry, showAge, renderFilters, redraw, persist, documentLinks, openDocument }) {
   const panel = node('section', '', 'story-panel parallel-timeline');
   renderFilters(panel);
   const picker = node('details', '', 'parallel-track-picker');
@@ -67,7 +68,10 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
   }
 
   const tracks = selected.map(id => indexedTrack(entriesFor(id).map(entry => ({
-    entry, key: chronologyKey(entry), position: chronologyPosition(entry.moment)
+    entry, key: chronologyKey(entry),
+    // A period spans its dates in a layer of its own, apart from point markers.
+    position: entry.periodEnd ? { ...associationSpan(entry.association), period: true, exact: false }
+      : chronologyPosition(entry.moment)
   }))));
   const fit = timelineDomain(tracks.flatMap(track => track.dated));
   const expandedDomain = minute => {
@@ -118,6 +122,10 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     const strip = node('div', '', 'parallel-strip');
     if (!tracks[i].dated.length) strip.classList.add('is-empty');
     row.append(label, strip);
+    if (tracks[i].dated.some(item => item.position.period)) {
+      row.classList.add('has-periods');
+      row.append(node('div', '', 'parallel-periods'));
+    }
     trackGroup.append(row);
     return strip;
   });
@@ -192,7 +200,8 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
       const row = node('li');
       row.append(button(names.get(selected[i]) + ' · ' + describe(item.entry), () => {
         if (!item.position) { void openEntry(item.entry); return; }
-        const span = Math.min(view.span, 7 * day);
+        const length = item.position.end - item.position.start;
+        const span = item.position.period ? Math.max(7 * day, length * 1.2) : Math.min(view.span, 7 * day);
         const center = (item.position.start + item.position.end) / 2;
         setView(center - span / 2, span);
         showDetails([item]);
@@ -241,20 +250,25 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
   }
 
   function describe(entry) {
-    const moment = entry.moment ? displayMoment(entry.moment, lang()) +
-      (entry.moment.time ? '' : ' · ' + t('dateOnly')) : t('noStoryDate');
+    const moment = entry.periodEnd ? displayMoment(entry.moment, lang()) + ' – ' + displayMoment(entry.periodEnd, lang())
+      : entry.moment ? displayMoment(entry.moment, lang()) + (entry.moment.time ? '' : ' · ' + t('dateOnly'))
+        : t('noStoryDate');
     return [entryTitle(entry), moment, t('timeline_' + entry.kind),
       entry.inherited ? t('inheritedDate') : '', entry.status ? t('reference_' + entry.status) : ''].filter(Boolean).join(' · ');
   }
   function detailRow({ entry }) {
     const row = node('li');
-    if (entry.missingId || (!entry.entity && !entry.bookIds.length)) row.textContent = describe(entry);
+    if (entry.missingId || (!entry.entity && !entry.document && !entry.bookIds.length)) row.textContent = describe(entry);
     else row.append(button(describe(entry), () => { void openEntry(entry); }, 'relation-target'));
     if (entry.moment) {
       const age = button(t('characterAge'), () => showAge(entry.moment.date, 'parallel-chart'), 'section-action parallel-entry-age');
       age.setAttribute('aria-label', t('characterAgeFor', { name: entryTitle(entry) }));
       age.setAttribute('aria-haspopup', 'dialog');
       row.append(age);
+    }
+    for (const item of documentLinks(entry)) {
+      row.append(button('▤ ' + (item.title || t('untitledDocument')), () => { void openDocument(item.id); },
+        'section-action parallel-document-link'));
     }
     return row;
   }
@@ -338,7 +352,8 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
     zoomOut.setAttribute('aria-disabled', String(view.span >= domain.span));
 
     const focus = viewport.contains(document.activeElement) && document.activeElement.dataset.storyFocus;
-    const clusters = tracks.map(track => visibleClusters(track.dated, view, width));
+    const clusters = tracks.map(track => visibleClusters(track.dated.filter(item => !item.position.period), view, width));
+    tracks.forEach((track, i) => drawPeriods(strips[i], track, selected[i], width, x));
     precision.hidden = !clusters.some(markers => markers.some(marker => marker.items.length === 1 && !marker.items[0].position.exact));
     clusters.forEach((markers, i) => {
       const strip = strips[i];
@@ -391,6 +406,44 @@ export function renderParallelTimeline({ node, button, t, lang, choices, state, 
       (viewport.querySelector('[data-story-focus="' + CSS.escape(focus) + '"]') || viewport).focus({ preventScroll: true });
     }
   }
+  // Overlapping periods stack in lanes. A long list continues behind one button.
+  function drawPeriods(strip, track, id, width, x) {
+    const layer = strip.parentElement.querySelector('.parallel-periods');
+    if (!layer) return;
+    const lanes = [];
+    const overflow = [];
+    const bars = [];
+    for (const item of track.dated) {
+      const { start, end, period } = item.position;
+      if (!period || start >= view.start + view.span || end <= view.start) continue;
+      const left = Math.max(0, x(start));
+      const right = Math.min(width, x(end));
+      let lane = lanes.findIndex(edge => edge + 2 <= left);
+      if (lane === -1) lane = lanes.length;
+      if (lane >= 4) {
+        overflow.push(item);
+        continue;
+      }
+      lanes[lane] = Math.max(right, left + 4);
+      const key = 'period:' + id + ':' + item.key;
+      const bar = button(entryTitle(item.entry), () => showDetails([item], key), 'parallel-period');
+      bar.dataset.storyFocus = key;
+      bar.title = describe(item.entry);
+      bar.setAttribute('aria-label', bar.title);
+      Object.assign(bar.style, { left: left + 'px', width: Math.max(4, right - left) + 'px', top: lane * 20 + 'px' });
+      bars.push(bar);
+    }
+    if (overflow.length) {
+      const key = 'periods-more:' + id;
+      const more = button(t('timelineShowMore', { n: overflow.length }), () => showDetails(overflow, key), 'section-action');
+      more.dataset.storyFocus = key;
+      Object.assign(more.style, { position: 'absolute', left: '4px', top: lanes.length * 20 + 'px' });
+      bars.push(more);
+    }
+    layer.replaceChildren(...bars);
+    layer.style.height = (lanes.length + (overflow.length ? 1 : 0)) * 20 + 'px';
+  }
+
   if (hasDates) requestAnimationFrame(() => {
     if (!viewport.isConnected) return;
     drawAxis();

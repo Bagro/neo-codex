@@ -87,7 +87,7 @@ Native macOS regression verification for Part 5 and Windows verification remain 
 
 ## Phase 10 · Documentation
 
-**Next development phase.** An [architecture and implementation proposal](phase-10-plan.md) awaits owner approval. Implementation has yet to begin. The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
+**Implemented, awaiting owner evaluation and independent review.** The owner approved the [implementation plan](phase-10-plan.md) with amendments. [Verification](phase-10-verification.md) The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
 
 - A searchable list of Codex-wide documents, each with a title, Markdown content and automatic saving.
 - Optional book associations that indicate where the information is used. Authors manage these associations from the document. New documents and newly added books never create associations automatically.
@@ -99,7 +99,7 @@ A nine-book series can consist of three trilogies written in reverse chronologic
 
 ## Phase 11 · Fictional Calendars and Alternative Time Reckoning
 
-Detailed scope will follow concrete author needs.
+Detailed scope will follow concrete author needs. Considerations recorded during Phase 10: year-only dates, approximate historical dates, open-ended periods, dates before year 1, and fictional calendars or alternative time reckoning.
 
 ## Phase 12 · Markdown Export
 

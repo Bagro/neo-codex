@@ -230,7 +230,7 @@ export async function checkPhase3({ evaluate, until, click, clickAria, menu, set
   await setLanguage('sv');
   await until("document.documentElement.lang === 'sv' && document.querySelector('.story-panel h2')?.textContent === 'Tidslinje'");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
-    ['Karaktärer', 'Platser', 'Objekt', 'Händelser', 'Relationer', 'Tidslinje', 'Böcker']);
+    ['Karaktärer', 'Platser', 'Objekt', 'Händelser', 'Relationer', 'Tidslinje', 'Dokumentation', 'Böcker']);
   assert.match(await evaluate("document.querySelector('.story-panel').textContent"), /Odaterade/u);
 }
 

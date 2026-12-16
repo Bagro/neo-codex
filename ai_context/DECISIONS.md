@@ -64,6 +64,7 @@
 - The owner authorized correcting manual obstacle routing so connectors use a viable passage with the required clearance around unrelated cards. Physically obstructed or overlapping layouts may require a straight fallback. [Correction and verification](../docs/phase-9.1-verification.md#manual-obstacle-routing-correction)
 - The owner completed evaluation and formally accepted Phase 9.1, including Part 5 and its documented routing and performance limitations. Independent technical approval of `141a67c` was recorded in `985120a`, and native CachyOS verification passed. The owner deferred the separate visual and interaction review and removed it from the closure requirements. Native macOS regression verification for Part 5 and Windows verification remain outstanding and non-blocking. [Formal closure](../docs/phase-9.1-verification.md#formal-closure)
 - The owner adopted ongoing maintenance for platform-specific regression verification. Development phases may close with platform checks outstanding. [Workflow](WORKFLOWS.md)
+- The owner approved the Phase 10 plan in `198b51b` with amendments and authorized implementation: Edit, Preview and Split modes with a safe Markdown renderer (a small established dependency is permitted), explicit custom timeline membership for document dates and periods, full-date periods, permanent deletion, untitled documents and a five second maximum autosave interval. Flexible historical dating and calendars are Phase 11 considerations. [Approved plan](../docs/phase-10-plan.md#owner-approval-and-amendments)
 
 ## Deferred
 
@@ -73,5 +74,4 @@
 
 ## Pending owner decisions
 
-- Phase 10 proposal (**not approved**): storage format, Markdown preview, documents on custom timelines, period semantics, entity filtering, deletion and untitled documents. [Proposal](../docs/phase-10-plan.md#decisions-for-the-owner)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

@@ -17,12 +17,15 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'relationship-map-elements.js', 'relationship-overview-layout.js', 'relationship-overview-routing.js', 'workspace-relationship-overview.js',
   'relationship-overview-corridors.js',
   'timeline-membership.js', 'timeline-axis.js', 'workspace-custom-timelines.js', 'workspace-quick-entry.js', 'workspace-parallel-timeline.js',
-  'parallel-timeline.css', 'workspace-character-age.js', 'locales/en.json', 'locales/sv.json']);
+  'parallel-timeline.css', 'workspace-character-age.js', 'documentation.css', 'document-chronology.js', 'markdown.js',
+  'workspace-documents.js', 'markdown-it.js', 'locales/en.json', 'locales/sv.json']);
+// The one third-party module served to the renderer: the pinned, self-contained markdown-it build.
+const vendored = { 'markdown-it.js': fileURLToPath(new URL('../../node_modules/markdown-it/dist/browser/markdown-it.esm.min.mjs', import.meta.url)) };
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
   '.json': 'application/json', '.woff2': 'font/woff2', '.ttf': 'font/ttf' };
 const publicErrors = new Set(['conflict', 'missing', 'overlap', 'newer', 'invalidSource', 'timeout', 'nonempty',
   'bindingBlocked', 'bindingOccupied', 'settingsRecovery', 'hardLinksUnsupported', 'recordReference', 'bookMembership',
-  'imageInvalid', 'imageAnimated', 'imageTooLarge', 'imageEncodedTooLarge', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
+  'documentTooLarge', 'imageInvalid', 'imageAnimated', 'imageTooLarge', 'imageEncodedTooLarge', 'migrationRequired', 'migrationBlocked', 'migrationAssignment', 'migrationBoundary', 'migrationEntityBooks',
   'layoutBusy', 'layoutChanged', 'layoutConflict', 'layoutRecovery', 'layoutUnreadable', 'layoutWrite', 'migrationManuscriptBook', 'migrationRelationship', 'migrationChanged', 'migrationRecovery']);
 const testing = !app.isPackaged && process.env.NEO_CODEX_DESKTOP_TEST === '1';
 const icon = fileURLToPath(new URL('../assets/icon.png', import.meta.url));
@@ -94,7 +97,7 @@ async function start() {
     const name = url.pathname.slice(1);
     const font = /^fonts\/[a-z0-9-]+\.(woff2|ttf)$/.test(name);
     if (url.host !== 'app' || (!exposed.has(name) && !font)) return new Response(null, { status: 404 });
-    const data = await readFile(path.join(ui, name)).catch(error => {
+    const data = await readFile(Object.hasOwn(vendored, name) ? vendored[name] : path.join(ui, name)).catch(error => {
       if (error.code !== 'ENOENT') throw error;
     });
     if (!data) return new Response(null, { status: 404 });
@@ -308,7 +311,7 @@ async function start() {
     activeLanguage = appLanguage;
     setMenu();
   });
-  for (const name of ['records', 'boundBook', 'boundChapter',
+  for (const name of ['records', 'documents', 'boundBook', 'boundChapter',
     'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration', 'layoutPreview', 'relationshipLayout']) {
     handle(name, (...args) => run(name, ...args));
   }
@@ -331,7 +334,7 @@ async function start() {
     }
     return result;
   }, true);
-  for (const name of ['relink', 'changeRecord', 'saveEntity', 'addBook', 'removeBook', 'saveWorkspace', 'changeRelationshipLayout']) {
+  for (const name of ['relink', 'changeDocument', 'changeRecord', 'saveEntity', 'addBook', 'removeBook', 'saveWorkspace', 'changeRelationshipLayout']) {
     handle(name, (...args) => run(name, ...args), true);
   }
   handle('managedImage', async (libraryId, codexId, entityId, imageId) => {

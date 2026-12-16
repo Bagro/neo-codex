@@ -2,6 +2,7 @@ import { createRelationshipOverview } from './workspace-relationship-overview.js
 import { createRelationships } from './workspace-relationships.js';
 import { openRelationshipMap } from './relationship-map.js';
 import { mainTimeline, timelineFields } from './timeline-membership.js';
+import { createDocumentation } from './workspace-documents.js';
 import { createStoryWorkspace } from './workspace-story.js';
 import { displayDate, displayMoment, isStoryDate, isStoryMoment } from './story-date.js';
 import { storyDateFields } from './story-date-fields.js';
@@ -88,7 +89,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   function persist() {
     rememberView();
     const next = { activeView: type, entities: entityViews, timeline: story.timelinePreferences(),
-      relationships: overview.preferences() };
+      relationships: overview.preferences(), documentation: documentation.preferences() };
     const serialized = JSON.stringify(next);
     if (serialized === lastSaved) return preferenceWrite;
     lastSaved = serialized;
@@ -133,6 +134,8 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     draft = search = undefined;
     relationships.reset();
     validateView();
+    // Documents can change on disk, so reread them when a view that shows them opens.
+    if (['documentation', 'timeline', 'event'].includes(type)) void documentation.load().then(changed => { if (changed) redraw(); });
     story.enterTimeline();
     if (type === 'books') void loadBooks();
   }
@@ -177,7 +180,35 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const title = titleOf({ title: current?.title || binding.lastKnownTitle });
     return current?.online === false || !binding.mapped ? title + ' · ' + t('offline') : title;
   };
+  const documentation = createDocumentation({
+    node, button, selectBox, t, lang, foldText, invoke, codexId: codex.id, catalog: () => catalog, labelForBook,
+    openMenuAt, confirmModal, redraw, persist, setSaveState, saveQueue, preferences: preferences.documentation,
+    isActive: () => type === 'documentation' && isVisible(),
+    openEvent(id) {
+      const event = catalog.entities.find(item => item.id === id);
+      if (event) return openFromDocument(() => pick(event));
+    },
+    showInTimeline(documentId, association) {
+      return openFromDocument(async () => {
+        await changeView('timeline');
+        if (type === 'timeline') story.showDocument(documentId, association);
+      });
+    }
+  });
+
+  async function openFromDocument(open) {
+    if (await documentation.confirmLeave()) await open();
+  }
+
+  async function openDocument(id) {
+    await changeView('documentation');
+    if (type !== 'documentation') return;
+    await documentation.load();
+    if (!await documentation.select(id)) setStatus(t('documentUnavailable'));
+  }
+
   const story = createStoryWorkspace({
+    documentation, openDocument,
     node, button, t, lang, invoke, chapterLabel, foldText, missing, libraryId, codexId: codex.id, catalog: () => catalog,
     inBooks: () => type === 'books', labelForBook: id => {
       const binding = catalog.books.find(item => item.id === id);
@@ -324,6 +355,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     }
     const restoreEntryFocus = document.activeElement?.closest('.entry-feedback');
     const loaded = await saveQueue.run(() => loadCatalog());
+    if (loaded) await documentation.load();
     if (loaded && type === 'books' && !bookLoading && !bookShelf && !bookError) void loadBooks();
     redraw();
     if (restoreEntryFocus) focusAfterFeedback();
@@ -534,7 +566,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   }
 
   function needsLeaveCheck() {
-    return Boolean(story.hasUnsavedQuickEntry?.()) || hasUnsavedEntityDraft();
+    return Boolean(story.hasUnsavedQuickEntry?.()) || hasUnsavedEntityDraft() || documentation.hasUnsaved();
   }
 
   function ensureCanLeave() {
@@ -547,6 +579,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     persist();
     await saveQueue.idle();
     if (story.hasUnsavedQuickEntry?.() && !(await story.confirmLeaveQuickEntry())) return false;
+    if (!(await documentation.confirmLeave())) return false;
     const target = draft;
     while (draft === target && target?.id && target.dirty && !target.conflict && !loadError) {
       if (!await flushEntitySave()) break;
@@ -723,6 +756,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   function changeView(nextType) {
     if (writing) return;
     if (nextType === type && type !== 'timeline' && type !== 'books') return;
+    if (nextType === type && type === 'documentation') return;
     const proceed = () => {
       if (type === 'books' && nextType !== 'books' && picker) {
         ++bookRequest;
@@ -1652,6 +1686,15 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     if (entity && draft.id) {
       panel.append(relationships.render(entity), associatedBooksSection());
       if (type === 'event') panel.append(story.eventSection(draft));
+      if (type === 'event' && draft.id) {
+        const linked = documentation.forEvent(draft.id);
+        if (linked.length) {
+          const section = node('section', '', 'entry-section event-documents');
+          section.append(node('h3', t('documentation')), ...linked.map(item => button(
+            item.title || t('untitledDocument'), () => { void openDocument(item.id); }, 'relation-target')));
+          panel.append(section);
+        }
+      }
       if (entity.type !== 'event') {
         occurrencesEl = node('section', '', 'entry-section mentions-section');
         panel.append(occurrencesEl);
@@ -1667,6 +1710,7 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   function draw(container) {
     relationshipMap?.refresh();
     overview.capture();
+    documentation.capture();
     captureScroll.forEach(capture => capture());
     captureScroll = [];
     const previousStory = story.remember(container);
@@ -1697,9 +1741,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
     const tabs = node('div', '', 'codex-tabs');
     tabs.setAttribute('role', 'tablist');
     tabs.setAttribute('aria-label', t('codexWorkspace'));
-    const kinds = [...Object.keys(newRecordLabels), 'relationships', 'timeline', 'books'];
+    const kinds = [...Object.keys(newRecordLabels), 'relationships', 'timeline', 'documentation', 'books'];
     for (const kind of kinds) {
-      const tab = button(t(['relationships', 'timeline', 'books'].includes(kind) ? kind : kind + 's'), async () => {
+      const tab = button(t(['relationships', 'timeline', 'documentation', 'books'].includes(kind) ? kind : kind + 's'), async () => {
         await changeView(kind);
         if (type === kind) document.getElementById(tab.id)?.focus();
       }, 'codex-tab');
@@ -1789,6 +1833,10 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
       const panel = story.draw();
       tabPanel.append(panel);
       story.restore(panel, previousStory);
+      return;
+    }
+    if (type === 'documentation') {
+      documentation.draw(tabPanel);
       return;
     }
     if (type === 'books') {

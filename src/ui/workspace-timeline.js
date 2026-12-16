@@ -1,5 +1,6 @@
-import { displayDate } from './story-date.js';
+import { displayDate, displayMoment } from './story-date.js';
 import { timelineTypes } from './timeline.js';
+import { chronologyKey } from './timeline-membership.js';
 
 export function storySelect(node, label, options, value, change) {
   const field = node('label', '', 'story-select');
@@ -73,7 +74,7 @@ function filterMenu({ node, button, t, lang, id, label, options, chosen, changed
   return menu;
 }
 
-export function timelineFilterControls({ node, button, t, lang, panel, catalog, filters, labelForBook, changed }) {
+export function timelineFilterControls({ node, button, t, lang, panel, catalog, filters, labelForBook, hasDocuments, changed }) {
   const controls = node('div', '', 'story-filters');
   controls.setAttribute('role', 'group');
   controls.setAttribute('aria-label', t('timelineFilters'));
@@ -81,7 +82,8 @@ export function timelineFilterControls({ node, button, t, lang, panel, catalog, 
   const known = new Set(catalog.books.map(book => book.id));
   const dimensions = [
     ['books', t('associatedBooks'), [...known].map(id => [id, labelForBook(id)]), filters.bookIds],
-    ['kinds', t('entryType'), timelineTypes.map(kind => [kind, t('timeline_' + kind)]), filters.kinds]
+    ['kinds', t('entryType'), timelineTypes.filter(kind => kind !== 'document' || hasDocuments || filters.kinds.has(kind))
+      .map(kind => [kind, t('timeline_' + kind)]), filters.kinds]
   ];
   for (const type of ['character', 'location', 'object']) {
     const options = catalog.entities.filter(entity => entity.type === type)
@@ -118,7 +120,8 @@ export function timelineFilterControls({ node, button, t, lang, panel, catalog, 
 
 export function renderTimeline({
   node, button, t, lang, dated, undated, membership, showMembershipOrigin = false, busy, incomplete,
-  filters, selected, labelForBook, entryTitle, openEntry, entryActions, renderQuickEntry, renderFilters, persist
+  filters, selected, labelForBook, entryTitle, openEntry, entryActions, renderQuickEntry, renderFilters, persist,
+  documentLinks, openDocument
 }) {
   const panel = node('section', '', 'story-panel');
   const resetFilters = renderFilters(panel);
@@ -140,16 +143,19 @@ export function renderTimeline({
     }
     const body = node('div', '', 'story-entry-body');
     const title = entryTitle(entry);
-    if (entry.missingId || (!entry.entity && !entry.bookIds.length)) {
+    if (entry.missingId || (!entry.entity && !entry.document && !entry.bookIds.length)) {
       body.append(node('span', title, 'story-entry-title'));
     } else {
-      body.append(button(title, () => { void openEntry(entry); }, 'relation-target story-entry-title'));
+      const open = button(title, () => { void openEntry(entry); }, 'relation-target story-entry-title');
+      open.dataset.storyFocus = 'entry:' + chronologyKey(entry);
+      body.append(open);
     }
     const metaRow = node('div', '', 'story-entry-meta');
     const kindTag = node('span', t('timeline_' + entry.kind), 'story-kind-tag');
     kindTag.dataset.kind = entry.kind;
     metaRow.append(kindTag);
     const meta = [...entry.bookIds.map(labelForBook)];
+    if (entry.periodEnd) meta.unshift(displayMoment(entry.moment, lang()) + ' – ' + displayMoment(entry.periodEnd, lang()));
     if (inherited) meta.push(t('inheritedDate'));
     if (record?.sceneTime && !entry.moment) meta.push(t('sceneTimeWithoutDate', { time: record.sceneTime }));
     const included = membership?.get(entry);
@@ -162,6 +168,16 @@ export function renderTimeline({
     if (meta.length) metaRow.append(node('span', meta.join(' · '), 'story-secondary'));
     if (status) metaRow.append(node('span', t('reference_' + status), 'story-status-tag is-warning'));
     body.append(metaRow);
+    const links = documentLinks(entry);
+    if (links.length) {
+      const list = node('div', '', 'story-document-links');
+      for (const item of links) {
+        const link = button('▤ ' + (item.title || t('untitledDocument')), () => { void openDocument(item.id); }, 'relation-target');
+        link.dataset.storyFocus = 'document-link:' + entry.entity.id + ':' + item.id;
+        list.append(link);
+      }
+      body.append(list);
+    }
     row.append(body);
     entryActions(row, body, entry, included);
     return row;

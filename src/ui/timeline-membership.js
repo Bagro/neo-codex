@@ -1,3 +1,4 @@
+import { associationKey } from './document-chronology.js';
 import { entityMentionMatcher } from './occurrences.js';
 
 export const mainTimeline = 'main';
@@ -42,6 +43,7 @@ export function movedTimelineOrder(timelines, id, direction) {
 }
 
 export function chronologyKey(entry) {
+  if (entry.document) return 'document:' + entry.document.id + ':' + associationKey(entry.association);
   if (entry.entity) return entry.kind + ':' + entry.entity.id;
   if (entry.record) return 'manuscript:' + entry.record.id;
   if (entry.chapter) return JSON.stringify([entry.kind, entry.bookIds[0], entry.chapter.chapter.id, entry.scene?.position]);
@@ -55,6 +57,11 @@ export function projectTimeline(timeline, entries, entities) {
   const explicit = new Set(timeline.entryIds);
   const membership = new Map();
   for (const entry of entries) {
+    // Documents join a custom timeline only where their author chose it.
+    if (entry.kind === 'document') {
+      if (entry.association.timelineIds.includes(timeline.id)) membership.set(entry, { manual: true, automatic: false });
+      continue;
+    }
     const id = entry.record?.id || entry.entity?.id;
     const manual = explicit.delete(id);
     const automatic = Boolean(basis && (entry.kind === 'event'

@@ -8,6 +8,7 @@ import { checkPhase3, checkPhase3Moved } from './desktop-phase3.js';
 import { checkPreferences } from './desktop-preferences.js';
 import { checkFinalization } from './desktop-finalization.js';
 import { checkRelationshipOverview } from './desktop-relationship-overview.js';
+import { checkDocumentation } from './desktop-documentation.js';
 import { checkImages } from './desktop-images.js';
 import { checkShutdown } from './desktop-shutdown.js';
 import { checkTimelineRefinements } from './desktop-timeline-refinements.js';
@@ -288,6 +289,11 @@ async function checkInterface(window, evaluate, resize, run, remoteRequests, sou
   }
   if (scenario.startsWith('phase8-')) {
     await checkImages({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setPicker });
+    assert.deepEqual(remoteRequests, []);
+    return;
+  }
+  if (scenario.startsWith('documentation-')) {
+    await checkDocumentation({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, run, window, resize });
     assert.deepEqual(remoteRequests, []);
     return;
   }
@@ -648,7 +654,7 @@ async function checkInterface(window, evaluate, resize, run, remoteRequests, sou
   await click('Characters');
   await until("document.querySelector('.codex-sidebar')");
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.codex-tab')].map(tab => tab.textContent)"),
-    ['Characters', 'Locations', 'Objects', 'Events', 'Relationships', 'Timeline', 'Books']);
+    ['Characters', 'Locations', 'Objects', 'Events', 'Relationships', 'Timeline', 'Documentation', 'Books']);
   assert.equal(await evaluate("Boolean(document.getElementById('manuscript'))"), false);
   assert.equal(await evaluate('Boolean(globalThis.codexExecuted)'), false);
   assert.deepEqual(remoteRequests, []);

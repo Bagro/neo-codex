@@ -4,9 +4,10 @@ import { mainTimeline } from '../ui/timeline-membership.js';
 import { timelineTypes } from '../ui/timeline.js';
 
 const entityTypes = ['character', 'location', 'object', 'event'];
-const views = [...entityTypes, 'relationships', 'timeline', 'books'];
+const views = [...entityTypes, 'relationships', 'timeline', 'documentation', 'books'];
 const values = (items, valid) => Array.isArray(items) ? [...new Set(items.filter(valid))] : [];
 const sectionKey = value => typeof value === 'string' && value.length <= 512;
+const documentModes = ['edit', 'preview', 'split'];
 const timelineId = value => value === mainTimeline || uuid(value);
 const scroll = value => Number.isFinite(value) && value >= 0 ? value : 0;
 
@@ -32,6 +33,7 @@ export function workspacePreferences(input) {
   const timeline = input?.timeline;
   const relationships = input?.relationships;
   const view = relationships?.view;
+  const documentation = input?.documentation;
   return {
     activeView: views.includes(input?.activeView) ? input.activeView : 'character',
     entities,
@@ -42,6 +44,15 @@ export function workspacePreferences(input) {
       showIsolated: relationships?.showIsolated === true,
       ...(view && Number.isFinite(view.zoom) && Number.isFinite(view.x) && Number.isFinite(view.y) ?
         { view: { zoom: Math.min(1.6, Math.max(0.035, view.zoom)), x: view.x, y: view.y } } : {})
+    },
+    documentation: {
+      selected: uuid(documentation?.selected) ? documentation.selected : undefined,
+      query: typeof documentation?.query === 'string' ? documentation.query : '',
+      bookFilter: bindingUuid(documentation?.bookFilter) ? documentation.bookFilter : '',
+      mode: documentModes.includes(documentation?.mode) ? documentation.mode : 'edit',
+      listScroll: scroll(documentation?.listScroll),
+      editorScroll: scroll(documentation?.editorScroll),
+      previewScroll: scroll(documentation?.previewScroll)
     },
     timeline: {
       bookIds: values(timeline?.bookIds, bindingUuid),

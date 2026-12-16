@@ -17,7 +17,7 @@ const custom = path.join(root, 'Existing Codex Library');
 const migrationLibrary = path.join(root, 'Legacy Codex Library');
 const results = [];
 
-async function launch(scenario, localProfile = profile, verify = async () => {}, extraEnv = {}) {
+async function launch(scenario, localProfile = profile, verify = async () => {}, extraEnv = {}, limit = 25000) {
   console.log(`RUN  ${scenario}`);
   const child = spawn(process.env.NEO_CODEX_TEST_ELECTRON || require('electron'),
     [fileURLToPath(new URL('../', import.meta.url)), '--disable-background-networking'], {
@@ -33,7 +33,7 @@ async function launch(scenario, localProfile = profile, verify = async () => {},
       },
       stdio: 'inherit'
     });
-  const timer = setTimeout(() => child.kill('SIGKILL'), 25000);
+  const timer = setTimeout(() => child.kill('SIGKILL'), limit);
   try {
     const { code, signal } = await new Promise((resolve, reject) => {
       child.once('error', reject);
@@ -592,6 +592,46 @@ try {
     assert.deepEqual(await tree(overviewLibrary), timelinesAfter);
   });
 
+  {
+    // Documentation scenarios share one synthetic library and profile.
+    const documentationLibrary = path.join(root, 'Documentation Codex Library');
+    const documentationProfile = path.join(root, 'documentation-profile');
+    const documentationSource = path.join(root, 'Documentation Novels');
+    await fixture(documentationSource);
+    await mkdir(documentationProfile);
+    const documentation = await workspace(documentationProfile, documents, { standalone: true });
+    await documentation('chooseCodex', documentationLibrary);
+    await documentation('language', 'en');
+    const storyCodex = await documentation('changeCodex', null, 'Documentation story', { language: 'en' });
+    await documentation('openStory', storyCodex);
+    await documentation('selectSource', documentationSource);
+    await documentation('availableBooks');
+    await documentation('addBook', 'book-night');
+    const storyRecords = await documentation('records');
+    const author = (collection, fields) =>
+      documentation('changeRecord', storyRecords.libraryId, collection, null, null, fields);
+    const ivo = await author('entities', { name: 'Ivo', type: 'character', aliases: [], description: '', bookIds: [] });
+    const fall = await author('entities', { name: 'Fall of the bridge', type: 'event', aliases: [], description: '',
+      bookIds: [], manuscriptIds: [], moment: { date: '0412-03-05' } });
+    await author('relationships', { entityIds: [ivo, fall], descriptions: {} });
+    await author('timelines', { name: 'World history', mode: 'manual', entryIds: [fall], order: '2' });
+    await author('timelines', { name: 'Ivo', mode: 'entity', entityId: ivo, entryIds: [], order: '4' });
+    const sourceBefore = await tree(documentationSource);
+    const documentationEnv = { NEO_CODEX_TEST_DOCUMENTATION: documentationLibrary };
+    const documentFiles = () => readdir(path.join(documentationLibrary, 'codices', storyCodex, 'documents'));
+    for (const scenario of ['writing', 'preview', 'returning', 'timeline', 'conflicts']) {
+      await launch('documentation-' + scenario, documentationProfile, async () => {
+        assert.deepEqual(await tree(documentationSource), sourceBefore);
+        assert.deepEqual((await documentFiles()).filter(name => !name.endsWith('.md')), []);
+      }, documentationEnv);
+    }
+    await launch('documentation-close', documentationProfile, async () => {
+      const saved = await Promise.all((await documentFiles()).map(name =>
+        readFile(path.join(documentationLibrary, 'codices', storyCodex, 'documents', name), 'utf8')));
+      assert.ok(saved.some(text => text.includes('Saved on close.')));
+    }, documentationEnv);
+    await launch('documentation-long', documentationProfile, undefined, documentationEnv, 60000);
+  }
 
 } finally {
   const passed = results.filter(Boolean).length;

@@ -40,7 +40,7 @@ test('discovery and portable bindings leave a read-only NEO tree unchanged', asy
     await run('inspectCodex');
     await assert.rejects(run('configure', path.join(root, 'unpicked')), { code: 'conflict' });
     const shelf = await run('configure');
-    assert.equal(await fs.readFile(path.join(setup.codex, '.gitattributes'), 'utf8'), '*.json text eol=lf\n');
+    assert.equal(await fs.readFile(path.join(setup.codex, '.gitattributes'), 'utf8'), '*.json text eol=lf\n*.md text eol=lf\n');
     assert.deepEqual(shelf.shelves, [
       { name: 'Sjöar', bookIds: ['book-night'] },
       { name: 'Forest', bookIds: ['book-forest'] },
