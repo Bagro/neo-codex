@@ -444,6 +444,10 @@ async function checkInterface(window, evaluate, run, remoteRequests, source, set
     await evaluate("document.querySelector('.codex-modal .btn-gold').click()");
     await until("document.querySelector('.codex-cover .tile')");
     assert.deepEqual(await readFile(path.join(portable, 'library.before-codices.json')), before);
+    await openAppSettingsModal();
+    assert.ok((await evaluate("[...document.querySelectorAll('.settings-modal .settings-path')].map(p => p.textContent)"))
+      .includes(await realpath(process.env.NEO_CODEX_TEST_PROFILE)));
+    await closeSettingsModal();
     await clickAria('Recovered story');
     await click('Preserved character');
     assert.deepEqual((await run('records')).entities.find(entity => entity.name === 'Preserved character').aliases, ['Original']);

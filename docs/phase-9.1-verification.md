@@ -30,4 +30,25 @@ The desktop upgrade scenario cancels and then confirms both the historical group
 
 Native Windows and CachyOS remain separate checks. The macOS run exercises simulated Windows sharing retries and tests path and link guards in disposable libraries. Manual screen-reader testing and system-initiated shutdown verification remain open from earlier phases. Migration tests inject filesystem failures and check process-interruption states. Device power loss and concurrent synchronization by an external provider remain unverified.
 
-Independent technical review and owner evaluation are pending.
+## Targeted recovery corrections
+
+The independent review of `70411fc` against `e2f9c36` returned **APPROVED WITH MINOR CHANGES** and found no data loss or corruption. The owner requested corrections before migrating the authored library. The correction work used disposable profiles and synthetic libraries throughout.
+
+On the original commit, an injected disk-full failure left schema 2 authoritative. Changing the root `.DS_Store` afterward made the next preview fail with `layoutChanged` (E1). An injected `EBUSY` left schema 3 authoritative and surfaced the raw error. Creating `codices/.DS_Store` then blocked cleanup (E2). Removing the journal made the original preview reject recovery while the flat record was still present (E8). The original conversion trimmed a name, sorted and deduplicated aliases, reduced a duplicated unresolved book ID to one copy, and reordered the endpoints of a version 1 relationship (E3/E4). A disk-full interruption during backup still offered a resumable preview (E10).
+
+The corrected tests cover the following cases.
+
+- Changing regular operating-system metadata at the root and in the destination before and after schema publication. The backup retains captured metadata bytes. Metadata symlinks, hard links and lookalike filenames still block unsafe or unexpected layouts.
+- Abandoning a schema 2 attempt with an incomplete backup and no journal by making a separate working copy. A staged independent edit stays in the preserved tree. The fresh copy begins with the same authoritative logical graph and upgrades normally.
+- Resuming an incomplete backup from schema 2 after disk space is available. The verification marker appears only after the backup passes verification.
+- Resuming schema 3 cleanup without the journal using one matching verified backup. A damaged journal, missing marker, incomplete backup, ambiguous evidence, changed destination or unexpected authored file keeps the remaining flat record in place. The edited or unexpected files are preserved.
+- Exercising four attempts on persistent `EBUSY` and successful cleanup after two transient failures. The persistent failure names the affected file and leaves cleanup pending. The completed retry removes the verified legacy file and the journal.
+- Comparing the complete logical graph and managed WebP SHA-256 hashes, including missing images, unresolved references, deleted Codices and their images. The migration preserves each hand-edited record byte for byte except for inserting missing ownership. An earlier journal's preview counts and names its affected fields, and its backup preserves the original bytes.
+- Finding the backup profile path in desktop Settings, reopening the profile, and checking the adjacent verification marker. Reserved journals and backup markers stay outside the completed portable Git changeset.
+- Exercising schema 3 record publication and recovery through the store, including the owned hard link, stale and independent concurrent edits, malformed record isolation and cross-Codex access. After a fast-forward across the schema upgrade, independent schema 3 records added in separate Codices merge cleanly. The migration and image suites cover book removal and reassociation, image ownership, and cleanup when another record or revision may still own the file. The legacy tests still exercise the historical formats and compatibility paths.
+
+The correction run used macOS arm64, Node 24.14.0 and Electron 45.7.0. `npm test` passed 94 tests. `npm run test:desktop` passed all 32 scenarios. `npm audit` reported 12 moderate development packaging findings, and `npm audit --omit=dev` reported zero vulnerabilities. The dependency manifest and lockfile are unchanged. `git diff --check` passed.
+
+Manual reconciliation is required when the authoritative version is unclear, staged files contain independent work, a prior journal's full fingerprint cannot be reproduced, or no unique verified backup matches the current schema 3 data and remaining flat files. The recovery guide covers these cases and records the Windows path-length and power-loss limitations. Native Windows and CachyOS remain open. The owner's library was outside verification. [Recovery procedures](architecture.md#schema-3-backup-recovery-and-synchronization)
+
+The corrections await targeted independent re-review and owner evaluation.

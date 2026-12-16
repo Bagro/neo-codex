@@ -51,6 +51,8 @@
 
 - The owner authorized Phase 9.1 Part 1 to separate Codex-owned data physically and requested independent review and owner evaluation before proceeding. Schema 3 implements that scope. Its global book registry and membership table preserve a binding through unassigned, inactive and reassigned states. [Architecture](../docs/architecture.md#codex-storage) · [Roadmap](../docs/roadmap.md#phase-91--practical-use-refinements)
 
+- The owner authorized the Phase 9.1 Part 1 migration corrections following the independent review of `70411fc`. Keep the work local and stop for targeted re-review before using the authored library or starting further refinements. [Correction verification](../docs/phase-9.1-verification.md#targeted-recovery-corrections)
+
 ## Deferred
 
 - The remaining four Phase 9.1 refinements await separate implementation authorization. Phase 10 fictional calendars and Phase 11 Markdown export are deferred until concrete author needs arise. [Roadmap](../docs/roadmap.md#future-priorities)

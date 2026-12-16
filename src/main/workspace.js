@@ -106,7 +106,8 @@ export async function workspace(profile, documents, { standalone = false } = {})
   async function overview() {
     const result = { language: settings.language, theme: settings.theme || 'system',
       manuscriptAppearance: settings.manuscriptAppearance || 'follow', recovery,
-      hasCodex: Boolean(settings.codex), codexLocation: settings.codex, stories: [], bindingProblems: [] };
+      hasCodex: Boolean(settings.codex), codexLocation: settings.codex, layoutBackupFolder: profile,
+      stories: [], bindingProblems: [] };
     if (recovery) return result;
     if (!settings.codex) {
       result.suggestedCodex = await suggestedLibrary();
@@ -116,7 +117,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const state = await library.load({ tolerateDirectoryError: true });
     result.bindingProblems = state.problems;
     result.needsMigration = state.data.version === 1 ? 'legacy'
-      : state.data.version === 2 || state.migrationPending ? 'layout' : undefined;
+      : state.data.version === 2 || state.migrationPending || state.layoutMixed ? 'layout' : undefined;
     result.sources = state.data.sources.map(id => {
       const location = source(id);
       const titles = state.bindings
@@ -160,7 +161,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     const library = await store();
     const state = bindings ? await library.load({ tolerateDirectoryError: true }) : await library.loadMetadata();
     const codex = state.data.codices?.[selection.id];
-    if (state.migrationPending || state.data.version !== 3) throw fail('migrationRequired');
+    if (state.migrationPending || state.layoutMixed || state.data.version !== 3) throw fail('migrationRequired');
     if (selection !== currentCodex || state.data.id !== selection.libraryId ||
       !codex || codex.deleted) throw fail('conflict');
     return { library, state, id: selection.id, selection };
@@ -408,7 +409,7 @@ export async function workspace(profile, documents, { standalone = false } = {})
     shelf: () => standalone ? overview() : shelf(),
     openStory: async storyId => {
       const state = await (await store()).load({ tolerateDirectoryError: true });
-      if (state.migrationPending || (standalone && state.data.version !== 3)) throw fail('migrationRequired');
+      if (state.migrationPending || state.layoutMixed || (standalone && state.data.version !== 3)) throw fail('migrationRequired');
       if (typeof storyId !== 'string' || !Object.hasOwn(state.data.codices || {}, storyId) ||
         state.data.codices[storyId].deleted) throw fail('conflict');
       pickerBooks = undefined;

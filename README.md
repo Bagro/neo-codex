@@ -107,7 +107,7 @@ Schema 3 gives each Codex its own folder under `codices/<codex-id>/`. The app sh
 
 For a schema 1 library, first use the grouping screen to assign books and records to one or more Codices. Keep linked records together. After confirming the grouping, review the separate schema 3 preview.
 
-If interrupted, return to the same library and profile and choose **Resume migration**. Keep the source, backup and journal if recovery reports a conflict. After a successful migration, commit the finished layout together and update the app on your other machines before opening the synchronized library. Older apps cannot read schema 3. Restoring a complete schema 2 backup into a separate folder lets you use an older app with the pre-upgrade data. [Backup, recovery and synchronization](docs/architecture.md#schema-3-backup-recovery-and-synchronization)
+If interrupted, return to the same library and profile and review **Resume migration**. The recovery guide covers safely abandoning a schema 2 attempt and finishing schema 3 cleanup if the journal is missing. To find the backup after restarting, open Application Settings and look under **Libraries** for the local migration backup folder. After a successful migration, commit the finished layout together and update the app on your other machines before opening the synchronized library. [Backup, recovery and synchronization](docs/architecture.md#schema-3-backup-recovery-and-synchronization)
 
 ### Phase 3 owner evaluation
 

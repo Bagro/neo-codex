@@ -9,7 +9,7 @@ export { libraryBytes } from './codices.js';
 import { ensureDirectory, replace, revision, sameBytes, sameEntry, snapshot, temporaryPrefix } from './portable-files.js';
 export { replace, snapshot } from './portable-files.js';
 
-import { layoutIgnore, layoutJournal, layoutMigration } from './layout-migration.js';
+import { layoutIgnore, layoutJournal, layoutMigration, layoutResidue } from './layout-migration.js';
 import { inspectImage, storedBytes } from './image-format.js';
 import { bindingUuid, collections, parseVersioned, readRecord, recordData, uuid, validateReferences } from './records.js';
 
@@ -137,7 +137,13 @@ export async function openStore(location, exclusions, { create = true, link = fs
       data.legacy = {};
       for (const id of (await directoryNames(['codices'], problems)).sort()) {
         if (!uuid(id)) {
-          problems.push({ file: 'codices/' + id, kind: 'malformed' });
+          try {
+            if (!await layoutResidue(root, ['codices'], id)) {
+              problems.push({ file: 'codices/' + id, kind: 'malformed' });
+            }
+          } catch (error) {
+            problems.push({ file: 'codices/' + id, kind: diagnostic(error) });
+          }
           continue;
         }
         const parts = codexParts(id);
@@ -159,7 +165,15 @@ export async function openStore(location, exclusions, { create = true, link = fs
           if (!legacyDirectories.has(name.toLowerCase())) continue;
           const previousProblems = problems.length;
           const names = await directoryNames([name], problems);
-          if (names.some(file => /\.(?:json|webp)$/iu.test(file))) {
+          let mixed = name !== name.toLowerCase();
+          for (const file of names) {
+            try {
+              if (!await layoutResidue(root, [name], file, true)) mixed = true;
+            } catch (error) {
+              problems.push({ file: name + '/' + file, kind: diagnostic(error) });
+            }
+          }
+          if (mixed) {
             problems.push({ file: name, kind: 'recordLayout' });
           }
           layoutMixed ||= problems.length > previousProblems;

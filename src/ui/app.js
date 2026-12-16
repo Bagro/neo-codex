@@ -507,29 +507,40 @@ async function renderMigration(panel) {
 }
 
 async function renderLayoutMigration(panel) {
-  panel.append(node('h1', t('layoutHeading')), node('p', t('layoutIntro')));
+  const heading = node('h1', t('layoutHeading'));
+  const intro = node('p', t('layoutIntro'));
+  panel.append(heading, intro);
   const feedback = node('p', '', 'story-form-error');
   feedback.setAttribute('role', 'alert');
   const data = await invoke('layoutPreview').catch(error => {
-    feedback.textContent = t(error.message);
+    feedback.textContent = t(error.message, error.details);
   });
   if (!panel.isConnected) return;
   if (!data) {
-    panel.append(feedback);
+    panel.append(feedback, node('p', t('layoutRecoveryGuide')));
     return;
+  }
+  if (data.committed) {
+    heading.textContent = t('layoutCleanupHeading');
+    intro.textContent = t('layoutCleanupIntro');
   }
   showProblems(panel, data.problems);
   if (data.problems.length) {
-    panel.append(node('p', t('migrationBlocked')));
+    panel.append(node('p', t('layoutRecoveryGuide')));
     return;
   }
   panel.append(node('p', t('layoutCodices', data)), node('p', t('layoutBooks', data)),
     node('p', t('layoutRecords', { ...data.records, images: data.images })),
-    node('p', t('layoutUnresolved', data)), node('p', t(data.resuming ? 'layoutBackup' : 'layoutBackupFolder')),
+    node('p', t('layoutUnresolved', data)), node('p', t(data.verified ? 'layoutBackup' :
+      data.resuming ? 'layoutPendingBackup' : 'layoutBackupFolder')),
     node('p', data.backup, 'location'));
+  if (data.normalizedRecords) panel.append(node('p', t('layoutNormalized', { count: data.normalizedRecords,
+    fields: Object.entries(data.normalizedFields).map(([field, count]) => field + ' (' + count + ')').join(', ') })));
+  if (data.resuming) panel.append(node('p', t('layoutRecoveryGuide')));
   const action = data.resuming ? 'layoutResume' : 'migrateAction';
   const submit = button(t(action), async () => {
-    if (working || closing || !await confirm({ title: t(action), message: t('layoutConfirm'), confirmLabel: t(action) })) return;
+    if (working || closing || !await confirm({ title: t(action),
+      message: t(data.committed ? 'layoutCleanupConfirm' : 'layoutConfirm'), confirmLabel: t(action) })) return;
     if (working || closing || !panel.isConnected) return;
     working = 'layout-migration';
     submit.disabled = true;
@@ -796,6 +807,10 @@ function openAppSettings() {
       codexHead.append(chooseCodexBtn);
       codexCard.append(codexHead, node('p', shelf?.hasCodex ? shelf.codexLocation : tApp('noCodexLibrary'), 'settings-path'));
       libraries.append(codexCard);
+      if (shelf?.hasCodex && shelf.layoutBackupFolder) {
+        libraries.append(node('p', tApp('layoutBackupLocation'), 'settings-note'),
+          node('p', shelf.layoutBackupFolder, 'settings-path'));
+      }
 
       if (shelf?.hasCodex && !shelf.needsMigration) {
         const neoHead = node('div', '', 'settings-library-head');

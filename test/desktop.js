@@ -323,7 +323,9 @@ try {
   const record = path.join(migrationLibrary, 'entities', id + '.json');
   const bytes = await readFile(record);
   await launch('migration', migrating, async () => {
-    const backup = (await readdir(migrating)).find(name => name.startsWith('neo-codex-layout-backup-'));
+    const backups = await readdir(migrating);
+    const backup = backups.find(name => name.startsWith('neo-codex-layout-backup-') && !name.endsWith('.json'));
+    assert.ok(backups.includes(backup + '.verified.json'));
     assert.deepEqual(await readFile(path.join(migrating, backup, 'entities', id + '.json')), bytes);
     const [codexId] = await readdir(path.join(migrationLibrary, 'codices'));
     const moved = JSON.parse(await readFile(path.join(migrationLibrary, 'codices', codexId, 'entities', id + '.json')));
