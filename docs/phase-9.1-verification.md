@@ -196,3 +196,7 @@ Regenerate these two captures by setting `NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS` t
 - Labels can still compete in congested areas and may move away from the nominal 10 px endpoint gap. Hover highlights the relationship and reveals its full description. Very tall layers can extend beyond the viewport at minimum zoom.
 - Opening and releasing a drag run full routing. Moving a very high-degree hub can consume a frame at 60 Hz before paint. The reported benchmarks cover up to 300 entities and 699 edges.
 - Native macOS and Windows, manual screen-reader testing, and the separate visual and interaction review remain open for Part 5. The existing macOS reliability acceptance predates these changes.
+
+### Independent technical review
+
+The independent review of `95b1daf` returned **CHANGES REQUIRED**. A saved card position can hang the renderer. The increase in dense-graph crossings was judged an acceptable trade-off. [Review and findings](phase-9.1-part5-review.md)

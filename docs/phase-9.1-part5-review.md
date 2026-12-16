@@ -1,0 +1,111 @@
+# Phase 9.1 Part 5 independent technical review
+
+Reviewed commit `95b1daf` against `48d7e45`. **Verdict: CHANGES REQUIRED.**
+
+One defect (F1) freezes the Relationships view after an ordinary card drag, and the freeze returns on every reopen. The rest of the feature held up: storage, scope and revision handling are sound, and the added crossings are an acceptable trade-off. The visual and interaction review is deferred by the owner and was not part of this review. No application code or tests were changed. [Implementation verification](phase-9.1-verification.md#part-5-relationship-overview) · [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture](architecture.md#portable-relationship-layout)
+
+## Verification run
+
+Native CachyOS x86-64 (kernel 7.3.9) under Wayland, Node 26.15.0, Electron 45.7.0, synthetic data only.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 98 passed, 1 macOS-specific test skipped |
+| `npm run test:desktop` | Exit 0. The overview and relaunch scenarios passed with the rest of the suite |
+| Overview and entity-centered benchmarks (part of the desktop run) | Counts match the reported table, including 1,370 crossings and zero edge–card intersections. Dense open median 98 ms (reported 102), high-degree preview 14.9 ms (reported 14.8) |
+| `npm audit` / `npm audit --omit=dev` | 12 moderate development-only findings / zero |
+| `git diff --check 48d7e45..95b1daf` | Passed |
+
+Additional probes ran from a scratch directory against the committed modules with temporary libraries. They are not committed.
+
+## Findings
+
+### F1. A saved card position can hang the renderer (High, confirmed, required)
+
+[`relationship-overview-layout.js:146-153`](../src/ui/relationship-overview-layout.js#L146-L153)
+
+The loop that moves an automatic card below a manually placed one sets `card.y = bottom + card.h / 2` and then retests `y - h / 2` against `bottom`. With fractional values, `(bottom + h / 2) - h / 2` can round to slightly less than `bottom`. The overlap area stays positive, `y` is assigned the same value again, and the loop never ends. The store rounds coordinates to one decimal place, so fractional values are normal.
+
+**Reproduction.** Two unlinked 160 × 56 cards get automatic centers (110, 58) and (110, 228). Save the first card at (110, 209.4) through `changeRelationshipLayout`, read it back, and pass it to `layoutRelationshipOverview`. The call did not return within 10 s.
+
+**Frequency.** In 20,000 simulated single-card drops that overlapped one automatic slot, 1.2–1.5% did not terminate, for each of four card heights.
+
+**Effect**, from the code path (reproduced through the store and layout modules, not by dragging in the running app):
+
+- The position is written before the relayout ([`workspace-relationship-overview.js:63-65`](../src/ui/workspace-relationship-overview.js#L63-L65)), so the bad value is already saved when the window freezes.
+- Each later visit to Relationships runs the same layout. **Reset layout** cannot be reached. Recovery means editing or deleting `relationship-layout.json` by hand.
+- The file is portable, so Git carries the freeze to other machines. Positions saved without a freeze can also trigger it elsewhere, because card sizes, and therefore automatic slots, depend on fonts, language and content.
+- Orderly close asks the renderer about drafts, so a hung renderer can leave the close pending ([Phase 7 limits](phase-7-verification.md#limits-and-open-checks)).
+
+**Correction.** Make each iteration strictly clear the boxes it collided with. `card.y = Math.ceil(bottom) + card.h / 2` had no rounding failures in a sweep of fractional bottoms with integer card heights. Add a unit test with the reproduction above and a sweep of fractional pinned positions.
+
+### F2. Unrelated connectors can share one line (Medium, confirmed, recommended)
+
+[`relationship-overview-routing.js:147-148`](../src/ui/relationship-overview-routing.js#L147-L148), [`:164-184`](../src/ui/relationship-overview-routing.js#L164-L184)
+
+The outside-lane search gives every route on the same side of a column the same coordinate, and `intersects` counts only proper crossings, so collinear runs cost nothing.
+
+**Reproduction.** Four 160 × 52 cards in one column at y = 0, 120, 240 and 360, with links A–C and B–D. Both routes run along x = 89 and coincide from y = 120 to 240. It reads as one connector from A to D. Hover still highlights each relationship separately.
+
+**Correction.** Offset lanes that are already occupied, or add a cost for collinear overlap with unrelated routes. If the owner accepts this instead, record it with the other limitations.
+
+The old layout did this far more often in the dense case (see below), so this is not a regression in overall clarity.
+
+### F3. A cancelled drag turns off fit-to-window (Low, confirmed by code reading)
+
+[`workspace-relationship-overview.js:502`](../src/ui/workspace-relationship-overview.js#L502)
+
+`cancelCardDrag` calls `restoreView`, which sets `fitted = false`. After Escape or `pointercancel` from a fitted view, resizing the window no longer refits until **Reset view**. Remember `fitted` when the drag starts and call `fit()` on cancel if it was set.
+
+### F4. Documented limitations are narrower than observed (Low, confirmed)
+
+[`architecture.md:231`](architecture.md#portable-relationship-layout), [`phase-9.1-verification.md:195`](phase-9.1-verification.md#limits-and-open-checks)
+
+- The text ties routes through cards to overlapping or surrounded manual cards. With jittered grid positions and **no** overlaps, random links crossed unrelated cards in 0 of 45 routes (30 cards), 6 of 160 (100) and 83 of 450 (300). Random long links are harsher than typical authored graphs, but overlap is not required.
+- One line per entity does not guarantee a clean merge. In a disposable repository, moves of two adjacent entries conflicted, as did two branches that each created the file. Non-adjacent moves merged. Conflict markers leave the file intact, show "Saved layout is unavailable" and disable reset.
+
+State both in the limitations.
+
+### F5. Test gaps (Low)
+
+- No unit test uses fractional manual positions that collide with automatic slots, which is why F1 passed.
+- No test cancels a card drag with Escape or `pointercancel`. The desktop Escape check covers the filter menu.
+- The storage test covers malformed and linked layout files, but not a newer file version.
+
+## Crossings: 900 to 1,370
+
+**Acceptable trade-off, not a defect.** A script reimplemented the dense fixture with approximate card sizes, so its figures are comparable with each other but not with the benchmark table.
+
+| Variant (300 entities, 699 links) | Proper crossings | Unrelated pairs sharing a line | Links through cards |
+| --- | ---: | ---: | ---: |
+| Previous layout and curves | 882 | 1,109 | not comparable |
+| New placement, straight lines | 1,069 | 124 | 142 |
+| New placement, routed | 1,300 | 414 | 0 |
+| Routed, no crossing cost | 1,499 | 419 | 0 |
+| Routed, crossing cost 1,000 | 1,217 | 581 | 0 |
+
+- About 190 of the added crossings come from the new ordering and placement, which also sharply reduces stacked lines. Stacked lines are invisible to the crossing count, so the old figure understated the old clutter.
+- About 230 come from going around cards.
+- The crossing cost works (1,499 to 1,300). Raising it trades crossings for more shared lines and longer routes, so the current value is reasonable.
+- The 100-entity fixtures show no meaningful change in crossings.
+
+A better ordering pass could lower the count. It is not needed for this phase.
+
+## Checked without findings
+
+- **Determinism.** Same input gives the same layout. A drag preview reroutes incrementally, so the full layout on release can differ from the preview. That follows from the design.
+- **Label semantics.** Each description sits at the endpoint it describes, on that endpoint's half of the route, in both directions.
+- **Storage.** Main-process scope checks, entity ownership, revision conflicts, failed writes, symlink refusal and atomic publication behave as documented. Reset writes an empty map and leaves authored records unchanged.
+- **Deleted and stale references.** Stale positions stay inert until reset, and a deleted entity cannot be moved.
+- **Filtering and new entities.** Manual positions are preserved. Automatic cards may repack around them.
+- **Backward compatibility.** The `48d7e45` store read and wrote a library containing the layout file, reported no problems and left the positions intact.
+
+## Theoretical risks and optional improvements
+
+- **Very high-degree hubs.** A synthetic hub preview took about 29, 102 and 400 ms per frame at 99, 199 and 399 links (approximate card sizes, routing and labels only). The reported limit of 300 entities is honest. Skipping label placement during preview for large hubs would be a small improvement if real use needs it.
+- **Drop cost.** Each drop reads every record in the Codex to validate one ID. Not measured on large libraries.
+- **Unavailable layout.** The message names no file. Naming `relationship-layout.json` would help recovery from a merge conflict.
+
+## Before approval
+
+Fix F1 with its test, then run a targeted re-review. F2 to F5 can be fixed alongside or accepted by the owner.
