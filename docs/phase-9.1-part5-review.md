@@ -138,7 +138,7 @@ Use five 160 × 52 cards with these graph-space centers and one unlabeled relati
 | D | 198 | 107 |
 | E | 382 | 191 |
 
-Both `95b1daf` and `b96624e` return a two-point connector from about `(290, 176)` to `(877, 183)` through E. The cards are disjoint. A detour through `(130, 175)`, `(100, 175)`, `(100, 70)`, `(957, 70)` and `(957, 158)` was checked against the router's 9-unit padding on every unrelated card. It clears them all. The bounded corner search can miss this corridor and the final straight fallback crosses E. [Router fallback](../src/ui/relationship-overview-routing.js#L207-L215)
+Both `95b1daf` and `b96624e` return a two-point connector from about `(290, 176)` to `(877, 183)` through E. The cards are disjoint. A detour through `(130, 175)`, `(100, 175)`, `(100, 70)`, `(957, 70)` and `(957, 158)` was checked against the router's 9-unit padding on every unrelated card. It clears them all. The bounded corner search can miss this corridor and the final straight fallback crosses E.
 
 Handle this sparse case and verify clearance on a fixed manual-layout reproduction. Dense or severely obstructed layouts can still warrant a bounded routing limit. Global crossing minimization and exhaustive path search are outside this review.
 
@@ -177,3 +177,5 @@ A separate routing-only stress probe used jittered manual grids with random long
 | 300 / 450 | 1,001.3 / 1,017.6 | 173 |
 
 Part 5 remains open for owner evaluation and native macOS regression verification.
+
+The subsequent corridor-routing correction is recorded in the verification report and awaits a focused independent re-review. The findings and verdict above apply to `b96624e`. [Correction and comparison](phase-9.1-verification.md#manual-obstacle-routing-correction)

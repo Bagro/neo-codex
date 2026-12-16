@@ -137,11 +137,11 @@ Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, f
 
 ## Part 5 Relationship Overview
 
-The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The implementation is held for owner evaluation, a separate visual and interaction review, and subsequent independent technical review. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview)
+The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The latest correction awaits focused independent re-review. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Correction results](#manual-obstacle-routing-correction)
 
 ### Approach
 
-The previous overview used breadth-first columns and curves for parallel links. The curves and straight connectors ignored unrelated cards. A force-directed layout would replace stable column and component placement and require ongoing iterations. A full grid search would give more routing choices but make viewport updates depend on the explored grid size. The implementation keeps the component placement, refines the ordering passes, and uses short port-to-port connectors and outside lanes with a bounded corner search. During a card drag, only incident or newly obstructed routes and displaced labels need new geometry. The overview keeps native HTML and SVG and adds no dependencies. The entity-centered map retains its Phase 5 geometry.
+The previous overview used breadth-first columns and curves for parallel links. The curves and straight connectors ignored unrelated cards. Part 5 keeps the component placement, refines the ordering passes, and uses short port-to-port connectors and outside lanes. The initial implementation used a bounded corner search for blocked routes. The manual obstacle-routing correction replaces that search with a graph of clear passages. The overview keeps native HTML and SVG and adds no dependencies. The entity-centered map retains its Phase 5 geometry. [Current routing behavior](#manual-obstacle-routing-correction)
 
 One sparse, versioned file per Codex keeps position edits separate from the authored records and allows an atomic reset. Each stable entity ID gets one coordinate line. Individual files would isolate concurrent moves more completely, at the cost of a multi-file reset and its recovery rules. A conflict preserves the latest file and reloads its positions. A failed write restores the acknowledged layout. View zoom, pan and filters are local profile settings.
 
@@ -192,7 +192,7 @@ Regenerate these two captures by setting `NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS` t
 
 ### Limits and open checks
 
-- The bounded router treats clear space around cards as a priority. Some newly visible edges cross, especially in densely connected components, and some unrelated connectors still share a line. Overlapping manual cards can hide connectors. The fallback can cross a card when no clear corridor is found within the search budget, also when no cards overlap. With jittered manual grid positions and random links, 0 of 45 routes at 30 cards, 6 of 160 at 100 and 83 of 450 at 300 crossed an unrelated card.
+- Some newly visible edges cross, especially in densely connected components, and some unrelated connectors still share a line. Overlapping manual cards can hide connectors. The original bounded corner search could miss viable detours even when the cards did not overlap. The manual obstacle-routing correction supersedes that behavior. [Current limits](#manual-obstacle-routing-correction)
 - The portable layout is one file. Concurrent moves of entries on adjacent lines, or two branches that each create the file, can conflict in Git. Conflict markers leave the file intact, show the layout as unavailable and disable reset.
 - Labels can still compete in congested areas and may move away from the nominal 10 px endpoint gap. Hover highlights the relationship and reveals its full description. Very tall layers can extend beyond the viewport at minimum zoom.
 - Opening and releasing a drag run full routing. Moving a very high-degree hub can consume a frame at 60 Hz before paint. The reported benchmarks cover up to 300 entities and 699 edges.
@@ -238,3 +238,32 @@ The dependency manifest, lockfile, locale files, main process and the files chan
 ### Targeted independent re-review
 
 The re-review of `b96624e` returned **CHANGES REQUIRED**. The freeze, lane separation and fit cancellation checks passed, and the complete Linux suites and graph benchmarks ran successfully. A five-card manual layout with a clear detour still produces a route through an unrelated card on both revisions. The owner accepts the increase in dense-graph crossings in exchange for fewer shared connector segments. Part 5 remains open for owner evaluation and macOS regression verification. [Reproduction and results](phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)
+
+### Manual obstacle-routing correction
+
+The five-card reproduction clears the unrelated cards during drag preview and after layout reconstruction. The original bounded search followed corners of obstacles on the ray toward the destination, which could miss a passage that first led away from it. The fallback now connects open vertical spans at obstacle sides across clear horizontal passages. It searches only after the straight, dogleg and outside-lane candidates fail, and reuses the padded obstacle graph within a layout or preview. A second search can attach to any exposed part of the actual endpoint borders when the regular ports cannot connect, with 9 px of graph-space clearance around unrelated cards. A final clearance check permits straight shortcuts through the resulting path.
+
+The tests cover the original five-card coordinates, fully blocked standard ports with alternate points on the card border, a jittered grid, and a drag that opens a passage for a previously blocked route. They also check deterministic reconstruction, preservation of pin coordinates, and directional labels at their respective endpoints. The five-card and blocked-port regressions failed against `b96624e`. The placement, lane separation, cancellation and layout-file compatibility tests from F1–F5 still pass.
+
+If padding closes a corridor, joins obstacles into a barrier around a card, or fully covers an endpoint's accessible border, the router can still display the straight fallback through a card. Fallback routes can be longer than a direct connector, may share crowded passages and do not optimize global crossing counts. Very dense manual layouts can take longer to rebuild, particularly when many connectors need a separate search at their real endpoint borders. A blocked connector is retried during a drag because the moving card can open a passage. The automatic-layout benchmarks measure layout through geometry reads, and the manual stress probe isolates routing. Both exclude paint.
+
+On native CachyOS x86-64 under Hyprland/Wayland with Node 26.15.0 and Electron 45.7.0, both revisions passed all 34 desktop scenarios. The first corrected run exposed a missing renderer-module entry in the local protocol's file allowlist. The full rerun passed after adding that one entry. The corrected unit suite passed 104 tests with one macOS-specific skip. The npm audit reported 12 moderate development-only packaging findings and zero production findings. `git diff --check` passed.
+
+| Automatic fixture, entities / edges | Open median before / after (ms) | Preview median before / after (ms) | Proper crossings before / after | Shared pairs before / after |
+| --- | ---: | ---: | ---: | ---: |
+| 30 / 27 | 4.75 / 4.85 | 0.2 / 0.3 | 0 / 0 | 0 / 0 |
+| 100 / 143 | 14.10 / 13.95 | 0.3 / 0.3 | 10 / 10 | 2 / 2 |
+| 300 / 699 | 106.25 / 105.85 | 1.6 / 1.7 | 1,548 / 1,555 | 157 / 158 |
+| 100 / 103, high-degree | 25.40 / 24.75 | 15.2 / 15.2 | 0 / 0 | 0 / 0 |
+
+Both automatic runs had zero unrelated edge–card intersections and zero card overlaps. At 160 neighbors and 190 links, the entity-centered map opened in 16.5 / 16.9 ms wide and 19.7 / 20.7 ms narrow. Both used the same desktop harness.
+
+The manual stress probe uses the same unlabeled jittered grids and random long links as the targeted re-review. It alternated revisions on the same fixtures, with nine measured rebuilds after four warm-ups and 13 measured preview positions after three warm-ups. Preview routing uses the geometry from the full rebuild, as it does during an interactive drag. Clearance was checked after rebuilding and at the final preview position.
+
+| Manual fixture, entities / edges | Routing rebuild median before / after (ms) | Preview median before / after (ms) | Rebuilt routes inside unrelated padding before / after | Final preview routes inside unrelated padding before / after |
+| --- | ---: | ---: | ---: | ---: |
+| 30 / 45 | 3.07 / 2.26 | 0.94 / 0.74 | 0 / 0 | 0 / 0 |
+| 100 / 160 | 117.70 / 18.96 | 4.09 / 2.39 | 20 / 0 | 22 / 0 |
+| 300 / 450 | 1,031.52 / 119.57 | 134.40 / 9.66 | 173 / 0 | 176 / 0 |
+
+In the 300-card manual fixture the corrected preview reached 16.75 ms before paint, and the reconstructed median connector length grew from 1,413 to 2,140 graph units as the routes cleared cards. The unit and desktop runs used synthetic data and disposable libraries. Native macOS regression verification and focused independent re-review by Claude Code remain open.

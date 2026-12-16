@@ -61,6 +61,7 @@
 
 - The owner authorized Phase 9.1 Part 5 with automatic layout, obstacle routing and label improvements, free card positioning saved in the Codex, automatic placement for newly added entities, and a reset. Zoom and pan remain local. Stop for owner evaluation, a separate visual and interaction review, then independent technical review. [Architecture](../docs/architecture.md#portable-relationship-layout)
 - For Phase 9.1 Part 5, the owner accepts more proper crossings in dense relationship graphs in exchange for fewer ambiguous shared connector segments. Hold the targeted re-review for owner evaluation and macOS regression verification. [Targeted re-review](../docs/phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)
+- The owner authorized correcting manual obstacle routing so connectors use a viable passage with the required clearance around unrelated cards. Physically obstructed or overlapping layouts may require a straight fallback. Hold the correction for focused independent re-review by Claude Code. [Correction and verification](../docs/phase-9.1-verification.md#manual-obstacle-routing-correction)
 
 ## Deferred
 

@@ -15,6 +15,7 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'workspace-combobox.js', 'workspace-relationships.js', 'workspace-menu.js', 'workspace-modal.js',
   'relationship-map.js', 'relationship-map-layout.js', 'relationship-map.css', 'relationship-graph.js', 'relationship-geometry.js',
   'relationship-map-elements.js', 'relationship-overview-layout.js', 'relationship-overview-routing.js', 'workspace-relationship-overview.js',
+  'relationship-overview-corridors.js',
   'timeline-membership.js', 'timeline-axis.js', 'workspace-custom-timelines.js', 'workspace-quick-entry.js', 'workspace-parallel-timeline.js',
   'parallel-timeline.css', 'workspace-character-age.js', 'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',

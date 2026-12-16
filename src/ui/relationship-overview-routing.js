@@ -1,4 +1,5 @@
 import { cardRect, edgeEndpoints, overlapArea, rectFromCenter } from './relationship-geometry.js';
+import { overviewCorridors } from './relationship-overview-corridors.js';
 
 export const cardClearance = 9;
 const laneGap = 8;
@@ -87,6 +88,16 @@ function compact(points) {
   return result;
 }
 
+function shorten(points, clear) {
+  if (points.length < 3) return points;
+  const result = [points[0]];
+  for (let i = 1; i < points.length - 1; i++) {
+    if (!clear(result.at(-1), points[i + 1])) result.push(points[i]);
+  }
+  result.push(points.at(-1));
+  return result;
+}
+
 function ports(card, spread) {
   return directions.map(([dx, dy], side) => {
     const offset = spread * (dx ? card.h : card.w) * 0.4;
@@ -96,34 +107,7 @@ function ports(card, spread) {
   });
 }
 
-// Sparse fallback for a blocked corridor. Grow a visibility graph around encountered obstacles,
-// using corners outside the clearance boundary. Cap work for tangled or overlapping manual cards.
-function cornerRoute(start, end, blockers) {
-  const queue = [{ point: start, points: [start], cost: 0, priority: distance(start, end) }];
-  const best = new Map();
-  for (let step = 0; queue.length && step < 48; step++) {
-    queue.sort((a, b) => b.priority - a.priority);
-    const current = queue.pop();
-    const key = current.point.x + ':' + current.point.y;
-    if (best.get(key) !== undefined && best.get(key) < current.cost) continue;
-    const hit = blockers(current.point, end);
-    if (!hit.length) return [...current.points, end];
-    for (const box of hit.slice(0, 5)) {
-      for (const x of [box.left - 1, box.right + 1]) {
-        for (const y of [box.top - 1, box.bottom + 1]) {
-          const point = { x, y };
-          const next = x + ':' + y;
-          const cost = current.cost + distance(current.point, point) + 22;
-          if ((best.get(next) ?? Infinity) <= cost || blockers(current.point, point).length) continue;
-          best.set(next, cost);
-          queue.push({ point, points: [...current.points, point], cost, priority: cost + distance(point, end) });
-        }
-      }
-    }
-  }
-}
-
-function edgeRoute(a, b, spread, cardIndex, lineIndex) {
+function edgeRoute(a, b, spread, cardIndex, lineIndex, detour) {
   const { start, end } = edgeEndpoints(a, b);
   const hits = (p, q, ignored) => {
     const found = [];
@@ -176,7 +160,7 @@ function edgeRoute(a, b, spread, cardIndex, lineIndex) {
     consider(s, e, [p, { x: q.x, y: p.y }, q]);
   }
   // Cards in a column or row can share an outside lane. Follow the outer edge
-  // of intervening obstacles before invoking the more expensive corner search.
+  // of intervening obstacles before searching all free corridors.
   for (const { s, e } of pairs) {
     if (s.side !== e.side) continue;
     const axis = s.side % 2 ? 'y' : 'x';
@@ -205,14 +189,16 @@ function edgeRoute(a, b, spread, cardIndex, lineIndex) {
     }
   }
   if (best) return best;
-  // Try ports on different sides before exhausting the fallback search budget.
-  for (const { s, e } of pairs.slice(0, 8)) {
-    const middle = cornerRoute(s.outer, e.outer, hits);
-    if (middle) consider(s, e, middle);
-    if (best) return best;
-  }
-  // With coincident or surrounded manual cards a usable port may not exist.
-  return [start, end];
+  const points = detour(a, b, starts, ends);
+  if (!points) return;
+  // The corridor graph finds a clear path. Where a straight segment is also
+  // clear, remove bends left by following the corridors from column to column.
+  return shorten(points, (p, q) => {
+    for (const box of cardIndex.near(segmentBox(p, q))) {
+      if (crossesBox(p, q, box.id === a.id || box.id === b.id ? box.card : box)) return false;
+    }
+    return true;
+  });
 }
 
 function labelPosition(size, card, points, edge, cardIndex, labelIndex, lineIndex, crowded) {
@@ -276,7 +262,23 @@ export function routeOverview(cards, edgeSizes, previous, moved) {
   const cardIndex = spatialIndex();
   const lineIndex = spatialIndex();
   const labelIndex = spatialIndex();
-  for (const card of cards) cardIndex.add({ ...cardRect(card, cardClearance), card: cardRect(card), id: card.id });
+  const obstacles = cards.map(card => ({ ...cardRect(card, cardClearance), card: cardRect(card), id: card.id }));
+  obstacles.forEach(box => cardIndex.add(box));
+  let corridors;
+  function detour(a, b, starts, ends) {
+    if (starts.length && ends.length) {
+      corridors ??= overviewCorridors(obstacles);
+      const points = corridors.betweenPorts(starts, ends);
+      if (points) return compact(points);
+    }
+    // The usual ports can be blocked even though some of the actual card border
+    // is reachable. Reduce only the two endpoint boxes to their real sizes.
+    const first = cardRect(a);
+    const last = cardRect(b);
+    const boxes = obstacles.map(box => box.id === a.id ? first : box.id === b.id ? last : box);
+    const points = overviewCorridors(boxes).betweenCards(first, last);
+    if (points) return compact(points);
+  }
   const groups = new Map();
   const degree = new Map();
   for (const edge of edgeSizes) {
@@ -292,22 +294,29 @@ export function routeOverview(cards, edgeSizes, previous, moved) {
     for (const [index, edge] of group.entries()) {
       const old = previous?.get(edge.id);
       const incident = edge.start === moved || edge.end === moved;
-      const needsRoute = !old || incident || eachSegment(old.points, (a, b) => crossesBox(a, b, movedBox));
+      const needsRoute = !old || old.blocked || incident || eachSegment(old.points, (a, b) => crossesBox(a, b, movedBox));
       const spread = group.length === 1 ? 0 : 2 * index / (group.length - 1) - 1;
-      const points = needsRoute ? edgeRoute(byId.get(edge.start), byId.get(edge.end), spread, cardIndex, lineIndex) : old.points;
+      const a = byId.get(edge.start);
+      const b = byId.get(edge.end);
+      let points = needsRoute ? edgeRoute(a, b, spread, cardIndex, lineIndex, detour) : old.points;
+      const blocked = !points;
+      if (blocked) {
+        const { start, end } = edgeEndpoints(a, b);
+        points = [start, end];
+      }
       if (needsRoute || old.labels.some(label => label &&
         overlapArea(movedBox, rectFromCenter(label.x, label.y, label.w, label.h)))) changed.add(edge.id);
       eachSegment(points, (start, end) => {
         lineIndex.add({ ...segmentBox(start, end), start, end, id: edge.id, a: edge.start, b: edge.end });
       });
-      routes.push({ edge, points, old });
+      routes.push({ edge, points, old, blocked });
     }
   }
   const addLabel = label => { if (label) labelIndex.add(rectFromCenter(label.x, label.y, label.w, label.h, 2)); };
   for (const { edge, old } of routes) {
     if (!changed.has(edge.id)) old.labels.forEach(addLabel);
   }
-  return routes.map(({ edge, points, old }) => {
+  return routes.map(({ edge, points, old, blocked }) => {
     if (!changed.has(edge.id)) return old;
     const labels = edge.labels.map((size, i) => {
       if (!size) return null;
@@ -317,6 +326,6 @@ export function routeOverview(cards, edgeSizes, previous, moved) {
       addLabel(label);
       return label;
     });
-    return { id: edge.id, points, start: points[0], end: points.at(-1), labels };
+    return { id: edge.id, points, start: points[0], end: points.at(-1), labels, blocked };
   });
 }

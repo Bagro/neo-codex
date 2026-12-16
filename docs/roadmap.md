@@ -81,7 +81,7 @@ The owner accepted the cross-platform reliability corrections in `0ba10db`. Nati
 
 ### Part 5 · Relationship Overview Refinements
 
-The owner authorized automatic routing around cards, directional label placement, free card dragging, portable per-Codex positions, automatic placement of new cards and reset to automatic layout. Zoom and pan remain local. The targeted independent re-review of `b96624e` returned **CHANGES REQUIRED** for an avoidable route through a card in a sparse manual layout. Part 5 remains open for owner evaluation and macOS regression verification. The separate visual and interaction review remains deferred. [Architecture](architecture.md#codex-wide-relationship-overview) · [Targeted re-review](phase-9.1-part5-review.md#targeted-independent-re-review-of-b96624e)
+The owner authorized automatic routing around cards, directional label placement, free card dragging, portable per-Codex positions, automatic placement of new cards and reset to automatic layout. Zoom and pan remain local. The targeted re-review of `b96624e` found an avoidable route through a card in a sparse manual layout. The corridor-routing correction awaits focused independent re-review. Owner evaluation and macOS regression verification remain open. The separate visual and interaction review remains deferred. [Architecture](architecture.md#codex-wide-relationship-overview) · [Correction and verification](phase-9.1-verification.md#manual-obstacle-routing-correction)
 
 ## Phase 10 · Documentation
 

@@ -119,6 +119,85 @@ test('overview routes around unrelated cards, including a card dragged across an
     collision.cards.slice(i + 1).every(other => !overlaps(cardRect(card), cardRect(other)))));
 });
 
+function assertRouteClear(cards, edge, route) {
+  for (const card of cards) {
+    const endpoint = card.id === edge.start || card.id === edge.end;
+    const box = cardRect(card, endpoint ? 0 : cardClearance);
+    assert.ok(route.points.slice(1).every((point, i) => !crossesBox(route.points[i], point, box)),
+      `${edge.id} crosses ${card.id}`);
+  }
+}
+
+test('overview finds the five-card manual detour during drag and after rebuilding the layout', () => {
+  const positions = { a: { x: 210, y: 175 }, b: { x: 957, y: 184 }, c: { x: 212, y: 255 },
+    d: { x: 198, y: 107 }, e: { x: 382, y: 191 } };
+  const nodes = Object.keys(positions).map(id => ({ id, w: 160, h: 52 }));
+  const fromLabel = { w: 50, h: 18 };
+  const toLabel = { w: 80, h: 24 };
+  const edge = { id: 'ab', start: 'a', end: 'b', labels: [fromLabel, toLabel] };
+  const initial = layoutRelationshipOverview(nodes, [edge], { ...positions, e: { x: 382, y: 405 } });
+  const cards = initial.cards.map(card => card.id === 'e' ? { ...card, ...positions.e } : card);
+  const preview = routeOverview(cards, [edge], new Map([[edge.id, initial.edges[0]]]), 'e');
+  const rebuilt = layoutRelationshipOverview(nodes, [edge], positions);
+  assert.deepEqual(layoutRelationshipOverview(nodes, [edge], positions), rebuilt);
+  assert.deepEqual(Object.fromEntries(rebuilt.cards.map(({ id, x, y }) => [id, { x, y }])), positions);
+  for (const route of [preview[0], rebuilt.edges[0]]) {
+    assertRouteClear(cards, edge, route);
+    assert.ok(route.points.length > 2);
+    for (const [index, size] of edge.labels.entries()) {
+      const { x, y, w, h } = route.labels[index];
+      assert.deepEqual({ w, h }, size);
+      const [near, far] = index ? [route.end, route.start] : [route.start, route.end];
+      assert.ok(Math.hypot(x - near.x, y - near.y) < Math.hypot(x - far.x, y - far.y));
+    }
+  }
+});
+
+test('overview can attach to an exposed part of a manual card when all four normal ports are blocked', () => {
+  const cards = [
+    { id: 'a', x: 0, y: 0, w: 100, h: 100 },
+    { id: 'b', x: 360, y: 0, w: 100, h: 70 },
+    { id: 'top', x: -35, y: -78, w: 180, h: 24 },
+    { id: 'bottom', x: -35, y: 78, w: 180, h: 24 },
+    { id: 'left', x: -140, y: 0, w: 146, h: 84 },
+    { id: 'right', x: 70, y: 0, w: 24, h: 26 }
+  ];
+  const edge = { id: 'ab', start: 'a', end: 'b', labels: [null, null] };
+  const [route] = routeOverview(cards, [edge]);
+  assertRouteClear(cards, edge, route);
+  assert.ok(Math.abs(route.start.x) === 50 || Math.abs(route.start.y) === 50);
+});
+
+test('overview routes long links throughout a jittered manual grid with narrow corridors', () => {
+  const cards = Array.from({ length: 48 }, (_, index) => ({
+    id: String(index), w: 160, h: 52,
+    x: index % 8 * 185 + (index * 23 % 11) - 0.3,
+    y: Math.floor(index / 8) * 77 + (index * 17 % 11) + 0.4
+  }));
+  const edges = Array.from({ length: 24 }, (_, index) => ({
+    id: String(index), start: String(index), end: String(24 + (index * 17 % 24)), labels: [null, null]
+  }));
+  const routes = routeOverview(cards, edges);
+  assert.deepEqual(routeOverview(cards, edges), routes);
+  routes.forEach((route, index) => assertRouteClear(cards, edges[index], route));
+});
+
+test('drag preview retries a blocked connector when a card moves away and opens a detour', () => {
+  const cards = [
+    { id: 'a', x: 0, y: 0, w: 100, h: 48 },
+    { id: 'b', x: 360, y: 0, w: 100, h: 48 },
+    { id: 'c', x: 180, y: 0, w: 100, h: 48 },
+    { id: 'cover', x: 0, y: 0, w: 140, h: 80 }
+  ];
+  const edge = { id: 'ab', start: 'a', end: 'b', labels: [null, null] };
+  const [blocked] = routeOverview(cards, [edge]);
+  assert.equal(blocked.blocked, true);
+  const moved = cards.map(card => card.id === 'cover' ? { ...card, y: 200 } : card);
+  const [route] = routeOverview(moved, [edge], new Map([[edge.id, blocked]]), 'cover');
+  assert.equal(route.blocked, false);
+  assertRouteClear(moved, edge, route);
+});
+
 test('overview deterministically routes a high-degree component with disconnected pairs and isolates', () => {
   const nodes = Array.from({ length: 76 }, (_, i) => ({ id: String(i), w: 144, h: 56 }));
   const edges = nodes.slice(1, 69).map(({ id }) => ({ id, start: '0', end: id, labels: [null, null] }));
