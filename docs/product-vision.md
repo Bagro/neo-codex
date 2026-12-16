@@ -14,6 +14,8 @@ NEO Codex is a standalone story bible. Each Codex holds the people, places, obje
 - **Track story time.** Record events independently of the manuscript and link them to the chapters and scenes where they appear, are remembered or are discussed. Assign dates in the manuscript structure and let scenes inherit the chapter date until they need an override.
 - **Check continuity across books.** Browse dated chapters, scenes and events in story order, with undated entries available separately. Filter by book, character, location, object or entry type. Calculate ages at relevant dated entries from character birth dates. Explicit event relationships and textual mentions tell the author how each match was found.
 
+Phase 10 adds a Documentation tab for Codex-wide author notes, worldbuilding, research and continuity, with optional links to books and story chronology. [Agreed future scope](roadmap.md#phase-10--documentation)
+
 ## Product boundaries
 
 NEO Codex is an opinionated, MIT-licensed open-source story bible developed primarily for the owner's personal writing workflow. The owner's practical experience with the app guides future development priorities. Practical use continues alongside feature development. Public release preparation is deferred. [Roadmap](roadmap.md#phase-4--local-installation-and-practical-use)

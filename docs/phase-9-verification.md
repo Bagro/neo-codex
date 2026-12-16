@@ -2,7 +2,7 @@
 
 Phase 9 replaces the temporary Libraries panel with a dedicated Application Settings modal (`CmdOrCtrl+,`; `NEO Codex → Settings` on macOS, `Edit → Settings` on Linux and Windows), separates **Application theme** (`System`, `Dark`, `Light` / `System`, `Mörkt`, `Ljust`) from **Manuscript appearance** (`Follow application theme`, `Paper` / `Följ applikationstemat`, `Papper`) with backward-compatible legacy mapping, introduces a per-Codex Settings modal, and stores optional per-Codex interface languages in `library.json`. Implementation stays offline, read-only against NEO libraries and free of unrequested future features.
 
-**Complete.** The final independent verification of `ab623a1` returned **APPROVED**, and the owner authorized formal Phase 9 closure. Phase 10 awaits owner discussion of its detailed scope and separate authorization.
+**Complete.** The final independent verification of `ab623a1` returned **APPROVED**, and the owner authorized formal Phase 9 closure. The current phase sequence is recorded in the [roadmap](roadmap.md#phase-91--practical-use-refinements).
 
 ## Try with a disposable library
 
@@ -48,7 +48,7 @@ Codex Settings keeps its lookup guard without disabling controls rebuilt during 
 
 ### Detail-pane scroll
 
-Later CachyOS tracing identified a product redraw race in the rename and language checks. The original Light-theme failure remains historically unresolved. [Native Linux investigation](native-linux-verification.md#scroll-preservation)
+Later CachyOS tracing identified a product redraw race in the rename and language checks. The owner approved the correction in `0ba10db` and reported successful macOS regression verification. The original Light-theme failure remains historically unresolved. [Native Linux investigation](native-linux-verification.md#scroll-preservation)
 
 The reported scroll reset did not recur in the isolated baseline or in 225 traced appearance checks across five runs. The appearance handlers update body classes and Settings controls. The gated save stays at the IPC boundary before publication or catalog reload. The original test installed a gate but could start switching appearance before the debounced save reached it. That is a synchronization gap in the test setup. The original reset remains unexplained, and the investigation did not establish a product scroll defect.
 
@@ -112,6 +112,6 @@ All ten synthetic screenshots were inspected. The three Application Settings cap
 - A Codex with an explicitly set interface language has no control to return to following the application language.
 - Downgrading to a pre-Phase 9 build may require local settings recovery because that build rejects newer theme values such as `system`.
 - The previously reported transient DevTools node error did not recur in the independent review and remains unconfirmed. Expected IPC errors from deliberately missing fixture files are part of the regression checks.
-- Native CachyOS/Arch Linux and Windows desktop/package verification (including `Edit → Settings` native menu placement and `Ctrl+,` accelerator behavior outside macOS) remain open until tested natively on those platforms.
+- Native CachyOS/Arch Linux and Windows verification were open at Phase 9 closure. The subsequent native CachyOS desktop suite, Arch package build and installed offline probe passed. Interactive Rofi discovery and native Windows verification remain open. [Native Linux verification](native-linux-verification.md)
 - Manual screen-reader testing and system-initiated OS shutdown checks remain open from earlier phases.
 - Source summaries inspect the cached bookshelf JSON when a NEO source is not currently located on the active machine; once located, folder name, canonical path and live book count update immediately.

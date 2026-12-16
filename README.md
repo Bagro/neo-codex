@@ -12,7 +12,7 @@ NEO Codex is a public GitHub repository. [NEO Codex on GitHub](https://github.co
 
 Phase 3 is complete. The owner formally approved it after the independent targeted re-review of `d7e3831` returned **APPROVED** with no remaining blocking issues. [Phase 3 review and verification](docs/phase-3-review.md)
 
-The owner installed version 0.4.0 successfully on macOS and built, installed and used it on CachyOS. Native Windows verification remains open. [Native Linux verification](docs/native-linux-verification.md)
+The owner accepted the cross-platform reliability corrections in `0ba10db` and reported successful macOS regression verification. Native CachyOS x86-64 under Hyprland/Wayland passed 95 unit tests with one intentional macOS-specific skip and all 34 desktop scenarios in three consecutive runs. The Arch package build and offline installed-application probe passed. Interactive Rofi discovery and native Windows verification remain open. [Native Linux verification](docs/native-linux-verification.md)
 
 Phase 5 is complete. The owner approved the relationship map after the independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers. [Phase 5 review and verification](docs/phase-5-review.md) · [Roadmap](docs/roadmap.md#phase-6--codex-wide-relationship-overview)
 
@@ -24,7 +24,7 @@ Phase 8 is complete (`fa81d8f`). It added optional entity reference images and p
 
 Phase 9 is complete. It adds a dedicated Application Settings modal (`CmdOrCtrl+,`), independent Application theme (`System`, `Dark`, `Light`) and Manuscript appearance (`Follow application theme`, `Paper`), per-Codex Settings and independent per-Codex interface languages. [Phase 9 verification and screenshots](docs/phase-9-verification.md)
 
-Phase 9.1 Part 1 implements Codex-specific storage and an offline upgrade with backup and recovery. Independent technical review and owner evaluation are pending. [Phase 9.1 verification](docs/phase-9.1-verification.md)
+Phase 9.1 Parts 1–4 are complete, covering Codex-specific storage with offline migration and recovery, timeline refinements and Character Age. Part 5, Relationship Overview Refinements, is next. The owner-approved roadmap then schedules Phase 10 Documentation, Phase 11 Fictional Calendars and Alternative Time Reckoning, and Phase 12 Markdown Export. [Phase 9.1 verification](docs/phase-9.1-verification.md) · [Roadmap](docs/roadmap.md#phase-91--practical-use-refinements)
 
 ## Install locally
 

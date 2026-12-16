@@ -129,8 +129,8 @@ The final verification used macOS arm64, Node 24.14.0 and Electron 45.7.0. All 9
 | Historical | 3,000 | 8 | 256 | 11.5 / 13.1 | 10.2 / 10.7 |
 | Dense | 10,000 | 8 | 24 | 10.0 / 10.4 | 8.6 / 8.7 |
 
-Phase 9.1 Parts 2–4 are complete. Part 5 remains open and awaits separate authorization. [Roadmap](roadmap.md#phase-91--practical-use-refinements)
+Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, is the next implementation priority and awaits separate authorization. [Roadmap](roadmap.md#part-5--relationship-overview-refinements)
 
 ## Native Linux follow-up
 
-The CachyOS follow-up covers the owner’s installed use, product scroll restoration, test harness corrections and native run results. [Native Linux verification](native-linux-verification.md)
+**Accepted and complete.** The owner approved `0ba10db` and reported successful macOS regression verification following the CachyOS corrections. Native CachyOS x86-64 under Hyprland/Wayland passed 95 unit tests with one intentional macOS-specific skip and all 34 desktop scenarios in three consecutive runs. The Arch package build and installed offline probe passed. Interactive Rofi discovery and native Windows verification remain open. [Native Linux verification](native-linux-verification.md)

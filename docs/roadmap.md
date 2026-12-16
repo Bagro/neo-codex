@@ -33,8 +33,8 @@ Series management and automatic event extraction remain outside Phase 3.
 **macOS installation confirmed by the owner.** Phase 4 provides an Apple Silicon app bundle and a local CachyOS or Arch Linux x86-64 package recipe. Both use the pinned Electron runtime, the same machine-local profile as development builds and a dedicated open-book icon. [Packaging and application identity](architecture.md#local-application-packages) · [Installation and updates](../README.md#install-locally)
 
 - macOS arm64 passed all 51 unit tests and 16 pinned Electron desktop scenarios. The ad-hoc-signed bundle passed strict code-signature verification. LaunchServices opened a copied bundle from a disposable Applications folder and reopened it after replacing the bundle. With Chromium offline and external web traffic directed to an unavailable proxy, it reloaded the local interface, restored the saved profile and read a chapter from a read-only NEO fixture. Settings, workspace preferences, authored Codex files and the NEO tree matched the original snapshots.
-- On macOS, electron-builder assembled the Linux x86-64 payload with Electron 45.7.0. ELF architecture and library dependencies, archive metadata, fuse states, recipe and launcher syntax, and desktop entry paths were inspected. Native `makepkg`, Pacman installation, upgrade and removal, Rofi, Wayland and offline launch remain for CachyOS evaluation.
-- The owner successfully installed version 0.4.0 on macOS and approved continued feature development. Native CachyOS and Windows acceptance remain outstanding. The owner directed that these platform checks proceed independently of feature development.
+- On macOS, electron-builder assembled the Linux x86-64 payload with Electron 45.7.0. ELF architecture and library dependencies, archive metadata, fuse states, recipe and launcher syntax, and desktop entry paths were inspected.
+- The owner successfully installed version 0.4.0 on macOS and approved continued feature development. The owner later reported successful CachyOS installation and practical use. A native Arch package build and an offline probe of the installed application under Hyprland/Wayland passed. Interactive Rofi discovery and native Windows verification remain open. Pacman package replacement and removal were outside the native follow-up. The owner directed that platform checks proceed independently of feature development. [Native Linux verification](native-linux-verification.md)
 
 Defer GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, distribution signing and notarization, and Windows-specific packaging. Carry forward the documented packaging dependency findings, compatibility limits and performance observations. [Phase 3 open checks](phase-3-review.md#non-blocking-observations-and-open-checks)
 
@@ -42,7 +42,7 @@ Defer GitHub Actions, public GitHub Releases, public distribution infrastructure
 
 **Complete.** The independent targeted re-review of `6545792` returned **APPROVED** with no remaining defects or blockers, and the owner formally approved Phase 5. The entity-centered radial overlay shows direct relationships in the current Codex. Finalization associates directional labels with accessible neighbor nodes, extracts the layout math and stabilizes relayout. The owner will continue evaluating dense networks during practical use. [Review and acceptance](phase-5-review.md#targeted-re-review-and-owner-acceptance) · [Architecture](architecture.md#relationship-map)
 
-Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm64 with disposable Codex libraries, NEO fixtures and profiles. At 160 synthetic neighbors, median opening time was 27.35 ms wide and 31.55 ms narrow. Occasional edge-label overlaps remain in dense graphs. Manual screen-reader testing and native CachyOS and Windows acceptance remain open. [Verification and open checks](phase-5-review.md#finalization-verification) · [Measurements](phase-5-review.md#layout-and-collisions)
+Finalization passed 56 unit tests and 17 Electron desktop scenarios on macOS arm64 with disposable Codex libraries, NEO fixtures and profiles. At 160 synthetic neighbors, median opening time was 27.35 ms wide and 31.55 ms narrow. Occasional edge-label overlaps remain in dense graphs. Manual screen-reader testing and native Windows verification remain open. [Verification and open checks](phase-5-review.md#finalization-verification) · [Measurements](phase-5-review.md#layout-and-collisions)
 
 ## Phase 6 · Codex-wide relationship overview
 
@@ -68,8 +68,6 @@ Phase 9 delivered the following features. [Codex storage](architecture.md#codex-
 - Per-Codex Settings modal consolidating the Codex name, interface language, custom cover image, and name and icon visibility controls while keeping Codex deletion separate.
 - Optional per-Codex interface language stored in `library.json`. New Codices default to the application language and unconfigured legacy Codices inherit it. Application Settings uses the application language.
 
-Future features such as Markdown export and fictional calendars remain out of scope for Phase 9.
-
 ## Phase 9.1 · Practical Use Refinements
 
 Phase 9.1 remains open for Part 5. The independent review of `de7cab8` returned **APPROVED WITH MINOR CHANGES**. The owner approved Character Age, and Parts 2–4 are complete after the final corrections and verification. [Final verification](phase-9.1-verification.md#parts-24-closure-verification)
@@ -78,12 +76,39 @@ Phase 9.1 remains open for Part 5. The independent review of `de7cab8` returned 
 2. **Complete.** Birth dates stay on character records. Births appear in chronology when explicitly authored as events.
 3. **Complete.** Lists and parallel tracks apply shared filters before determining which entries are visible and how the comparison fits them.
 4. **Complete.** Character Age calculates completed years at an entry's effective date or a date chosen in comparison. The character selection is local to each Codex. [Timeline architecture](architecture.md#timeline-workspace) · [Verification](phase-9.1-verification.md#parts-24-timeline-refinements)
-5. Improve the relationship overview with obstacle-aware edge routing, fewer crossings and better label placement. Investigate manual node positioning.
 
-Part 5 awaits separate implementation authorization.
+The owner accepted the cross-platform reliability corrections in `0ba10db`. Native CachyOS x86-64 verification under Hyprland/Wayland passed, and the owner reported successful macOS regression verification. [Verification report](native-linux-verification.md)
+
+### Part 5 · Relationship Overview Refinements
+
+This is the next implementation priority and awaits separate authorization to begin.
+
+- Route edges around entity cards so they stay visible.
+- Reduce edge crossings where practical.
+- Improve relationship-label placement.
+
+Manual node positioning, persistence of manual positions and reset to automatic layout are proposals awaiting an explicit owner decision.
+
+## Phase 10 · Documentation
+
+The owner approved the future scope of a dedicated **Documentation** tab (**Dokumentation** in Swedish) within each Codex. It gives authors a place for thoughts, ideas, backstory, worldbuilding, research, established facts and continuity notes.
+
+- A searchable list of Codex-wide documents, each with a title, Markdown content and automatic saving.
+- Optional book associations that indicate where the information is used. Authors manage these associations from the document. New documents and newly added books never create associations automatically.
+- Optional associations with individual timeline dates, periods and existing events, all managed from the document. Timeline associations reference the document without duplicating its content.
+- Documents remain valid and accessible without associations. Book associations neither restrict availability nor create timeline entries.
+- Git-friendly storage within the owning Codex. Directly readable Markdown files with stable identities and associated metadata are preferred. The precise storage design requires architectural review before implementation.
+
+A nine-book series can consist of three trilogies written in reverse chronological order. Documentation should help the author connect historical consequences established in the first-written trilogy to their causes as those causes are written later. Keep the workspace simple, with no mandatory categories, status fields or nested document hierarchies.
+
+## Phase 11 · Fictional Calendars and Alternative Time Reckoning
+
+Detailed scope will follow concrete author needs.
+
+## Phase 12 · Markdown Export
+
+Detailed scope will follow concrete author needs.
 
 ## Future priorities
 
-- **Phase 10 · Fictional calendars and alternative time reckoning.** Deferred until concrete author needs define the scope.
-- **Phase 11 · Markdown export.** Deferred until concrete author needs define the scope.
 - **No planned implementation** — Internal text links.

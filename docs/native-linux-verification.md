@@ -1,5 +1,9 @@
 # Native Linux verification
 
+**Accepted and complete.** The owner approved the cross-platform reliability corrections in `0ba10db` and reported successful macOS regression verification after the CachyOS corrections.
+
+Native CachyOS verification passed with 95 unit tests and one intentional macOS-specific skip, plus 34/34 desktop scenarios in each of three consecutive runs. The Arch package build and offline installed-application probe both passed.
+
 CachyOS x86-64, Hyprland with native Wayland, Node.js 26.15.0, npm 12.2.3 and the repository's pinned Electron 45.7.0. All automated library tests used synthetic data and disposable profiles. The installed package was left in place.
 
 ## Scroll preservation
@@ -12,7 +16,7 @@ The product now sizes the attached description textarea before registering and r
 
 ## Test harness corrections
 
-- The timezone child writes its result directly to stdout, bypassing console inspection and preserving an exact comparison even with `FORCE_COLOR=1`.
+- The story-date timezone test now writes its formatted date and numeric age directly to stdout. This bypasses console inspection, which added ANSI color around the age, and allows an exact output comparison regardless of terminal color settings.
 - Responsive checks use Chrome DevTools Protocol desktop viewport metrics at the requested dimensions. Hyprland could leave the native test window narrow after `BrowserWindow.setSize` requested the wide bounds. The assertions still exercise resizing, layout and interaction in the renderer.
 - The smoke harness keeps renderer scheduling active for hidden test windows. Timeline interactions that depend on animation frames keep their mapped window visible. A native run stalled when the test hid the window before comparing timelines. Even with background throttling disabled, another redraw left a connected ruler with no axis label or markers until the hidden-window dependency was removed.
 
@@ -70,4 +74,4 @@ The existing installed package was launched with a disposable XDG configuration 
 
 ## Remaining verification
 
-Owner evaluation and a macOS regression run are next. Windows verification, interactive Rofi discovery, manual screen-reader testing and system-initiated shutdown remain open. Package replacement and removal were outside this run. Phase 9.1 Part 5, fictional calendars and Markdown export await separate scope.
+Interactive Rofi discovery and native Windows verification remain outstanding. Manual screen-reader testing and system-initiated shutdown also remain open. Package replacement and removal were outside this run.
