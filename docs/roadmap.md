@@ -72,15 +72,15 @@ Future features such as Markdown export and fictional calendars remain out of sc
 
 ## Phase 9.1 · Practical Use Refinements
 
-The owner identified these refinements while using NEO Codex for writing:
+Phase 9.1 remains open for four refinements identified during practical use.
 
-1. Physically separate each Codex's metadata, records and managed images. **Part 1** introduces library schema 3 and an explicit, recoverable offline migration from schema 2. Stop for independent technical review and owner evaluation after implementation. [Storage and migration](architecture.md#codex-storage)
+1. **Part 1 is complete.** Library schema 3 physically separates each Codex's metadata, records and managed images and provides an explicit, recoverable offline migration from schema 2. The owner authorized closure after the independent re-review of `dc9b974` returned **APPROVED** with no verified defects. Migration of the owner's library is approved with the documented precautions and remains pending. [Storage and migration](architecture.md#codex-storage) · [Final verification](phase-9.1-verification.md#final-independent-re-review-and-owner-closure)
 2. Remove automatically generated birth entries from timelines. Births appear as timeline events only when explicitly authored.
 3. Apply consistent filters to timeline lists and parallel timeline comparisons.
 4. Calculate character ages interactively at selected story dates without adding age entries to timelines.
 5. Improve the relationship overview with obstacle-aware edge routing, fewer crossings and better label placement. Investigate manual node positioning.
 
-Items 2–5 await separate implementation authorization.
+Items 2–5 await separate implementation authorization. Part 2 has not started.
 
 ## Future priorities
 

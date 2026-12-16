@@ -51,7 +51,7 @@
 
 - The owner authorized Phase 9.1 Part 1 to separate Codex-owned data physically and requested independent review and owner evaluation before proceeding. Schema 3 implements that scope. Its global book registry and membership table preserve a binding through unassigned, inactive and reassigned states. [Architecture](../docs/architecture.md#codex-storage) · [Roadmap](../docs/roadmap.md#phase-91--practical-use-refinements)
 
-- The owner authorized the Phase 9.1 Part 1 migration corrections following the independent review of `70411fc`. Keep the work local and stop for targeted re-review before using the authored library or starting further refinements. [Correction verification](../docs/phase-9.1-verification.md#targeted-recovery-corrections)
+- The owner authorized Phase 9.1 Part 1 migration corrections following the independent review of `70411fc`, then authorized formal closure after the targeted independent re-review of `dc9b974` returned **APPROVED** with no verified defects. Migration of the owner's actual library is approved with the documented precautions and has not been performed. [Final verification](../docs/phase-9.1-verification.md#final-independent-re-review-and-owner-closure) · [Migration precautions](../docs/phase-9.1-verification.md#owner-library-migration)
 
 ## Deferred
 
