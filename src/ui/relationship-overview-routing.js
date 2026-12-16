@@ -1,6 +1,7 @@
 import { cardRect, edgeEndpoints, overlapArea, rectFromCenter } from './relationship-geometry.js';
 
 export const cardClearance = 9;
+const laneGap = 8;
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const samePoint = (a, b) => a.x === b.x && a.y === b.y;
@@ -25,6 +26,16 @@ export function crossesBox(a, b, box) {
 function intersects(a, b, { start: c, end: d }) {
   const turn = (p, q, r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
+}
+
+// Two axis-aligned segments drawn close enough and long enough to read as one connector.
+function sharesLine(a, b, { start: c, end: d }) {
+  return ['x', 'y'].some(axis => {
+    const along = axis === 'x' ? 'y' : 'x';
+    return a[axis] === b[axis] && c[axis] === d[axis] && Math.abs(a[axis] - c[axis]) < laneGap / 2 &&
+      Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along])) -
+      Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])) > laneGap;
+  });
 }
 
 function eachSegment(points, visit) {
@@ -136,6 +147,8 @@ function edgeRoute(a, b, spread, cardIndex, lineIndex) {
     .sort((a, b) => a.length - b.length);
   let best;
   let score = Infinity;
+  const unrelated = line => line.a !== a.id && line.b !== a.id && line.a !== b.id && line.b !== b.id;
+  const occupied = (p, q) => [...lineIndex.near(segmentBox(p, q))].some(line => unrelated(line) && sharesLine(p, q, line));
   function consider(s, e, middle) {
     if (eachSegment(middle, (p, q) => !clear(p, q))) return;
     const points = compact([s.border, ...middle, e.border]);
@@ -144,8 +157,9 @@ function edgeRoute(a, b, spread, cardIndex, lineIndex) {
     if (cost >= score) return;
     eachSegment(points, (p, q) => {
       for (const line of lineIndex.near(segmentBox(p, q))) {
-        if (line.a !== a.id && line.b !== a.id && line.a !== b.id && line.b !== b.id &&
-          intersects(p, q, line)) cost += 100;
+        if (!unrelated(line)) continue;
+        if (intersects(p, q, line)) cost += 100;
+        else if (sharesLine(p, q, line)) cost += 100;
       }
     });
     if (cost < score) {
@@ -177,7 +191,14 @@ function edgeRoute(a, b, spread, cardIndex, lineIndex) {
       const last = { ...q, [axis]: lane };
       const blocked = hits(first, last);
       if (!blocked.length) {
-        consider(s, e, [p, first, last, q]);
+        // Step further out while another connector already uses this lane.
+        for (let track = 0; track < 4; track++) {
+          const offset = lane + (positive ? laneGap : -laneGap) * track;
+          const from = { ...p, [axis]: offset };
+          const to = { ...q, [axis]: offset };
+          consider(s, e, [p, from, to, q]);
+          if (!occupied(from, to)) break;
+        }
         break;
       }
       lane = outside(...blocked.map(box => box[limit]));

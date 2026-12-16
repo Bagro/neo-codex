@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { Worker } from 'node:worker_threads';
 import { workspacePreferences } from '../src/main/workspace-preferences.js';
 import { codexRelationshipGraph, filterRelationshipGraph, relationshipEntityTypes } from '../src/ui/relationship-graph.js';
 import { layoutRelationshipOverview } from '../src/ui/relationship-overview-layout.js';
@@ -131,6 +132,71 @@ test('overview deterministically routes a high-degree component with disconnecte
       if (card.id === start || card.id === end) continue;
       assert.ok(route.points.slice(1).every((point, i) =>
         !crossesBox(route.points[i], point, cardRect(card, cardClearance))), `${route.id} behind ${card.id}`);
+    }
+  }
+});
+
+// A regression here loops synchronously, so the layout runs where it can be terminated.
+function layoutInWorker(cases) {
+  const worker = new Worker(`
+    const { parentPort, workerData } = require('node:worker_threads');
+    import(workerData.module).then(({ layoutRelationshipOverview }) => parentPort.postMessage(
+      workerData.cases.map(([nodes, positions]) => layoutRelationshipOverview(nodes, [], positions).cards)));
+  `, { eval: true, workerData: { cases,
+    module: new URL('../src/ui/relationship-overview-layout.js', import.meta.url).href } });
+  let timer;
+  return new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('overview layout did not terminate')), 10_000);
+    worker.once('message', resolve);
+    worker.once('error', reject);
+  }).finally(() => {
+    clearTimeout(timer);
+    return worker.terminate();
+  });
+}
+
+test('overview placement terminates and clears pinned cards at fractional coordinates', async () => {
+  const cases = [];
+  for (const h of [48, 56, 57, 73]) {
+    const nodes = ['a', 'b', 'c', 'd'].map(id => ({ id, w: 160, h }));
+    const slot = layoutRelationshipOverview(nodes, []).cards.find(card => card.id === 'b');
+    for (let tenth = -700; tenth <= 700; tenth++) {
+      const a = { x: slot.x, y: Math.round(slot.y * 10 + tenth) / 10 };
+      // A second pinned card lower down forces the displaced card past more than one box.
+      cases.push([nodes, tenth % 2 ? { a } : { a, c: { x: slot.x + 0.3, y: a.y + h + 20.7 } }]);
+    }
+  }
+  const results = await layoutInWorker(cases);
+  for (const [index, cards] of results.entries()) {
+    const [, positions] = cases[index];
+    for (const [id, { x, y }] of Object.entries(positions)) {
+      assert.deepEqual(cards.filter(card => card.id === id).map(card => [card.x, card.y]), [[x, y]]);
+    }
+    for (const card of cards.filter(item => !positions[item.id])) {
+      assert.ok(cards.every(other => other === card || !overlaps(cardRect(card), cardRect(other))),
+        `${card.id} overlaps in ${JSON.stringify(positions)}`);
+    }
+  }
+});
+
+test('overview keeps unrelated connectors on separate lines without crossing cards', () => {
+  const nodes = ['a', 'b', 'c', 'd'].map(id => ({ id, w: 160, h: 52 }));
+  const edges = [['a', 'c'], ['b', 'd']].map(([start, end]) => ({ id: start + end, start, end, labels: [null, null] }));
+  const positions = Object.fromEntries(nodes.map(({ id }, i) => [id, { x: 0, y: i * 120 }]));
+  const { cards, edges: [first, second] } = layoutRelationshipOverview(nodes, edges, positions);
+  const segments = points => points.slice(1).map((point, i) => [points[i], point]);
+  for (const [a, b] of segments(first.points)) {
+    for (const [c, d] of segments(second.points)) {
+      for (const [axis, along] of [['x', 'y'], ['y', 'x']]) {
+        if (a[axis] !== b[axis] || c[axis] !== d[axis] || Math.abs(a[axis] - c[axis]) >= 4) continue;
+        assert.ok(Math.min(Math.max(a[along], b[along]), Math.max(c[along], d[along])) <=
+          Math.max(Math.min(a[along], b[along]), Math.min(c[along], d[along])) + 8, 'shared line');
+      }
+    }
+  }
+  for (const [index, route] of [first, second].entries()) {
+    for (const card of cards.filter(({ id }) => !edges[index].id.includes(id))) {
+      assert.ok(segments(route.points).every(([a, b]) => !crossesBox(a, b, cardRect(card, cardClearance))));
     }
   }
 });

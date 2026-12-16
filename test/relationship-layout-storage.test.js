@@ -59,6 +59,12 @@ test('portable relationship layout uses scoped, revisioned positions and resets 
   assert.equal((await store.records(codexId)).relationshipLayout.error, 'malformed');
   await assert.rejects(move(store, null, one, 1, 2), { code: 'malformed' });
   assert.equal(await bytes(), '{');
+  const newer = JSON.stringify({ version: 2, positions: {} });
+  await writeFile(file, newer);
+  assert.equal((await store.records(codexId)).relationshipLayout.error, 'newer');
+  await assert.rejects(move(store, null, one, 1, 2), { code: 'newer' });
+  await assert.rejects(store.changeRelationshipLayout(libraryId, codexId, null, null), { code: 'newer' });
+  assert.equal(await bytes(), newer);
   if (process.platform !== 'win32') {
     await rm(file);
     const external = path.join(directory, 'external.json');

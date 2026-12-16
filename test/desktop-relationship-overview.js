@@ -335,6 +335,24 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
     }
     return dispatch();
   });
+  // Cancelling a drag from a fitted view keeps the view fitted through a resize.
+  await clickAria('Reset view');
+  const fitted = await state();
+  for (const cancel of [() => key('Escape', 27),
+    () => evaluate(`${viewport}.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }))`)]) {
+    await dragCard('Ivo', 25, 25, cancel);
+    await resize(700, 600);
+    await until(`${viewport}.clientWidth < 720 && ${scene}.style.zoom !== ${JSON.stringify(fitted[0])}`);
+    const refit = await state();
+    await clickAria('Reset view');
+    assert.deepEqual(await state(), refit);
+    await resize(1060, 760);
+    await until(`${viewport}.clientWidth > 900 && ${scene}.style.zoom === ${JSON.stringify(fitted[0])}`);
+    assert.deepEqual(await state(), fitted);
+  }
+  assert.equal(writes, 0);
+  assert.deepEqual((await layout()).positions, {});
+
   const first = await dragCard('Ivo', -104, 51, async () => {
     assert.equal(writes, 0);
     assert.deepEqual((await layout()).positions, {});

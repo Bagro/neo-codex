@@ -192,7 +192,8 @@ Regenerate these two captures by setting `NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS` t
 
 ### Limits and open checks
 
-- The bounded router treats clear space around cards as a priority. Some newly visible edges cross, especially in densely connected components. Overlapping manual cards can hide connectors, and the fallback can cross a card when no clear corridor is found within the search budget.
+- The bounded router treats clear space around cards as a priority. Some newly visible edges cross, especially in densely connected components, and some unrelated connectors still share a line. Overlapping manual cards can hide connectors. The fallback can cross a card when no clear corridor is found within the search budget, also when no cards overlap. With jittered manual grid positions and random links, 0 of 45 routes at 30 cards, 6 of 160 at 100 and 83 of 450 at 300 crossed an unrelated card.
+- The portable layout is one file. Concurrent moves of entries on adjacent lines, or two branches that each create the file, can conflict in Git. Conflict markers leave the file intact, show the layout as unavailable and disable reset.
 - Labels can still compete in congested areas and may move away from the nominal 10 px endpoint gap. Hover highlights the relationship and reveals its full description. Very tall layers can extend beyond the viewport at minimum zoom.
 - Opening and releasing a drag run full routing. Moving a very high-degree hub can consume a frame at 60 Hz before paint. The reported benchmarks cover up to 300 entities and 699 edges.
 - Native macOS and Windows, manual screen-reader testing, and the separate visual and interaction review remain open for Part 5. The existing macOS reliability acceptance predates these changes.
@@ -200,3 +201,36 @@ Regenerate these two captures by setting `NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS` t
 ### Independent technical review
 
 The independent review of `95b1daf` returned **CHANGES REQUIRED**. A saved card position can hang the renderer. The increase in dense-graph crossings was judged an acceptable trade-off. [Review and findings](phase-9.1-part5-review.md)
+
+### Corrections after the independent review
+
+The owner requested corrections for all five [findings](phase-9.1-part5-review.md#findings). They are held for a targeted independent re-review.
+
+- **F1.** Displaced automatic cards now move in one pass over the occupied boxes, sorted from the top, to a whole-unit position. The work is bounded by the number of boxes and no longer depends on floating-point equality. A unit test runs 5,604 fractional layouts for four card heights in a worker with a time limit. It does not terminate against `95b1daf`. Positions already saved need no repair.
+- **F2.** An outside lane steps up to three times further out, 8 units at a time, while an unrelated connector uses it. Every candidate still passes the card clearance checks, and a shared line now costs the same as a crossing. A unit test covers the two links in one column.
+- **F3.** A cancelled drag refits if the view was fitted when the drag started. The desktop scenario cancels with Escape and `pointercancel`, resizes the window both ways and checks that nothing is written. It fails against `95b1daf`.
+- **F4.** The limitations above and in the [architecture](architecture.md#portable-relationship-layout) now describe routes through cards and Git conflicts.
+- **F5.** Added the tests above and a storage test for a newer layout file version, which must be reported and left unchanged.
+
+#### Comparison with `95b1daf`
+
+Both runs used native CachyOS x86-64 under Wayland, Node 26.15.0, Electron 45.7.0 and the same benchmark harness, extended to count shared lines: pairs of unrelated routes that run on one line for more than 20 units.
+
+| Entities / edges | Open median (ms) | Proper crossings | Shared lines | Edge–label | Label–label | Label–card |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 / 27 | 4.7 → 4.8 | 0 → 0 | 0 → 0 | 3 → 3 | 1 → 1 | 0 → 0 |
+| 100 / 143 | 14.0 → 14.4 | 10 → 10 | 2 → 2 | 37 → 37 | 1 → 1 | 0 → 0 |
+| 300 / 699 | 98.4 → 105.1 | 1,370 → 1,548 | 516 → 157 | 1,465 → 1,522 | 55 → 51 | 1 → 1 |
+| 100 / 103 (high-degree) | 23.5 → 24.9 | 0 → 0 | 0 → 0 | 392 → 392 | 52 → 52 | 2 → 2 |
+
+Edge–card intersections and card–card overlaps stayed at zero in all four. Drag preview medians were 0.3, 0.3, 1.6 and 15.4 ms, against 0.2, 0.3, 1.6 and 15.1 ms. The dense case trades 13% more crossings and 4% more edge–label intersections for 70% fewer shared lines. A lower cost for shared lines gave fewer crossings and left more lines stacked. Timings are one run of the harness for each commit.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 100 passed, 1 macOS-specific test skipped |
+| `npm run test:desktop` | All 34 scenarios passed in three consecutive runs |
+| `npm audit` | 12 moderate findings in development-only packaging dependencies |
+| `npm audit --omit=dev` | Zero production findings |
+| `git diff --check` | Passed |
+
+The dependency manifest, lockfile, locale files, main process and the files changed for the cross-platform reliability corrections are unchanged. The package build, native macOS and native Windows were not run. Very high-degree hubs can still take much longer than one frame during a drag, as [recorded in the review](phase-9.1-part5-review.md#theoretical-risks-and-optional-improvements).

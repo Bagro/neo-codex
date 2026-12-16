@@ -499,7 +499,8 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       if (viewport.hasPointerCapture(old.pointer)) viewport.releasePointerCapture(old.pointer);
       if (old.active) {
         applyLayout(layout, undefined, old.id);
-        restoreView(old.center);
+        if (old.fitted) fit();
+        else restoreView(old.center);
       }
     }
 
@@ -551,6 +552,7 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
           cardDrag.active = true;
           cardDrag.origin = layout.cards.find(card => card.id === id);
           cardDrag.center = readView();
+          cardDrag.fitted = fitted;
           cardDrag.routes = new Map(layout.edges.map(edge => [edge.id, edge]));
           cardDrag.preview = cardDrag.routes;
           viewport.setPointerCapture(event.pointerId);

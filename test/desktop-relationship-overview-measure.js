@@ -29,6 +29,13 @@ export async function measureRelationshipOverview(evaluate) {
       return segment.some(p => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom) ||
         corners.some((point, i) => intersects(segment, [point, corners[(i + 1) % 4]]));
     };
+    // Two segments on one line for more than 20 px read as a single connector.
+    const shares = ([a, b], [c, d]) => {
+      const length = Math.hypot(b.x - a.x, b.y - a.y);
+      if (!length || Math.abs(cross(a, b, c)) / length > 0.5 || Math.abs(cross(a, b, d)) / length > 0.5) return false;
+      const at = p => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / length;
+      return Math.min(length, Math.max(at(c), at(d))) - Math.max(0, Math.min(at(c), at(d))) > 20;
+    };
     function routeMetrics(host, cards, labels, relationships) {
       const svg = host.querySelector('svg.relationship-map-lines');
       const origin = svg.getBoundingClientRect();
@@ -51,19 +58,21 @@ export async function measureRelationshipOverview(evaluate) {
       const boxes = cards.map(card => [card.dataset.entityId, bounds(card)]);
       const labelBounds = labels.map(label => [label.dataset.relationshipId, bounds(label)]);
       let crossings = 0;
+      let sharedPairs = 0;
       let edgeCardPairs = 0;
       let edgeLabelPairs = 0;
       for (const [i, route] of routes.entries()) {
         for (const other of routes.slice(i + 1)) {
           if (route.endpoints.some(id => other.endpoints.includes(id))) continue;
           if (route.segments.some(segment => other.segments.some(otherSegment => intersects(segment, otherSegment)))) crossings++;
+          if (route.segments.some(segment => other.segments.some(otherSegment => shares(segment, otherSegment)))) sharedPairs++;
         }
         edgeCardPairs += boxes.filter(([id, box]) => !route.endpoints.includes(id) &&
           route.segments.some(segment => through(segment, box))).length;
         edgeLabelPairs += labelBounds.filter(([id, box]) => id !== route.id &&
           route.segments.some(segment => through(segment, box))).length;
       }
-      return { crossings, edgeCardPairs, edgeLabelPairs };
+      return { crossings, sharedPairs, edgeCardPairs, edgeLabelPairs };
     }
     const results = [];
     for (const [count, groupSize, density] of [[30, 11, 1], [100, 24, 2], [300, 41, 3], [100, 92, 0]]) {

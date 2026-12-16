@@ -4,6 +4,8 @@ Reviewed commit `95b1daf` against `48d7e45`. **Verdict: CHANGES REQUIRED.**
 
 One defect (F1) freezes the Relationships view after an ordinary card drag, and the freeze returns on every reopen. The rest of the feature held up: storage, scope and revision handling are sound, and the added crossings are an acceptable trade-off. The visual and interaction review is deferred by the owner and was not part of this review. No application code or tests were changed. [Implementation verification](phase-9.1-verification.md#part-5-relationship-overview) · [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture](architecture.md#portable-relationship-layout)
 
+Corrections for F1–F5 followed and await targeted re-review. The findings below describe `95b1daf`. [Corrections](phase-9.1-verification.md#corrections-after-the-independent-review)
+
 ## Verification run
 
 Native CachyOS x86-64 (kernel 7.3.9) under Wayland, Node 26.15.0, Electron 45.7.0, synthetic data only.

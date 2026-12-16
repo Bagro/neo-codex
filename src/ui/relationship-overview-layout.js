@@ -81,6 +81,19 @@ function placeLayers(layers, sizes) {
   return result;
 }
 
+// Visit boxes from the top so that one pass finds the first free slot below. Each box is tested
+// once, which bounds the work, and whole-unit tops keep fractional positions from rounding back.
+function moveBelow(card, boxes) {
+  const { left, right } = cardRect(card);
+  let top = card.y - card.h / 2;
+  for (const box of boxes.toSorted((a, b) => a.top - b.top)) {
+    if (box.right > left && box.left < right && box.bottom > top && box.top < top + card.h) {
+      top = Math.ceil(box.bottom);
+    }
+  }
+  card.y = top + card.h / 2;
+}
+
 // Input order is stable (the projection sorts node and edge IDs). Sizes are unscaled CSS pixels.
 function placeOverviewCards(nodeSizes, edgeSizes, positions = {}) {
   const sizes = new Map(nodeSizes.map(card => [card.id, card]));
@@ -144,12 +157,7 @@ function placeOverviewCards(nodeSizes, edgeSizes, positions = {}) {
     else occupied.push(cardRect(card, 14));
   }
   for (const card of displaced) {
-    for (;;) {
-      const rect = cardRect(card);
-      const collisions = occupied.filter(box => overlapArea(box, rect));
-      if (!collisions.length) break;
-      card.y = Math.max(...collisions.map(box => box.bottom)) + card.h / 2;
-    }
+    moveBelow(card, occupied);
     occupied.push(cardRect(card, 14));
   }
   return cards;
