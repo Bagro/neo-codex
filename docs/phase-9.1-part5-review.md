@@ -1,5 +1,7 @@
 # Phase 9.1 Part 5 independent technical review
 
+The latest [focused re-review of `141a67c`](#focused-independent-re-review-of-141a67c) returned **APPROVED**. R1 and R2 are resolved.
+
 Reviewed commit `95b1daf` against `48d7e45`. **Verdict: CHANGES REQUIRED.**
 
 One defect (F1) freezes the Relationships view after an ordinary card drag, and the freeze returns on every reopen. The rest of the feature held up: storage, scope and revision handling are sound, and the added crossings are an acceptable trade-off. The visual and interaction review is deferred by the owner and was not part of this review. No application code or tests were changed. [Implementation verification](phase-9.1-verification.md#part-5-relationship-overview) · [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture](architecture.md#portable-relationship-layout)
@@ -260,3 +262,32 @@ Native CachyOS x86-64 under Wayland, Node 26.15.0, Electron 45.7.0, synthetic da
 ### Before approval
 
 Apply the R1 change and the R2 assertions, then run a short re-check. Native macOS regression verification, owner evaluation and the deferred visual review remain open.
+
+## Focused independent re-review of 141a67c
+
+**APPROVED.** R1 and R2 are resolved. No further changes are required for this correction.
+
+- **R1 — Endpoints and clearance.** Each destination port supplies points in border-to-passage order. Seeding the backward walk in that order and reversing the completed path puts the destination border last. Route simplification preserves both ends and checks each shortcut against the endpoint interiors and the 9 px padding around unrelated cards. The alternate-perimeter search supplies single-point ports and retains the same behavior. An independent segment and border check confirmed that a forward edge, its reverse and a parallel edge land on both borders with full clearance in the five-card drag preview and rebuild. With the old line restored, the reverse and one parallel edge detached, and the reverse edge entered an unrelated card's padding. Across 1,920 routes in 80 seeded manual grids, the correction reduced detached routes from 684 to zero. The corrected routes had zero endpoint-interior or unrelated-padding intersections.
+- **Directional descriptions.** The stored description voiced by one card is displayed beside the other. The graph projection and SVG renderer preserve label order, and routing places each label from its own end of the polyline. The five-card probe verified placement for both directions and a one-sided parallel description. Desktop checks also passed for displayed text, endpoint IDs and accessible descriptions.
+- **R2 — Regression coverage.** The common helper now checks each route end against the corresponding card border and every segment against the relevant card bounds. The five-card test compares distinct label sizes and distances to the cards, independently of the connector ends. It covers preview, reconstruction, reverse direction and parallel links. All 12 overview tests passed on `141a67c`. With only the old line restored in a scratch copy, the five-card and jittered-grid tests failed at destination-border assertions. The automatic-layout, alternate-port and blocked-route retry cases passed in both versions and guard existing behavior.
+
+### Independent verification
+
+Native CachyOS x86-64 under Hyprland/Wayland, Node 26.15.0 and Electron 45.7.0. The suites and scratch probes used synthetic data.
+
+| Check | Result |
+| --- | --- |
+| `npm test` | 105 passed, one macOS-specific skip |
+| `npm run test:desktop` | 34 of 34 scenarios passed, including both graph benchmarks |
+| `git diff --check e2f11d7..141a67c` | Passed |
+
+| Relationship Overview fixture, cards / links | Open median (ms) | Preview median (ms) | Proper crossings | Shared connector pairs | Unrelated edge–card pairs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 30 / 27 | 4.75 | 0.3 | 0 | 0 | 0 |
+| 100 / 143 | 15.75 | 0.4 | 10 | 2 | 0 |
+| 300 / 699 | 105.90 | 1.7 | 1,556 | 158 | 0 |
+| 100 / 103, high-degree | 24.10 | 15.2 | 0 | 0 | 0 |
+
+The entity-centered map benchmark completed all 12 cases. At 160 neighbors and 190 links, opening medians were 17.15 ms wide and 19.90 ms narrow. Both benchmarks exclude paint. The dense overview fixture gained one proper crossing, one edge–label intersection and one label–card overlap compared with the recorded `f36cc5a` run, while label–label overlaps fell from 50 to 48. These counts fall within the accepted dense-graph trade-offs. Every overview fixture had zero card–card overlaps.
+
+Part 5 remains open for owner evaluation, native macOS regression verification and the deferred visual and interaction review. [Correction and earlier benchmark results](phase-9.1-verification.md#endpoint-ordering-correction)

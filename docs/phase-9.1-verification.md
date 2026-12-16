@@ -137,7 +137,7 @@ Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, f
 
 ## Part 5 Relationship Overview
 
-The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The findings of the focused re-review are [corrected](#endpoint-ordering-correction) and await independent re-review by Codex. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Correction results](#manual-obstacle-routing-correction)
+The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The focused independent re-review of `141a67c` returned **APPROVED**. Owner evaluation, native macOS regression verification and the deferred visual and interaction review remain open. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview) · [Independent re-review](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c)
 
 ### Approach
 
@@ -266,7 +266,7 @@ The manual stress probe uses the same unlabeled jittered grids and random long l
 | 100 / 160 | 117.70 / 18.96 | 4.09 / 2.39 | 20 / 0 | 22 / 0 |
 | 300 / 450 | 1,031.52 / 119.57 | 134.40 / 9.66 | 173 / 0 | 176 / 0 |
 
-In the 300-card manual fixture the corrected preview reached 16.75 ms before paint, and the reconstructed median connector length grew from 1,413 to 2,140 graph units as the routes cleared cards. The unit and desktop runs used synthetic data and disposable libraries. Native macOS regression verification and focused independent re-review by Claude Code remain open.
+In the 300-card manual fixture the corrected preview reached 16.75 ms before paint, and the reconstructed median connector length grew from 1,413 to 2,140 graph units as the routes cleared cards. The unit and desktop runs used synthetic data and disposable libraries. The subsequent re-review identified the endpoint defect addressed below.
 
 ### Endpoint ordering correction
 
@@ -291,3 +291,5 @@ Scratch probes, not committed, repeated the re-review's checks:
 - The manual grids at 30, 100 and 300 cards had no detached ends and no routes through unrelated padding. Rebuild medians were 2.4, 16.6 and 97 ms and preview medians 0.9, 1.3 and 18 ms, matching `f36cc5a`.
 
 The owner accepts stacked connectors in dense manual layouts and slower performance with heavily overlapping cards. [Re-review measurements](phase-9.1-part5-review.md#focused-independent-re-review-of-f36cc5a) Native macOS regression verification, owner evaluation and the deferred visual and interaction review remain open.
+
+The independent re-review of `141a67c` verified that R1 and R2 were resolved and returned **APPROVED**. Native CachyOS passed 105 unit tests with one macOS-specific skip, all 34 desktop scenarios and both graph benchmarks. [Independent verification and measurements](phase-9.1-part5-review.md#focused-independent-re-review-of-141a67c)
