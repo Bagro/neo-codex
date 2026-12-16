@@ -129,8 +129,70 @@ The final verification used macOS arm64, Node 24.14.0 and Electron 45.7.0. All 9
 | Historical | 3,000 | 8 | 256 | 11.5 / 13.1 | 10.2 / 10.7 |
 | Dense | 10,000 | 8 | 24 | 10.0 / 10.4 | 8.6 / 8.7 |
 
-Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, is the next implementation priority and awaits separate authorization. [Roadmap](roadmap.md#part-5--relationship-overview-refinements)
+Phase 9.1 Parts 2–4 are complete. Part 5, Relationship Overview Refinements, followed after separate owner authorization. [Roadmap](roadmap.md#part-5--relationship-overview-refinements)
 
 ## Native Linux follow-up
 
 **Accepted and complete.** The owner approved `0ba10db` and reported successful macOS regression verification following the CachyOS corrections. Native CachyOS x86-64 under Hyprland/Wayland passed 95 unit tests with one intentional macOS-specific skip and all 34 desktop scenarios in three consecutive runs. The Arch package build and installed offline probe passed. Interactive Rofi discovery and native Windows verification remain open. [Native Linux verification](native-linux-verification.md)
+
+## Part 5 Relationship Overview
+
+The owner authorized automatic edge routing, directional label placement, manual card positioning, a portable layout and a return to automatic placement. The implementation is held for owner evaluation, a separate visual and interaction review, and subsequent independent technical review. [Requirements](roadmap.md#part-5--relationship-overview-refinements) · [Architecture and storage trade-offs](architecture.md#codex-wide-relationship-overview)
+
+### Approach
+
+The previous overview used breadth-first columns and curves for parallel links. The curves and straight connectors ignored unrelated cards. A force-directed layout would replace stable column and component placement and require ongoing iterations. A full grid search would give more routing choices but make viewport updates depend on the explored grid size. The implementation keeps the component placement, refines the ordering passes, and uses short port-to-port connectors and outside lanes with a bounded corner search. During a card drag, only incident or newly obstructed routes and displaced labels need new geometry. The overview keeps native HTML and SVG and adds no dependencies. The entity-centered map retains its Phase 5 geometry.
+
+One sparse, versioned file per Codex keeps position edits separate from the authored records and allows an atomic reset. Each stable entity ID gets one coordinate line. Individual files would isolate concurrent moves more completely, at the cost of a multi-file reset and its recovery rules. A conflict preserves the latest file and reloads its positions. A failed write restores the acknowledged layout. View zoom, pan and filters are local profile settings.
+
+### Graph measurements
+
+Measured on native CachyOS x86-64 under Hyprland/Wayland with Node 26.15.0 and Electron 45.7.0. Both versions use the same fixed-size viewport and synthetic fixture generator from the desktop benchmark. The baseline uses `48d7e45` with the extended measurement harness. Opening includes projection, DOM construction, intrinsic measurement, placement, routing and synchronous geometry reads. Each sample has 13 draws with the first three excluded. Opening measurements exclude paint.
+
+Edge–card counts are distinct intersections with unrelated card rectangles. Crossings are proper interior segment intersections, counted once per pair of routes without a shared endpoint. The old quadratic curves use a 16-segment approximation. These counts exclude shared runs and tangencies and do not measure perceived clutter. Label–label and label–card counts use rendered boxes at 100% zoom with the existing 0.1 px tolerance. Edge–label counts exclude labels belonging to that edge.
+
+| Entities / edges | Open median / max (ms) | Edge–card | Crossings | Edge–label | Label–label | Label–card |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 30 / 27 | 4.1 / 5.6 → 3.9 / 4.4 | 0 → 0 | 0 → 0 | 6 → 3 | 2 → 1 | 0 → 0 |
+| 100 / 143 | 11.7 / 19.8 → 14.1 / 15.3 | 11 → 0 | 10 → 10 | 57 → 37 | 1 → 1 | 0 → 0 |
+| 300 / 699 | 61.4 / 75.2 → 101.9 / 124.1 | 1,581 → 0 | 900 → 1,370 | 3,653 → 1,465 | 58 → 55 | 3 → 1 |
+| 100 / 103 (high-degree) | 10.8 / 11.7 → 24.7 / 37.2 | 282 → 0 | 0 → 0 | 722 → 392 | 123 → 52 | 0 → 2 |
+
+All four samples had zero card–card overlaps before and after. The dense sample traded longer opening and additional proper crossings for zero unrelated edge–card intersections and fewer edge–label intersections. The first obstacle-routing variant measured 1,841 proper crossings on that fixture. Refining layer ordering and increasing the crossing cost brought that to 1,370 while retaining zero edge–card intersections. The high-degree sample cut label–label overlaps from 123 to 52, with two label–card overlaps remaining.
+
+The drag preview benchmark moves the first fixture entity across 16 graph positions, discards three warm-ups and measures routing and label placement. It excludes DOM updates and paint. The baseline has no card dragging. Four actual pointer moves on the visible Copper Inlet fixture at 100% and 156.25% zoom took 3.2–5.6 ms from dispatch through the observed geometry update, including DevTools overhead. The entity-centered map benchmark also ran. At 160 neighbors and 190 links, its median was 16.9 ms wide and 20.1 ms narrow.
+
+| Entities / edges | Preview median / max (ms) |
+| --- | ---: |
+| 30 / 27 | 0.2 / 0.4 |
+| 100 / 143 | 0.2 / 0.6 |
+| 300 / 699 | 1.6 / 1.9 |
+| 100 / 103 (high-degree) | 14.8 / 15.8 |
+
+### Verification
+
+| Check | Result on native CachyOS x86-64 |
+| --- | --- |
+| `npm test` | 98 passed, 1 macOS-specific test skipped |
+| `npm run test:desktop` | 34 scenarios passed |
+| Overview and entity-centered graph benchmarks | Completed |
+| `npm audit` | Exit 1, 12 moderate findings in development-only packaging dependencies |
+| `npm audit --omit=dev` | Exit 0, zero vulnerabilities |
+| English and Swedish locale parity | 470 matching keys and matching interpolation fields |
+| `git diff --check` | Passed |
+
+The unit checks cover deterministic, disconnected, deep and high-degree graphs, routing clearance, parallel and directional labels, manual obstacle movement, automatic placement, scope, missing layout files, stale IDs, failed publication, link protection and revisions. The desktop scenarios exercise live routes and labels at two zoom levels, canvas panning, filtering and restoring pinned cards, fresh automatic placement, workspace switching, app relaunch, local viewport restoration, conflicting writes, a failed save and reset. The fixture tree comparisons allow only the deliberately added synthetic entity and the expected layout file. The source fixture stays byte-identical.
+
+### Synthetic captures
+
+- [Automatic placement](phase-9.1-screenshots/phase91-overview-automatic.png)
+- [Manual placement with Ivo moved and a newly added event placed automatically](phase-9.1-screenshots/phase91-overview-manual.png)
+
+Regenerate these two captures by setting `NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS` to an output directory before running the desktop suite. This displays the disposable synthetic overview window for capture on native Wayland.
+
+### Limits and open checks
+
+- The bounded router treats clear space around cards as a priority. Some newly visible edges cross, especially in densely connected components. Overlapping manual cards can hide connectors, and the fallback can cross a card when no clear corridor is found within the search budget.
+- Labels can still compete in congested areas and may move away from the nominal 10 px endpoint gap. Hover highlights the relationship and reveals its full description. Very tall layers can extend beyond the viewport at minimum zoom.
+- Opening and releasing a drag run full routing. Moving a very high-degree hub can consume a frame at 60 Hz before paint. The reported benchmarks cover up to 300 entities and 699 edges.
+- Native macOS and Windows, manual screen-reader testing, and the separate visual and interaction review remain open for Part 5. The existing macOS reliability acceptance predates these changes.

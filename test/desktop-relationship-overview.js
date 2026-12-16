@@ -4,7 +4,8 @@ import path from 'node:path';
 import { pressPointer } from './desktop-pointer.js';
 import { measureRelationshipOverview } from './desktop-relationship-overview-measure.js';
 
-export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize }) {
+export async function checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setDispatch }) {
+  if (process.env.NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS && !scenario.endsWith('returning')) window.show();
   await resize(1060, 760);
   const panel = "document.querySelector('.relationship-overview')";
   const viewport = panel + ".querySelector('.relationship-map-viewport')";
@@ -28,14 +29,66 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
     await command('Input.dispatchKeyEvent', { ...event, type: 'keyUp' });
   };
   const capture = async file => {
-    const directory = process.env.NEO_CODEX_TEST_SCREENSHOTS;
+    const refinement = file.startsWith('phase91-');
+    const directory = (refinement && process.env.NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS) ||
+      process.env.NEO_CODEX_TEST_SCREENSHOTS;
     if (!directory) return;
     await mkdir(directory, { recursive: true });
     await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-    await writeFile(path.join(directory, file), (await window.webContents.capturePage()).toPNG());
+    const png = refinement ? Buffer.from((await command('Page.captureScreenshot', { format: 'png' })).data, 'base64')
+      : (await window.webContents.capturePage()).toPNG();
+    await writeFile(path.join(directory, file), png);
   };
   const inspectSelection = () => evaluate(`[...${cards}].find(el => el.classList.contains('is-selected'))
     ?.querySelector('button').firstChild.textContent`);
+
+  const position = name => evaluate(`(() => {
+    const card = ${graphButton(name)}.closest('article');
+    return { x: parseFloat(card.style.left), y: parseFloat(card.style.top) };
+  })()`);
+  const expectPosition = async (name, expected) => {
+    const actual = await position(name);
+    assert.ok(Math.hypot(actual.x - expected.x, actual.y - expected.y) < 0.2,
+      `${name}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  };
+  const dragCard = async (name, dx, dy, pending) => {
+    const from = await position(name);
+    const { x, y, zoom, hit } = await evaluate(`(() => {
+      const button = ${graphButton(name)};
+      button.scrollIntoView({ block: 'center', inline: 'center' });
+      const rect = button.getBoundingClientRect();
+      const x = Math.round(rect.left + rect.width / 2);
+      const y = Math.round(rect.top + rect.height / 2);
+      return { x, y, zoom: Number(${scene}.style.zoom), hit: button.contains(document.elementFromPoint(x, y)) };
+    })()`);
+    assert.ok(hit, name + ' pointer target');
+    const mouse = (type, x, y) => command('Input.dispatchMouseEvent', { type, button: 'left',
+      buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, x, y });
+    const routes = () => evaluate(`[...${scene}.querySelectorAll('path')].map(path => path.getAttribute('d'))`);
+    const labels = () => evaluate(`[...${scene}.querySelectorAll('.relationship-map-edge-label')].map(label =>
+      [label.style.left, label.style.top])`);
+    const oldRoutes = await routes();
+    const oldLabels = await labels();
+    await mouse('mousePressed', x, y);
+    const start = performance.now();
+    await mouse('mouseMoved', x + dx, y + dy);
+    await until(`${scene}.classList.contains('is-moving-card') &&
+      parseFloat(${graphButton(name)}.closest('article').style.left) !== ${from.x}`);
+    if (window.isVisible()) {
+      console.log('Relationship overview pointer through geometry update (ms)', (performance.now() - start).toFixed(1), 'zoom', zoom);
+    }
+    const expected = { x: from.x + dx / zoom, y: from.y + dy / zoom };
+    await expectPosition(name, expected);
+    assert.notDeepEqual(await routes(), oldRoutes);
+    assert.notDeepEqual(await labels(), oldLabels);
+    await pending();
+    await mouse('mouseReleased', x + dx, y + dy);
+    await until(`!${scene}.classList.contains('is-moving-card')`);
+    return { expected, zoom };
+  };
+  const resetLayout = ".overview-reset-layout";
+  const resetEnabled = `${panel}.querySelector('${resetLayout}:enabled')`;
+  const layoutStatus = `${panel}.querySelector('.overview-layout-status').textContent`;
 
   await clickAria('Copper Inlet');
   await until("document.querySelector('.codex-tab:not(:disabled)')");
@@ -46,6 +99,28 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
     assert.equal(await evaluate(`${scene}.classList.contains('hide-edge-labels')`), true);
     assert.equal(await evaluate(`[...${cards}].some(el => el.textContent.includes('Solitary entry'))`), true);
     assert.equal(await inspectSelection(), undefined);
+    const catalog = await run('records');
+    const ivo = catalog.entities.find(entity => entity.name === 'Ivo');
+    const saved = catalog.relationshipLayout.positions[ivo.id];
+    assert.ok(saved);
+    assert.ok(catalog.entities.some(entity => entity.name === 'New survey station'));
+    await expectPosition('Ivo', saved);
+    const expectedView = JSON.parse(process.env.NEO_CODEX_TEST_OVERVIEW_VIEW);
+    const restoredView = await evaluate(`(() => {
+      const area = ${viewport}.getBoundingClientRect();
+      const bounds = ${scene}.getBoundingClientRect();
+      const svg = ${scene}.querySelector('svg').viewBox.baseVal;
+      const zoom = Number(${scene}.style.zoom);
+      return { zoom, x: (area.left + ${viewport}.clientWidth / 2 - bounds.left) / zoom + svg.x,
+        y: (area.top + ${viewport}.clientHeight / 2 - bounds.top) / zoom + svg.y };
+    })()`);
+    assert.ok(Math.abs(restoredView.zoom - expectedView.zoom) < 0.00001);
+    assert.ok(Math.hypot(restoredView.x - expectedView.x, restoredView.y - expectedView.y) <= 2 / restoredView.zoom,
+      `overview center expected ${JSON.stringify(expectedView)}, restored ${JSON.stringify(restoredView)}`);
+    await click('Reset layout');
+    await until(`!${resetEnabled}`);
+    assert.deepEqual((await run('records')).relationshipLayout.positions, {});
+    assert.notDeepEqual(await position('Ivo'), saved);
     await click('⇤ Bookshelf');
     await clickAria('Empty story');
     await click('Relationships');
@@ -195,9 +270,11 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   const moved = { x: point.x + (vertical ? 0 : 25), y: point.y + (vertical ? 25 : 0) };
   await command('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', buttons: 1, clickCount: 1 });
   await command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...moved, button: 'left', buttons: 1 });
+  await until(`${viewport}.scrollLeft !== ${scrolled[1]} || ${viewport}.scrollTop !== ${scrolled[2]}`);
   await command('Input.dispatchMouseEvent', { type: 'mouseReleased', ...moved, button: 'left', clickCount: 1 });
   assert.notDeepEqual(await state(), scrolled);
   await clickAria('Zoom out');
+  if (process.env.NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS && !scenario.endsWith('returning')) window.show();
   await resize(1060, 760);
   await until(`${viewport}.clientWidth > 900`);
   await clickAria('Reset view');
@@ -237,6 +314,78 @@ export async function checkRelationshipOverview({ scenario, evaluate, until, cli
   assert.match(await evaluate(panel + '.textContent'), /Relationships hidden by filters/u);
   await check('.overview-filters', 'Show entities without relationships');
   assert.match(await evaluate(panel + '.textContent'), /Solitary entryEventNo relationships/u);
+  const captureLayout = async mode => {
+    if (!process.env.NEO_CODEX_TEST_OVERVIEW_SCREENSHOTS && !process.env.NEO_CODEX_TEST_SCREENSHOTS) return;
+    await check('.story-filter-choices', 'Locations');
+    await check('.story-filter-choices', 'Objects');
+    await clickAria('Reset view');
+    await capture(`phase91-overview-${mode}.png`);
+    await check('.story-filter-choices', 'Locations');
+    await check('.story-filter-choices', 'Objects');
+  };
+  await captureLayout('automatic');
+  const initial = await run('records');
+  const layout = () => run('relationshipLayout', initial.codexLibraryId, initial.libraryId);
+  let writes = 0;
+  let failWrite = false;
+  setDispatch((name, dispatch) => {
+    if (name === 'changeRelationshipLayout') {
+      writes++;
+      if (failWrite) throw Object.assign(new Error('Synthetic layout write failure'), { code: 'ENOSPC' });
+    }
+    return dispatch();
+  });
+  const first = await dragCard('Ivo', -104, 51, async () => {
+    assert.equal(writes, 0);
+    assert.deepEqual((await layout()).positions, {});
+  });
+  await until(resetEnabled);
+  assert.equal(writes, 1);
+  await expectPosition('Ivo', first.expected);
+  assert.equal(await inspectSelection(), undefined);
+  await clickAria('Zoom in');
+  await clickAria('Zoom in');
+  const second = await dragCard('Ivo', 40, -41, async () => {
+    assert.equal(writes, 1);
+    const stored = (await layout()).positions[byName.get('Ivo')];
+    assert.ok(Math.hypot(stored.x - first.expected.x, stored.y - first.expected.y) < 0.2);
+  });
+  await until(resetEnabled);
+  assert.notEqual(first.zoom, second.zoom);
+  assert.equal(writes, 2);
+  const ivo = byName.get('Ivo');
+  const last = await layout();
+  await expectPosition('Ivo', last.positions[ivo]);
+  await check('.story-filter-choices', 'Characters');
+  assert.equal(await evaluate(`Boolean(${scene}.querySelector('[data-entity-id="${ivo}"]'))`), false);
+  await check('.story-filter-choices', 'Characters');
+  await expectPosition('Ivo', last.positions[ivo]);
+
+  failWrite = true;
+  await dragCard('Ivo', 30, 30, async () => assert.equal(writes, 2));
+  await until(`${layoutStatus}.includes('Could not save')`);
+  assert.deepEqual(await layout(), last);
+  await expectPosition('Ivo', last.positions[ivo]);
+  failWrite = false;
+  const external = await run('changeRelationshipLayout', initial.codexLibraryId, initial.libraryId, last.revision,
+    { id: ivo, x: last.positions[ivo].x - 30, y: last.positions[ivo].y - 25 });
+  await dragCard('Ivo', 32, 24, async () => assert.equal(writes, 3));
+  await until(`${layoutStatus}.includes('changed elsewhere')`);
+  assert.equal(writes, 4);
+  assert.deepEqual(await layout(), external);
+  await expectPosition('Ivo', external.positions[ivo]);
+  setDispatch(undefined);
+
+  await run('changeRecord', initial.libraryId, 'entities', null, null,
+    { type: 'event', name: 'New survey station', aliases: [], description: '', bookIds: [], manuscriptIds: [] });
+  await click('⇤ Bookshelf');
+  await clickAria('Copper Inlet');
+  await until(panel);
+  await expectPosition('Ivo', external.positions[ivo]);
+  assert.ok(await evaluate(`[...${cards}].some(card => card.textContent.includes('New survey station'))`));
+  await clickAria('Reset view');
+  await captureLayout('manual');
+  await clickAria('Zoom in');
   await check('.overview-filters', 'Show descriptions');
   await click('⇤ Bookshelf');
   await measureRelationshipOverview(evaluate);

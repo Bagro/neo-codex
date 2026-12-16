@@ -290,7 +290,7 @@ body.light .relationship-map-card.relationship-map-center {
 .overview-stage:has(.can-pan) { cursor: grab; }
 .overview-stage:has(.is-panning) { cursor: grabbing; }
 .overview-controls { grid-row: 4; min-height: 30px; gap: 2px 6px; }
-.overview-controls :is(.overview-open, .overview-clear) { padding: 2px 6px; font-size: 12.5px; }
+.overview-controls :is(.overview-open, .overview-clear, .overview-reset-layout) { padding: 2px 6px; font-size: 12.5px; }
 .overview-card-status { font-style: italic; }
 
 .relationship-overview .relationship-map-card.is-selected {
@@ -329,4 +329,32 @@ body.light .relationship-map-card.relationship-map-center {
   background: var(--pane);
   box-shadow: 0 0 0 1px var(--accent);
   opacity: 1;
+}
+
+.relationship-overview .relationship-map-edge-label {
+  translate: var(--overview-origin-x, 0px) var(--overview-origin-y, 0px);
+}
+
+.relationship-overview .relationship-map-card {
+  translate: calc(var(--overview-origin-x, 0px) - 50%) calc(var(--overview-origin-y, 0px) - 50%);
+}
+
+.relationship-overview .can-move-cards [data-entity-type],
+.relationship-overview .can-move-cards [data-entity-type] .relationship-map-name {
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+
+.relationship-overview .is-moving-card,
+.relationship-overview .is-moving-card .is-moving,
+.relationship-overview .is-moving-card .is-moving .relationship-map-name { cursor: move; }
+
+.relationship-overview .is-selected { z-index: 3; }
+.relationship-overview .is-moving { z-index: 4; }
+.overview-layout-status { font-size: 12px; }
+
+.relationship-overview .relationship-map-name:hover:not(:disabled) {
+  padding: 8px 14px;
+  font-size: 13px;
 }

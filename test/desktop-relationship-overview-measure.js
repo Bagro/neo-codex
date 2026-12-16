@@ -1,6 +1,8 @@
 export async function measureRelationshipOverview(evaluate) {
   const results = await evaluate(`(async () => {
     const { createRelationshipOverview } = await import('codex://app/workspace-relationship-overview.js');
+    const routing = await import('codex://app/relationship-overview-routing.js').catch(() => null);
+    const { layoutRelationshipOverview } = await import('codex://app/relationship-overview-layout.js');
     const { relationshipEntityTypes: types } = await import('codex://app/relationship-graph.js');
     const labels = await (await fetch('codex://app/locales/en.json')).json();
     const t = (key, values = {}) => labels[key].replace(/\\{(\\w+)\\}/g, (_, field) => values[field]);
@@ -18,8 +20,53 @@ export async function measureRelationshipOverview(evaluate) {
     const collides = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.1 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.1;
     const pairs = boxes => boxes.reduce((sum, a, i) => sum + boxes.slice(i + 1).filter(b => collides(a, b)).length, 0);
+    const cross = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    const intersects = ([a, b], [c, d]) => cross(a, b, c) * cross(a, b, d) < 0 &&
+      cross(c, d, a) * cross(c, d, b) < 0;
+    const through = (segment, box) => {
+      const corners = [{ x: box.left, y: box.top }, { x: box.right, y: box.top },
+        { x: box.right, y: box.bottom }, { x: box.left, y: box.bottom }];
+      return segment.some(p => p.x > box.left && p.x < box.right && p.y > box.top && p.y < box.bottom) ||
+        corners.some((point, i) => intersects(segment, [point, corners[(i + 1) % 4]]));
+    };
+    function routeMetrics(host, cards, labels, relationships) {
+      const svg = host.querySelector('svg.relationship-map-lines');
+      const origin = svg.getBoundingClientRect();
+      const space = svg.viewBox.baseVal;
+      const bounds = element => {
+        const { left, top, right, bottom } = element.getBoundingClientRect();
+        return { left: left - origin.left + space.x, right: right - origin.left + space.x,
+          top: top - origin.top + space.y, bottom: bottom - origin.top + space.y };
+      };
+      const endpoints = new Map(relationships.map(edge => [edge.id, edge.entityIds]));
+      const routes = [...svg.querySelectorAll('path')].map(path => {
+        const id = path.dataset.relationshipId;
+        const d = path.getAttribute('d');
+        const coordinates = d.match(/-?\\d+(?:\\.\\d+)?/g).map(Number);
+        const length = path.getTotalLength();
+        const points = d.includes('Q') ? Array.from({ length: 17 }, (_, i) => path.getPointAtLength(length * i / 16))
+          : coordinates.filter((_, i) => i % 2 === 0).map((x, i) => ({ x, y: coordinates[2 * i + 1] }));
+        return { id, endpoints: endpoints.get(id), segments: points.slice(1).map((point, i) => [points[i], point]) };
+      });
+      const boxes = cards.map(card => [card.dataset.entityId, bounds(card)]);
+      const labelBounds = labels.map(label => [label.dataset.relationshipId, bounds(label)]);
+      let crossings = 0;
+      let edgeCardPairs = 0;
+      let edgeLabelPairs = 0;
+      for (const [i, route] of routes.entries()) {
+        for (const other of routes.slice(i + 1)) {
+          if (route.endpoints.some(id => other.endpoints.includes(id))) continue;
+          if (route.segments.some(segment => other.segments.some(otherSegment => intersects(segment, otherSegment)))) crossings++;
+        }
+        edgeCardPairs += boxes.filter(([id, box]) => !route.endpoints.includes(id) &&
+          route.segments.some(segment => through(segment, box))).length;
+        edgeLabelPairs += labelBounds.filter(([id, box]) => id !== route.id &&
+          route.segments.some(segment => through(segment, box))).length;
+      }
+      return { crossings, edgeCardPairs, edgeLabelPairs };
+    }
     const results = [];
-    for (const [count, groupSize, density] of [[30, 11, 1], [100, 24, 2], [300, 41, 3]]) {
+    for (const [count, groupSize, density] of [[30, 11, 1], [100, 24, 2], [300, 41, 3], [100, 92, 0]]) {
       const entities = Array.from({ length: count }, (_, i) => ({
         id: 'node-' + String(i).padStart(3, '0'), aliases: [], type: types[i % types.length], bookIds: [],
         name: i % 23 === 7 ? 'Å'.repeat(360) : 'Entry ' + (i + 1) +
@@ -41,7 +88,7 @@ export async function measureRelationshipOverview(evaluate) {
       for (let first = 0; first < count; first += groupSize) {
         const last = Math.min(count, first + groupSize) - 1;
         for (let i = first + 1; i < last; i++) {
-          connect(first + Math.floor((i - first - 1) / 2), i);
+          connect(density === 0 ? first : first + Math.floor((i - first - 1) / 2), i);
           if (density >= 2 && i % 2 === 0) connect(i - 1, i);
           if (density >= 3 && i > first + 4) connect(first + (i * 13 + 7) % (i - first), i);
           if (i % 13 === 1) connect(i - 1, i);
@@ -73,11 +120,37 @@ export async function measureRelationshipOverview(evaluate) {
           const cardBoxes = cards.map(el => el.getBoundingClientRect());
           const labelBoxes = labels.map(el => el.getBoundingClientRect());
           measurement = {
+            fixture: density === 0 ? 'high-degree' : 'grouped',
+            ...routeMetrics(host, cards, labels, relationships),
             viewport: [viewport.clientWidth, viewport.clientHeight], nodes: count,
             edges: relationships.length, labels: labels.length, fit,
             cardPairs: pairs(cardBoxes), labelPairs: pairs(labelBoxes),
             labelCardPairs: labelBoxes.reduce((sum, label) => sum + cardBoxes.filter(card => collides(label, card)).length, 0)
           };
+          if (routing) {
+            const nodeSizes = cards.map(card => ({ id: card.dataset.entityId, w: card.offsetWidth, h: card.offsetHeight }));
+            const labelsByEdge = new Map(relationships.map(edge => [edge.id, new Map()]));
+            for (const label of labels) labelsByEdge.get(label.dataset.relationshipId)
+              .set(label.dataset.endpointId, { w: label.offsetWidth, h: label.offsetHeight });
+            const edgeSizes = relationships.map(edge => {
+              const [start, end] = edge.entityIds.toSorted();
+              return { id: edge.id, start, end, labels: [start, end].map(id => labelsByEdge.get(edge.id).get(id) || null) };
+            });
+            const layout = layoutRelationshipOverview(nodeSizes, edgeSizes);
+            const hub = entities[0].id;
+            const previous = new Map(layout.edges.map(edge => [edge.id, edge]));
+            const previewTimes = [];
+            for (let i = 0; i < 16; i++) {
+              const moved = layout.cards.map(card => card.id === hub
+                ? { ...card, x: card.x + 10 * i, y: card.y + ((i % 5) - 2) * 47 } : card);
+              const begin = performance.now();
+              routing.routeOverview(moved, edgeSizes, previous, hub);
+              if (i >= 3) previewTimes.push(performance.now() - begin);
+            }
+            previewTimes.sort((a, b) => a - b);
+            measurement.previewMedianMs = previewTimes[6];
+            measurement.previewMaxMs = previewTimes.at(-1);
+          }
         }
         overview.capture();
         host.replaceChildren();

@@ -59,13 +59,14 @@
 - The owner approved the revised roadmap. Phase 9.1 Part 5 Relationship Overview Refinements comes next, followed by Phase 10 Documentation, Phase 11 Fictional Calendars and Alternative Time Reckoning, and Phase 12 Markdown Export. [Roadmap](../docs/roadmap.md#part-5--relationship-overview-refinements)
 - The owner agreed to the future scope for Phase 10. A searchable, autosaving Documentation tab holds Codex-wide Markdown documents with optional book and chronology associations managed from each document. Directly readable Markdown with stable identities and associated metadata is preferred. The storage design requires architectural review. [Phase 10 scope](../docs/roadmap.md#phase-10--documentation)
 
+- The owner authorized Phase 9.1 Part 5 with automatic layout, obstacle routing and label improvements, free card positioning saved in the Codex, automatic placement for newly added entities, and a reset. Zoom and pan remain local. Stop for owner evaluation, a separate visual and interaction review, then independent technical review. [Architecture](../docs/architecture.md#portable-relationship-layout)
+
 ## Deferred
 
-- Phase 9.1 Part 5 awaits separate implementation authorization. Detailed scope for Phase 11 and Phase 12 will follow concrete author needs. [Roadmap](../docs/roadmap.md#part-5--relationship-overview-refinements)
+- Detailed scope for Phase 11 and Phase 12 will follow concrete author needs. [Roadmap](../docs/roadmap.md#part-5--relationship-overview-refinements)
 - Platform-specific placeholder checks remain an open Phase 1 acceptance item. Ordinary local libraries and Git synchronization take priority. [Local availability](../docs/neo-integration.md#local-availability-of-source-files) · [Scene references](../docs/architecture.md#records-and-manuscript-references)
 - The owner deferred GitHub Actions, public GitHub Releases, public distribution infrastructure, automatic updates, and distribution signing and notarization. Windows-specific packaging and native acceptance remain deferred. [Phase 4 roadmap](../docs/roadmap.md#phase-4--local-installation-and-practical-use)
 
 ## Pending owner decisions
 
-- Manual node positioning, persistence of manual positions and reset to automatic layout are proposals for the relationship overview. [Phase 9.1 Part 5](../docs/roadmap.md#part-5--relationship-overview-refinements)
 - Any native dependency for reliable cloud placeholder detection requires explicit owner approval. [Availability policy](../docs/neo-integration.md#local-availability-of-source-files)

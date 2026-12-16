@@ -31,6 +31,7 @@ export function workspacePreferences(input) {
   }
   const timeline = input?.timeline;
   const relationships = input?.relationships;
+  const view = relationships?.view;
   return {
     activeView: views.includes(input?.activeView) ? input.activeView : 'character',
     entities,
@@ -38,7 +39,9 @@ export function workspacePreferences(input) {
       types: Array.isArray(relationships?.types) ? values(relationships.types, type => entityTypes.includes(type))
         : [...entityTypes],
       descriptions: relationships?.descriptions !== false,
-      showIsolated: relationships?.showIsolated === true
+      showIsolated: relationships?.showIsolated === true,
+      ...(view && Number.isFinite(view.zoom) && Number.isFinite(view.x) && Number.isFinite(view.y) ?
+        { view: { zoom: Math.min(1.6, Math.max(0.035, view.zoom)), x: view.x, y: view.y } } : {})
     },
     timeline: {
       bookIds: values(timeline?.bookIds, bindingUuid),

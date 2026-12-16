@@ -55,13 +55,14 @@ export function positionCard(card, { left, top }) {
   card.style.top = top + 'px';
 }
 
-export function drawGraphEdge(id, { start, end, control, labels }, elements) {
-  const path = document.createElementNS(svgNs, 'path');
+export function drawGraphEdge(id, geometry, elements, path = document.createElementNS(svgNs, 'path')) {
+  const { start, end, control, points, labels } = geometry;
   const coordinates = ({ x, y }) => `${x.toFixed(1)} ${y.toFixed(1)}`;
   const segment = control ? `Q ${coordinates(control)}` : 'L';
   path.classList.add('relationship-map-edge-line');
   path.dataset.relationshipId = id;
-  path.setAttribute('d', `M ${coordinates(start)} ${segment} ${coordinates(end)}`);
+  path.setAttribute('d', points ? 'M ' + points.map(coordinates).join(' L ')
+    : `M ${coordinates(start)} ${segment} ${coordinates(end)}`);
   elements.forEach((element, index) => {
     if (!element) return;
     element.style.left = labels[index].x.toFixed(1) + 'px';

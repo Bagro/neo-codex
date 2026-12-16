@@ -1,18 +1,23 @@
 import { codexRelationshipGraph, filterRelationshipGraph, relationshipEntityTypes } from './relationship-graph.js';
-import { layoutRelationshipOverview } from './relationship-overview-layout.js';
-import { describeNode, drawGraphEdge, edgeLabels, endpointName, highlightHoveredRelationship, measureGraphElement, positionCard, resetIcon,
-  relationshipText, sizeGraph, svgNs } from './relationship-map-elements.js';
+import { layoutRelationshipOverview, overviewBounds } from './relationship-overview-layout.js';
+import { describeNode, drawGraphEdge, edgeLabels, endpointName, highlightHoveredRelationship, measureGraphElement, resetIcon,
+  relationshipText, svgNs } from './relationship-map-elements.js';
+
+import { routeOverview } from './relationship-overview-routing.js';
 
 const MIN_ZOOM = 0.035;
 const MAX_ZOOM = 1.6;
 
-export function createRelationshipOverview({ node, button, t, lang, foldText, preferences, persist, pick }) {
+export function createRelationshipOverview({ node, button, t, lang, foldText, preferences, persist, pick, savePositions, readPositions }) {
   const types = new Set(preferences.types);
   let descriptions = preferences.descriptions;
   let showIsolated = preferences.showIsolated;
   let selected;
   let query = '';
-  let view;
+  let view = preferences.view;
+  let savedLayout;
+  let saving;
+  let layoutMessage;
   let previousCatalog;
   let previousLanguage;
   let mounted;
@@ -24,6 +29,10 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
   function draw(parent, catalog, busy) {
     if (catalog !== previousCatalog || lang() !== previousLanguage) {
       mounted?.dispose();
+      if (catalog !== previousCatalog) {
+        savedLayout = catalog.relationshipLayout ?? { revision: null, positions: {} };
+        layoutMessage = savedLayout.error ? 'mapLayoutUnavailable' : undefined;
+      }
       previousCatalog = catalog;
       previousLanguage = lang();
       mounted = build(codexRelationshipGraph(catalog));
@@ -33,11 +42,42 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
     mounted.restore();
   }
 
+  async function saveMove(move) {
+    if (saving || savedLayout.error || !savePositions) return;
+    layoutMessage = undefined;
+    const job = savePositions(savedLayout.revision, move);
+    saving = job;
+    mounted?.updateLayoutControls();
+    try {
+      savedLayout = await job;
+    } catch (error) {
+      layoutMessage = error.message === 'conflict' ? 'mapLayoutConflict' : 'mapLayoutSaveError';
+      if (error.message === 'conflict') {
+        try {
+          savedLayout = await readPositions();
+        } catch {
+          savedLayout = { ...savedLayout, error: 'unreadable' };
+          layoutMessage = 'mapLayoutUnavailable';
+        }
+      }
+    } finally {
+      saving = undefined;
+      mounted?.relayout();
+      mounted?.updateLayoutControls();
+    }
+  }
+
   function build(graph) {
     let visible;
     let layout;
     let cards;
     let renderedEdges;
+    let nodeSizes;
+    let edgeSizes;
+    let cardDrag;
+    let frame;
+    let suppressClick = false;
+    let viewTimer;
     let matches = [];
     let zoom = 1;
     let fitted = true;
@@ -168,10 +208,24 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
     }
     const zoomOut = mapControl('−', 'mapZoomOut', () => changeZoom(1 / 1.25));
     const zoomIn = mapControl('+', 'mapZoomIn', () => changeZoom(1.25));
-    const resetView = mapControl('', 'mapResetView', fit);
+    const resetView = mapControl('', 'mapResetView', () => { fit(); persist(); });
     resetView.append(resetIcon());
-    controls.append(open, clear, zoomOut, zoomIn, resetView);
+    const resetLayout = button(t('mapResetLayout'), () => { void saveMove(null); }, 'btn-quiet overview-reset-layout');
+    resetLayout.hidden = !savePositions;
+    const layoutStatus = node('span', '', 'story-secondary overview-layout-status');
+    layoutStatus.setAttribute('role', 'status');
+    controls.append(open, clear, zoomOut, zoomIn, resetView, resetLayout, layoutStatus);
     panel.append(filters, empty, viewport, controls);
+
+    function updateLayoutControls() {
+      const writable = savePositions && !savedLayout.error && !saving;
+      resetLayout.disabled = !writable || !Object.keys(savedLayout.positions ?? {}).length;
+      scene.classList.toggle('can-move-cards', Boolean(writable));
+      layoutStatus.textContent = layoutMessage ? t(layoutMessage) : '';
+      // Keep reset reachable when every entity is hidden or every saved position is stale.
+      controls.hidden = !cards?.size && (resetLayout.hidden || resetLayout.disabled) && !layoutMessage;
+      for (const control of [zoomOut, zoomIn, resetView]) control.hidden = !cards?.size;
+    }
 
     function updateFilters() {
       const total = types.size;
@@ -237,6 +291,7 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
     }
 
     function render() {
+      cancelCardDrag();
       visible = filterRelationshipGraph(graph, types, showIsolated);
       cards = new Map();
       const names = new Map(visible.nodes.map(item => [item.id, endpointName(item, t)]));
@@ -282,38 +337,73 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
         cards.set(id, { card, title, entity });
         elements.push(card);
       }
-      controls.hidden = viewport.hidden = !cards.size;
+      viewport.hidden = !cards.size;
       empty.hidden = Boolean(cards.size);
       empty.textContent = t(graph.nodes.length ? 'mapNoVisibleEntities' : 'mapEmptyCodex');
       lines.replaceChildren();
       scene.replaceChildren(lines, ...renderedEdges.flatMap(edge => edge.elements.filter(Boolean)), ...elements);
       scene.style.zoom = '1';
-      layout = layoutRelationshipOverview(
-        [...cards].map(([id, { card }]) => ({ id, ...measureGraphElement(card) })),
-        renderedEdges.map(edge => ({ ...edge, labels: edge.elements.map(measureGraphElement) }))
-      );
-      sizeGraph(scene, lines, layout);
-      const byId = new Map(layout.edges.map(edge => [edge.id, edge]));
-      for (const rectangle of layout.cards) positionCard(cards.get(rectangle.id).card, rectangle);
-      for (const edge of renderedEdges) {
-        edge.path = drawGraphEdge(edge.id, byId.get(edge.id), edge.elements);
-        lines.append(edge.path);
-      }
+      nodeSizes = [...cards].map(([id, { card }]) => ({ id, ...measureGraphElement(card) }));
+      edgeSizes = renderedEdges.map(edge => ({ ...edge, labels: edge.elements.map(measureGraphElement) }));
+      layout = layoutRelationshipOverview(nodeSizes, edgeSizes, visiblePositions());
+      applyLayout(layout);
       updateFilters();
       updateSearch();
       updateHighlight();
+      updateLayoutControls();
+    }
+
+    function visiblePositions() {
+      return Object.fromEntries([...cards].filter(([id, { entity }]) =>
+        entity && Object.hasOwn(savedLayout.positions ?? {}, id)).map(([id]) => [id, savedLayout.positions[id]]));
+    }
+
+    function applyLayout(next, previous, moved) {
+      scene.style.width = next.width + 'px';
+      scene.style.height = next.height + 'px';
+      scene.style.setProperty('--overview-origin-x', -next.left + 'px');
+      scene.style.setProperty('--overview-origin-y', -next.top + 'px');
+      lines.setAttribute('viewBox', `${next.left} ${next.top} ${next.width} ${next.height}`);
+      lines.setAttribute('width', String(next.width));
+      lines.setAttribute('height', String(next.height));
+      for (const card of next.cards) {
+        if (moved && card.id !== moved) continue;
+        const element = cards.get(card.id).card;
+        element.style.left = card.x + 'px';
+        element.style.top = card.y + 'px';
+      }
+      const byId = new Map(next.edges.map(edge => [edge.id, edge]));
+      for (const edge of renderedEdges) {
+        const geometry = byId.get(edge.id);
+        if (previous?.get(edge.id) === geometry) continue;
+        const path = drawGraphEdge(edge.id, geometry, edge.elements, edge.path);
+        if (!edge.path) lines.append(path);
+        edge.path = path;
+      }
+    }
+
+    function relayout() {
+      if (!nodeSizes) return;
+      const center = viewport.isConnected && !viewport.hidden && !fitted ? readView() : undefined;
+      layout = layoutRelationshipOverview(nodeSizes, edgeSizes, visiblePositions());
+      applyLayout(layout);
+      if (center) restoreView(center);
+      else if (viewport.isConnected) fit();
     }
 
     function filterChanged() {
+      const center = fitted || viewport.hidden ? undefined : readView();
       render();
-      fit();
+      if (center && !viewport.hidden) restoreView(center);
+      else fit();
+      rememberView();
       persist();
     }
 
     function setZoom(value) {
       zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, value));
       scene.style.zoom = String(zoom);
-      stage.style.padding = fitted ? '0' : `${viewport.clientHeight / 2}px ${viewport.clientWidth / 2}px`;
+      stage.style.padding = fitted ? '0' : `${viewport.offsetHeight / 2}px ${viewport.offsetWidth / 2}px`;
       zoomOut.disabled = zoom <= MIN_ZOOM;
       zoomIn.disabled = zoom >= MAX_ZOOM;
       scene.classList.toggle('can-pan', viewport.scrollWidth > viewport.clientWidth + 1 ||
@@ -343,6 +433,8 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       setZoom(zoom * factor);
       const next = scene.getBoundingClientRect();
       viewport.scrollBy(next.left + point.x * zoom - center.x, next.top + point.y * zoom - center.y);
+      rememberView();
+      persist();
     }
 
     function locate(id) {
@@ -355,6 +447,60 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       const bounds = card.getBoundingClientRect();
       viewport.scrollBy(bounds.left + bounds.width / 2 - center.x, bounds.top + bounds.height / 2 - center.y);
       title.focus({ preventScroll: true });
+      rememberView();
+      persist();
+    }
+
+    function readView(bounds = layout) {
+      const center = viewportCenter();
+      const box = scene.getBoundingClientRect();
+      return { zoom, x: (center.x - box.left) / zoom + bounds.left, y: (center.y - box.top) / zoom + bounds.top };
+    }
+
+    function rememberView() {
+      if (layout && !viewport.hidden && viewport.isConnected && !cardDrag?.active) {
+        view = fitted ? undefined : readView();
+      }
+    }
+
+    function restoreView(target, bounds = layout) {
+      fitted = false;
+      setZoom(target.zoom);
+      const center = viewportCenter();
+      const box = scene.getBoundingClientRect();
+      viewport.scrollBy(box.left + (target.x - bounds.left) * zoom - center.x,
+        box.top + (target.y - bounds.top) * zoom - center.y);
+    }
+
+    function previewCardDrag() {
+      frame = undefined;
+      const { id, point, origin, center, routes } = cardDrag;
+      const moved = { ...origin, x: Math.max(-250000, Math.min(250000, origin.x + (point.x - cardDrag.x) / zoom)),
+        y: Math.max(-250000, Math.min(250000, origin.y + (point.y - cardDrag.y) / zoom)) };
+      if (cardDrag.moved?.x === moved.x && cardDrag.moved.y === moved.y) return;
+      cardDrag.moved = moved;
+      const positions = layout.cards.map(card => card.id === id ? moved : card);
+      const edges = routeOverview(positions, edgeSizes, routes, id);
+      const bounds = overviewBounds(positions, edges);
+      cardDrag.geometry = { cards: positions, edges, ...bounds };
+      applyLayout(cardDrag.geometry, cardDrag.preview, id);
+      cardDrag.preview = new Map(edges.map(edge => [edge.id, edge]));
+      restoreView(center, bounds);
+    }
+
+    function cancelCardDrag() {
+      if (!cardDrag) return;
+      const old = cardDrag;
+      cardDrag = undefined;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      frame = undefined;
+      scene.classList.remove('is-moving-card');
+      cards.get(old.id)?.card.classList.remove('is-moving');
+      if (viewport.hasPointerCapture(old.pointer)) viewport.releasePointerCapture(old.pointer);
+      if (old.active) {
+        applyLayout(layout, undefined, old.id);
+        restoreView(old.center);
+      }
     }
 
     function dismissOutside(event) {
@@ -362,6 +508,11 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       if (!searchBox.contains(event.target)) results.hidden = true;
     }
     panel.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && cardDrag) {
+        suppressClick = true;
+        cancelCardDrag();
+        return;
+      }
       if (event.key === 'Escape' && cards.has(selected)) {
         select(undefined);
         return;
@@ -372,10 +523,18 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       event.preventDefault();
       fitted = false;
       viewport.scrollBy(...delta);
+      rememberView();
+      persist();
     });
     viewport.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || event.pointerType === 'touch' ||
-        event.target.closest('.relationship-map-card, .relationship-map-edge-label')) return;
+      if (event.button !== 0 || !event.isPrimary || cardDrag) return;
+      suppressClick = false;
+      const card = event.target.closest('.relationship-map-card');
+      if (card && savePositions && !saving && !savedLayout.error && cards.get(card.dataset.entityId)?.entity) {
+        cardDrag = { id: card.dataset.entityId, pointer: event.pointerId, x: event.clientX, y: event.clientY };
+        return;
+      }
+      if (event.pointerType === 'touch' || card || event.target.closest('.relationship-map-edge-label')) return;
       panned = false;
       if (!scene.classList.contains('can-pan')) return;
       const bounds = viewport.getBoundingClientRect();
@@ -385,56 +544,119 @@ export function createRelationshipOverview({ node, button, t, lang, foldText, pr
       scene.classList.add('is-panning');
     });
     viewport.addEventListener('pointermove', event => {
+      if (cardDrag?.pointer === event.pointerId) {
+        if (!cardDrag.active) {
+          if (Math.hypot(event.clientX - cardDrag.x, event.clientY - cardDrag.y) < 5) return;
+          const { id } = cardDrag;
+          cardDrag.active = true;
+          cardDrag.origin = layout.cards.find(card => card.id === id);
+          cardDrag.center = readView();
+          cardDrag.routes = new Map(layout.edges.map(edge => [edge.id, edge]));
+          cardDrag.preview = cardDrag.routes;
+          viewport.setPointerCapture(event.pointerId);
+          scene.classList.add('is-moving-card');
+          cards.get(id).card.classList.add('is-moving');
+        }
+        cardDrag.point = { x: event.clientX, y: event.clientY };
+        if (frame === undefined) frame = requestAnimationFrame(previewCardDrag);
+        return;
+      }
       if (!drag) return;
       if (Math.abs(drag.x - event.clientX - viewport.scrollLeft) + Math.abs(drag.y - event.clientY - viewport.scrollTop) < 3) return;
       fitted = false;
       panned = true;
       viewport.scrollTo(drag.x - event.clientX, drag.y - event.clientY);
     });
-    viewport.addEventListener('lostpointercapture', () => {
+    function endCardDrag(event) {
+      if (cardDrag?.pointer !== event.pointerId) return;
+      const current = cardDrag;
+      if (!current.active) {
+        cardDrag = undefined;
+        return;
+      }
+      suppressClick = true;
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      current.point = { x: event.clientX, y: event.clientY };
+      previewCardDrag();
+      cardDrag = undefined;
+      scene.classList.remove('is-moving-card');
+      cards.get(current.id).card.classList.remove('is-moving');
+      const { id, x, y } = current.moved;
+      layout = current.geometry;
+      rememberView();
+      void saveMove({ id, x, y });
+      persist();
+    }
+
+    viewport.addEventListener('pointerleave', () => { if (!cardDrag?.active) cardDrag = undefined; });
+    viewport.addEventListener('pointercancel', cancelCardDrag);
+    viewport.addEventListener('lostpointercapture', event => {
+      if (cardDrag?.pointer === event.pointerId) cancelCardDrag();
       drag = undefined;
       scene.classList.remove('is-panning');
+      if (panned) {
+        rememberView();
+        persist();
+      }
     });
+    viewport.addEventListener('click', event => {
+      if (suppressClick && event.detail) {
+        event.stopPropagation();
+        suppressClick = false;
+      }
+    }, true);
     viewport.addEventListener('click', event => {
       if (!panned && !event.target.closest('.relationship-map-card, .relationship-map-edge-label')) select(undefined);
       panned = false;
     });
-    viewport.addEventListener('wheel', () => { fitted = false; }, { passive: true });
-
-    const resize = new ResizeObserver(() => {
-      if (!viewport.isConnected || viewport.hidden) return;
-      if (fitted) fit();
-      else setZoom(zoom);
+    viewport.addEventListener('wheel', event => {
+      if (cardDrag?.active) {
+        event.preventDefault();
+        return;
+      }
+      fitted = false;
+      clearTimeout(viewTimer);
+      viewTimer = setTimeout(() => { rememberView(); persist(); }, 180);
     });
 
+    const resize = new ResizeObserver(() => {
+      if (!viewport.isConnected || viewport.hidden || drag) return;
+      if (cardDrag?.active) restoreView(cardDrag.center, cardDrag.geometry ?? layout);
+      else if (fitted) fit();
+      else restoreView(view ?? readView());
+    });
+
+    function detach() {
+      document.removeEventListener('click', dismissOutside, true);
+      document.removeEventListener('pointerup', endCardDrag, true);
+      clearTimeout(viewTimer);
+      resize.disconnect();
+      cancelCardDrag();
+    }
+
     return {
-      panel,
+      panel, relayout, updateLayoutControls, rememberView,
       capture() {
-        document.removeEventListener('click', dismissOutside, true);
-        resize.disconnect();
-        if (!viewport.isConnected || viewport.hidden) return;
-        view = fitted ? undefined : { zoom, left: viewport.scrollLeft, top: viewport.scrollTop };
+        detach();
+        rememberView();
       },
       restore() {
         document.addEventListener('click', dismissOutside, true);
-        resize.observe(viewport);
+        document.addEventListener('pointerup', endCardDrag, true);
+        resize.observe(viewport, { box: 'border-box' });
         if (!layout) render();
-        if (!view) fit();
-        else {
-          fitted = false;
-          setZoom(view.zoom);
-          viewport.scrollTo(view.left, view.top);
-        }
+        if (view) restoreView(view);
+        else fit();
       },
-      dispose() {
-        document.removeEventListener('click', dismissOutside, true);
-        resize.disconnect();
-      }
+      dispose: detach
     };
   }
 
   return {
     draw, capture,
-    preferences: () => ({ types: [...types], descriptions, showIsolated })
+    preferences() {
+      mounted?.rememberView();
+      return { types: [...types], descriptions, showIsolated, ...(view ? { view } : {}) };
+    }
   };
 }

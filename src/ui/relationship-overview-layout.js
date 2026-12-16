@@ -1,4 +1,5 @@
-import { cardRect, graphBounds, layoutEdgePair, shiftEdge } from './relationship-geometry.js';
+import { cardRect, overlapArea, rectFromCenter } from './relationship-geometry.js';
+import { routeOverview } from './relationship-overview-routing.js';
 
 const COLUMN_GAP = 260;
 const ROW_GAP = 68;
@@ -20,19 +21,30 @@ function layersFrom(root, adjacency, remaining) {
   return layers;
 }
 
-// Order each layer by the average position of its neighbors in the adjacent layer.
+// Compare normalized ranks across layers. Same-layer neighbors get a smaller
+// pull so connectors within a column can use shorter outside lanes.
 function sweep(layers, adjacency) {
-  const orders = [layers, layers.toReversed()];
-  for (const order of orders) {
-    for (let i = 1; i < order.length; i++) {
-      const previous = new Map(order[i - 1].map((id, rank) => [id, rank]));
-      const ranks = new Map(order[i].map((id, index) => {
-        const adjacent = [...adjacency.get(id)].filter(neighbor => previous.has(neighbor));
-        const score = adjacent.length ? adjacent.reduce((sum, neighbor) => sum + previous.get(neighbor), 0) /
-          adjacent.length : index;
-        return [id, score];
+  const ranks = new Map();
+  function record(layer, depth) {
+    layer.forEach((id, rank) => ranks.set(id, { depth, rank: (rank + 0.5) / layer.length }));
+  }
+  layers.forEach(record);
+  for (const order of [layers, layers.toReversed(), layers, layers.toReversed()]) {
+    for (const layer of order) {
+      const depth = ranks.get(layer[0]).depth;
+      const scores = new Map(layer.map(id => {
+        let total = ranks.get(id).rank;
+        let weight = 1;
+        for (const neighbor of adjacency.get(id)) {
+          const other = ranks.get(neighbor);
+          const influence = other.depth === depth ? 1.5 : 2;
+          total += other.rank * influence;
+          weight += influence;
+        }
+        return [id, total / weight];
       }));
-      order[i].sort((a, b) => ranks.get(a) - ranks.get(b));
+      layer.sort((a, b) => scores.get(a) - scores.get(b));
+      record(layer, depth);
     }
   }
 }
@@ -47,12 +59,12 @@ function placeLayers(layers, sizes) {
   });
   const result = [];
   let top = 0;
+  const folded = columns.length > MAX_COLUMNS;
+  const stride = folded ? Math.max(...columns.map(column => column.w)) + COLUMN_GAP : 0;
   // Fold deep components into alternating bands so long chains do not form one wide strip.
   for (let i = 0; i < columns.length; i += MAX_COLUMNS) {
     const band = columns.slice(i, i + MAX_COLUMNS);
     const height = Math.max(...band.map(column => column.h));
-    const folded = columns.length > MAX_COLUMNS;
-    const stride = folded ? Math.max(...columns.map(column => column.w)) + COLUMN_GAP : 0;
     let left = 0;
     band.forEach(({ cards, w, h }, index) => {
       const reversed = (i / MAX_COLUMNS) % 2 === 1;
@@ -69,35 +81,13 @@ function placeLayers(layers, sizes) {
   return result;
 }
 
-function layoutComponent(layers, adjacency, sizes, outgoing) {
-  sweep(layers, adjacency);
-  const cards = placeLayers(layers, sizes);
-  const byId = new Map(cards.map(card => [card.id, card]));
-  const obstacles = cards.map(card => cardRect(card, 6));
-  const labels = [];
-  const edges = [];
-  for (const card of cards) {
-    for (const [end, group] of outgoing.get(card.id)) {
-      const placed = layoutEdgePair(card, byId.get(end), group.map(edge => edge.labels), obstacles, labels);
-      edges.push(...placed.map((edge, index) => ({ ...edge, id: group[index].id })));
-    }
-  }
-  const bounds = graphBounds(cards, edges, 10);
-  return { cards, edges, ...bounds };
-}
-
 // Input order is stable (the projection sorts node and edge IDs). Sizes are unscaled CSS pixels.
-export function layoutRelationshipOverview(nodeSizes, edgeSizes) {
+function placeOverviewCards(nodeSizes, edgeSizes, positions = {}) {
   const sizes = new Map(nodeSizes.map(card => [card.id, card]));
   const adjacency = new Map(nodeSizes.map(({ id }) => [id, new Set()]));
-  const outgoing = new Map(nodeSizes.map(({ id }) => [id, new Map()]));
-  for (const edge of edgeSizes) {
-    const { start, end } = edge;
+  for (const { start, end } of edgeSizes) {
     adjacency.get(start).add(end);
     adjacency.get(end).add(start);
-    const groups = outgoing.get(start);
-    if (!groups.has(end)) groups.set(end, []);
-    groups.get(end).push(edge);
   }
 
   const roots = [...sizes.keys()].sort((a, b) => adjacency.get(b).size - adjacency.get(a).size);
@@ -106,36 +96,89 @@ export function layoutRelationshipOverview(nodeSizes, edgeSizes) {
   for (const root of roots) {
     if (!remaining.has(root)) continue;
     const layers = layersFrom(root, adjacency, remaining);
-    components.push(layoutComponent(layers, adjacency, sizes, outgoing));
+    sweep(layers, adjacency);
+    const cards = placeLayers(layers, sizes);
+    const bounds = overviewBounds(cards, []);
+    components.push({ cards, ...bounds });
   }
 
-  if (!components.length) return { cards: [], edges: [], width: 0, height: 0 };
+  if (!components.length) return [];
   const maxWidth = Math.max(...components.map(component => component.width));
   const area = components.reduce((sum, { width, height }) =>
     sum + (width + COMPONENT_GAP) * (height + COMPONENT_GAP), 0);
   const shelfWidth = Math.max(maxWidth, Math.sqrt(area * 1.4));
   const cards = [];
-  const edges = [];
-  const margin = 30;
   let left = 0;
   let top = 0;
   let rowHeight = 0;
-  let width = 0;
   for (const component of components) {
     if (left && left + component.width > shelfWidth) {
       left = 0;
       top += rowHeight + COMPONENT_GAP;
       rowHeight = 0;
     }
-    const shift = point => {
-      const { x, y } = component.shift(point);
-      return { x: x + left + margin, y: y + top + margin };
-    };
-    cards.push(...component.cards.map(card => ({ id: card.id, ...cardRect({ ...card, ...shift(card) }) })));
-    edges.push(...component.edges.map(edge => shiftEdge(edge, shift)));
-    width = Math.max(width, left + component.width);
+    for (const card of component.cards) {
+      cards.push({ ...card, x: card.x + left - component.left, y: card.y + top - component.top });
+    }
     rowHeight = Math.max(rowHeight, component.height);
     left += component.width + COMPONENT_GAP;
   }
-  return { cards, edges, width: width + margin * 2, height: top + rowHeight + margin * 2 };
+
+  const fixed = [];
+  for (const card of cards) {
+    if (!Object.hasOwn(positions, card.id)) continue;
+    const { x, y } = positions[card.id];
+    card.x = x;
+    card.y = y;
+    fixed.push(cardRect(card, 14));
+  }
+  if (!fixed.length) return cards;
+
+  // Keep the nominal automatic slots except where manual positions occupy them.
+  const occupied = [...fixed];
+  const displaced = [];
+  for (const card of cards) {
+    if (Object.hasOwn(positions, card.id)) continue;
+    const rect = cardRect(card);
+    if (fixed.some(box => overlapArea(box, rect))) displaced.push(card);
+    else occupied.push(cardRect(card, 14));
+  }
+  for (const card of displaced) {
+    for (;;) {
+      const rect = cardRect(card);
+      const collisions = occupied.filter(box => overlapArea(box, rect));
+      if (!collisions.length) break;
+      card.y = Math.max(...collisions.map(box => box.bottom)) + card.h / 2;
+    }
+    occupied.push(cardRect(card, 14));
+  }
+  return cards;
+}
+
+export function overviewBounds(cards, edges) {
+  if (!cards.length) return { left: 0, top: 0, width: 0, height: 0 };
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  function include(box) {
+    left = Math.min(left, box.left);
+    top = Math.min(top, box.top);
+    right = Math.max(right, box.right);
+    bottom = Math.max(bottom, box.bottom);
+  }
+  for (const card of cards) include(cardRect(card));
+  for (const { points, labels } of edges) {
+    for (const { x, y } of points) include({ left: x, right: x, top: y, bottom: y });
+    for (const label of labels) {
+      if (label) include(rectFromCenter(label.x, label.y, label.w, label.h));
+    }
+  }
+  return { left: left - 30, top: top - 30, width: right - left + 60, height: bottom - top + 60 };
+}
+
+export function layoutRelationshipOverview(nodeSizes, edgeSizes, positions = {}) {
+  const cards = placeOverviewCards(nodeSizes, edgeSizes, positions);
+  const edges = routeOverview(cards, edgeSizes);
+  return { cards, edges, ...overviewBounds(cards, edges) };
 }

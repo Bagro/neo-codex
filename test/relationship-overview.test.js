@@ -3,6 +3,8 @@ import test from 'node:test';
 import { workspacePreferences } from '../src/main/workspace-preferences.js';
 import { codexRelationshipGraph, filterRelationshipGraph, relationshipEntityTypes } from '../src/ui/relationship-graph.js';
 import { layoutRelationshipOverview } from '../src/ui/relationship-overview-layout.js';
+import { cardRect } from '../src/ui/relationship-geometry.js';
+import { cardClearance, crossesBox, routeOverview } from '../src/ui/relationship-overview-routing.js';
 
 const entity = (id, type, bookIds = []) => ({ id, name: id, type, bookIds, aliases: [] });
 const link = (id, start, end, descriptions = {}) => ({ id, entityIds: [start, end], descriptions });
@@ -54,13 +56,15 @@ test('overview component geometry is deterministic for branches, cycles, paralle
     assert.deepEqual(layoutRelationshipOverview(nodes, edges), result);
     assert.equal(result.cards.length, count);
     assert.equal(result.edges.length, edges.length);
-    assert.ok(result.cards.every((a, i) => result.cards.slice(i + 1).every(b => !overlaps(a, b))));
-    for (const bounds of [...result.cards, ...result.edges.flatMap(edge => edge.labels.filter(Boolean)).map(labelRect)]) {
-      assert.ok(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= result.width && bounds.bottom <= result.height);
+    const cardBoxes = result.cards.map(card => cardRect(card));
+    assert.ok(cardBoxes.every((a, i) => cardBoxes.slice(i + 1).every(b => !overlaps(a, b))));
+    for (const bounds of [...cardBoxes, ...result.edges.flatMap(edge => edge.labels.filter(Boolean)).map(labelRect)]) {
+      assert.ok(bounds.left >= result.left && bounds.top >= result.top &&
+        bounds.right <= result.left + result.width && bounds.bottom <= result.top + result.height);
     }
     if (count > 2) {
       const parallel = result.edges.filter(edge => ['0', 'parallel'].includes(edge.id));
-      assert.notDeepEqual(parallel[0].control, parallel[1].control);
+      assert.notDeepEqual(parallel[0].points, parallel[1].points);
       for (const edge of parallel) for (const [index, point] of [edge.start, edge.end].entries()) {
         const label = edge.labels[index];
         const other = index === 0 ? edge.end : edge.start;
@@ -78,4 +82,55 @@ test('local workspace preferences distinguish default types from an intentionall
   assert.equal(clean.activeView, 'relationships');
   assert.deepEqual(clean.relationships, { types: ['event'], descriptions: false, showIsolated: true });
   assert.deepEqual(workspacePreferences({ relationships: { types: [] } }).relationships.types, []);
+});
+
+test('overview routes around unrelated cards, including a card dragged across an existing connector', () => {
+  const size = { w: 100, h: 48 };
+  const nodes = ['a', 'b', 'c', 'd'].map(id => ({ id, ...size }));
+  const edges = [{ id: 'ab', start: 'a', end: 'b', labels: [size, size] }];
+  const positions = { a: { x: -180, y: 0 }, b: { x: 240, y: 0 }, c: { x: 0, y: 140 }, d: { x: 120, y: 0 },
+    stale: { x: 9999, y: 9999 } };
+  const initial = layoutRelationshipOverview(nodes, edges, positions);
+  const c = { ...initial.cards.find(card => card.id === 'c'), y: 33 };
+  const moved = initial.cards.map(card => card.id === c.id ? c : card);
+  const preview = routeOverview(moved, edges, new Map(initial.edges.map(edge => [edge.id, edge])), c.id);
+  const final = layoutRelationshipOverview(nodes, edges, { ...positions, c });
+  for (const [cards, [route]] of [[initial.cards, initial.edges], [moved, preview], [final.cards, final.edges]]) {
+    assert.ok(route.points.length > 2);
+    for (const obstacle of cards.filter(card => ['c', 'd'].includes(card.id)).map(card => cardRect(card, cardClearance))) {
+      assert.ok(route.points.slice(1).every((point, i) => !crossesBox(route.points[i], point, obstacle)));
+    }
+    for (const [i, label] of route.labels.entries()) {
+      assert.ok(cards.every(card => !overlaps(labelRect(label), cardRect(card))));
+      const [near, far] = i ? [route.end, route.start] : [route.start, route.end];
+      assert.ok(Math.hypot(label.x - near.x, label.y - near.y) < Math.hypot(label.x - far.x, label.y - far.y));
+    }
+  }
+  assert.notDeepEqual(initial.edges[0].points, preview[0].points);
+  assert.equal(final.cards.some(card => card.id === 'stale'), false);
+
+  const natural = layoutRelationshipOverview(nodes, edges).cards.find(card => card.id === 'a');
+  const withNew = layoutRelationshipOverview([...nodes, { id: 'new', ...size }], edges, { a: natural });
+  assert.deepEqual(withNew.cards.find(card => card.id === 'a'), natural);
+  const collision = layoutRelationshipOverview(nodes, edges, { b: { x: natural.x, y: natural.y } });
+  assert.deepEqual(collision.cards.find(card => card.id === 'b'), { ...natural, id: 'b' });
+  assert.ok(collision.cards.every((card, i) =>
+    collision.cards.slice(i + 1).every(other => !overlaps(cardRect(card), cardRect(other)))));
+});
+
+test('overview deterministically routes a high-degree component with disconnected pairs and isolates', () => {
+  const nodes = Array.from({ length: 76 }, (_, i) => ({ id: String(i), w: 144, h: 56 }));
+  const edges = nodes.slice(1, 69).map(({ id }) => ({ id, start: '0', end: id, labels: [null, null] }));
+  edges.push({ id: 'separate', start: '70', end: '71', labels: [null, null] });
+  const result = layoutRelationshipOverview(nodes, edges);
+  assert.deepEqual(layoutRelationshipOverview(nodes, edges), result);
+  const byId = new Map(edges.map(edge => [edge.id, edge]));
+  for (const route of result.edges) {
+    const { start, end } = byId.get(route.id);
+    for (const card of result.cards) {
+      if (card.id === start || card.id === end) continue;
+      assert.ok(route.points.slice(1).every((point, i) =>
+        !crossesBox(route.points[i], point, cardRect(card, cardClearance))), `${route.id} behind ${card.id}`);
+    }
+  }
 });

@@ -2,6 +2,8 @@
 
 **Complete.** The independent technical review of `1388db8` returned **APPROVED WITH MINOR CHANGES**, with no verified defects in code or behavior. The owner approved Phase 6 and accepted the limitations below. The required documentation correction refreshes the benchmark after the endpoint-label adjustment. [Architecture](architecture.md#codex-wide-relationship-overview) · [Roadmap](roadmap.md#phase-7--custom-and-parallel-timelines)
 
+Phase 9.1 Part 5 refines the Codex-wide overview. The measurements below record the Phase 6 baseline. [Part 5 results](phase-9.1-verification.md#part-5-relationship-overview)
+
 ## Verification
 
 The independent reviewer reproduced the test and audit baseline on `1388db8`. The closure reran the unit and desktop suites on macOS arm64 with Node 24.14.0 and Electron 45.7.0. The Electron suite used disposable libraries, NEO fixtures and profiles.

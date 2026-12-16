@@ -20,6 +20,28 @@ const codexParts = id => ['codices', id, 'codex.json'];
 const ownedParts = (state, id, ...parts) => state.data.version === 3 ? ['codices', id, ...parts] : parts;
 const json = value => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
+const overviewParts = id => ['codices', id, 'relationship-layout.json'];
+const coordinate = value => Number.isFinite(value) && Math.abs(value) <= 250_000;
+const overviewPoint = point => point && coordinate(point.x) && coordinate(point.y);
+
+function readOverviewLayout(raw) {
+  if (!raw) return { revision: null, positions: {} };
+  const { positions } = parseVersioned(raw);
+  if (!positions || typeof positions !== 'object' || Array.isArray(positions) ||
+    Object.entries(positions).some(([id, point]) => !uuid(id) || !overviewPoint(point))) throw fail('malformed');
+  return { revision: revision(raw),
+    positions: Object.fromEntries(Object.entries(positions).map(([id, { x, y }]) => [id, { x, y }])) };
+}
+
+function overviewBytes(positions) {
+  const rows = Object.keys(positions).sort().map(id => {
+    const { x, y } = positions[id];
+    return '    ' + JSON.stringify(id) + ': ' + JSON.stringify({ x, y });
+  });
+  const map = rows.length ? '{\n' + rows.join(',\n') + '\n  }' : '{}';
+  return Buffer.from('{\n  "version": 1,\n  "positions": ' + map + '\n}\n');
+}
+
 function discoveredId(sourceId, folderId) {
   const hash = createHash('sha1').update(bindingNamespace)
     .update(JSON.stringify([sourceId, folderId])).digest();
@@ -613,14 +635,54 @@ export async function openStore(location, exclusions, { create = true, link = fs
       if (!raw) throw fail('ENOENT');
       return bindingData(raw, id, data.sources);
     },
+    async relationshipLayout(libraryId, codexId) {
+      const state = await loadMetadata();
+      if (state.data.id !== libraryId) throw fail('conflict');
+      if (state.data.version !== 3 || state.migrationPending || state.layoutMixed) throw fail('migrationRequired');
+      requireCodex(state, codexId);
+      return readOverviewLayout(await read(overviewParts(codexId)));
+    },
+    async changeRelationshipLayout(libraryId, codexId, expected, move) {
+      const state = await load({ tolerateDirectoryError: true });
+      if (state.data.id !== libraryId) throw fail('conflict');
+      await checkWritable(state);
+      if (state.data.version !== 3) throw fail('migrationRequired');
+      requireCodex(state, codexId);
+      const parts = overviewParts(codexId);
+      const raw = await read(parts);
+      const { revision: previous, positions } = readOverviewLayout(raw);
+      if (expected !== previous) throw fail('conflict');
+      const checkWrite = bindingGuard(state, codexId);
+      let validate;
+      if (move === null) {
+        if (!Object.keys(positions).length) return { revision: previous, positions };
+        for (const id of Object.keys(positions)) delete positions[id];
+      } else {
+        if (!uuid(move?.id) || !overviewPoint(move)) throw fail('malformed');
+        const { catalog } = await loadRecords(state, codexId);
+        const entity = catalog.entities.find(item => item.record.id === move.id && item.owner === codexId);
+        if (!entity) throw fail('recordReference');
+        validate = async () => {
+          if (!sameBytes(entity.raw, await read(entity.parts))) throw fail('conflict');
+        };
+        positions[move.id] = { x: Math.round(move.x * 10) / 10, y: Math.round(move.y * 10) / 10 };
+      }
+      const bytes = overviewBytes(positions);
+      if (!sameBytes(raw, bytes)) await replace(root, parts, raw, bytes, { guard: checkWrite, validate, link });
+      return readOverviewLayout(bytes);
+    },
     async records(codexId) {
       const state = await load({ tolerateDirectoryError: true });
       const { catalog: all } = await loadRecords(state, codexId);
       if (state.migrationPending) throw fail('migrationRequired');
       const catalog = scoped(state, all, codexId);
+      const relationshipLayout = state.data.version === 3 && codexId
+        ? await read(overviewParts(codexId)).then(readOverviewLayout).catch(error => ({ error: diagnostic(error) }))
+        : undefined;
       return {
         libraryId: codexId ?? state.data.id,
         ...(codexId ? { codexLibraryId: state.data.id } : {}),
+        ...(relationshipLayout ? { relationshipLayout } : {}),
         books: activeBooks(state, codexId).map(({ binding }) => binding),
         problems: [...state.problems, ...catalog.problems],
         ...Object.fromEntries(collections.map(collection => [collection,

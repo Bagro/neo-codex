@@ -200,7 +200,9 @@ export function createWorkspace({ codex, libraryId, preferences, node, button, s
   });
 
   const overview = createRelationshipOverview({
-    node, button, t, lang, foldText, preferences: preferences.relationships, persist, pick
+    node, button, t, lang, foldText, preferences: preferences.relationships, persist, pick,
+    savePositions: (revision, move) => invoke('changeRelationshipLayout', libraryId, codex.id, revision, move),
+    readPositions: () => invoke('relationshipLayout', libraryId, codex.id)
   });
 
   function showMap(entity) {

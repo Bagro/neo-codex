@@ -14,7 +14,7 @@ const exposed = new Set(['index.html', 'app.js', 'prose.js', 'cover.js', 'styles
   'workspace.js', 'workspace-story.js', 'workspace-timeline.js', 'timeline.js', 'story-date.js', 'story-date-fields.js', 'manuscript-references.js', 'occurrences.js', 'neo-workspace.css', 'entity-draft.js',
   'workspace-combobox.js', 'workspace-relationships.js', 'workspace-menu.js', 'workspace-modal.js',
   'relationship-map.js', 'relationship-map-layout.js', 'relationship-map.css', 'relationship-graph.js', 'relationship-geometry.js',
-  'relationship-map-elements.js', 'relationship-overview-layout.js', 'workspace-relationship-overview.js',
+  'relationship-map-elements.js', 'relationship-overview-layout.js', 'relationship-overview-routing.js', 'workspace-relationship-overview.js',
   'timeline-membership.js', 'timeline-axis.js', 'workspace-custom-timelines.js', 'workspace-quick-entry.js', 'workspace-parallel-timeline.js',
   'parallel-timeline.css', 'workspace-character-age.js', 'locales/en.json', 'locales/sv.json']);
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.css': 'text/css',
@@ -308,7 +308,7 @@ async function start() {
     setMenu();
   });
   for (const name of ['records', 'boundBook', 'boundChapter',
-    'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration', 'layoutPreview']) {
+    'storyBooks', 'availableBooks', 'closeBookPicker', 'storyCover', 'migration', 'layoutPreview', 'relationshipLayout']) {
     handle(name, (...args) => run(name, ...args));
   }
   for (const name of ['setupDefault', 'migrate', 'migrateLayout', 'activate']) {
@@ -330,7 +330,7 @@ async function start() {
     }
     return result;
   }, true);
-  for (const name of ['relink', 'changeRecord', 'saveEntity', 'addBook', 'removeBook', 'saveWorkspace']) {
+  for (const name of ['relink', 'changeRecord', 'saveEntity', 'addBook', 'removeBook', 'saveWorkspace', 'changeRelationshipLayout']) {
     handle(name, (...args) => run(name, ...args), true);
   }
   handle('managedImage', async (libraryId, codexId, entityId, imageId) => {

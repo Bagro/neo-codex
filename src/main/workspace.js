@@ -548,6 +548,16 @@ export async function workspace(profile, documents, { standalone = false } = {})
         mapped: !!source(binding.sourceId) && (!standalone || binding.sourceId === settings.active) }));
       return catalog;
     },
+    relationshipLayout: async (libraryId, codexId) => {
+      const { library, state, id } = await scope();
+      if (id !== codexId || state.data.id !== libraryId) throw fail('conflict');
+      return library.relationshipLayout(libraryId, id);
+    },
+    changeRelationshipLayout: async (libraryId, codexId, expected, move) => {
+      const { library, state, id } = await scope();
+      if (id !== codexId || state.data.id !== libraryId) throw fail('conflict');
+      return library.changeRelationshipLayout(libraryId, id, expected, move);
+    },
     changeRecord: async (libraryId, collection, recordId, expected, fields) => {
       if (!standalone) return (await store()).changeRecord(libraryId, collection, recordId, expected, fields);
       const { library, state, id } = await scope();

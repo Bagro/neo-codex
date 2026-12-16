@@ -312,7 +312,7 @@ async function checkInterface(window, evaluate, resize, run, remoteRequests, sou
     return;
   }
   if (scenario.startsWith('relationship-overview')) {
-    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize });
+    await checkRelationshipOverview({ scenario, evaluate, until, click, clickAria, menu, setTheme, setLanguage, setAppLanguage, run, window, resize, setDispatch });
     assert.deepEqual(remoteRequests, []);
     return;
   }

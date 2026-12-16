@@ -81,13 +81,7 @@ The owner accepted the cross-platform reliability corrections in `0ba10db`. Nati
 
 ### Part 5 · Relationship Overview Refinements
 
-This is the next implementation priority and awaits separate authorization to begin.
-
-- Route edges around entity cards so they stay visible.
-- Reduce edge crossings where practical.
-- Improve relationship-label placement.
-
-Manual node positioning, persistence of manual positions and reset to automatic layout are proposals awaiting an explicit owner decision.
+The owner authorized automatic routing around cards, directional label placement, free card dragging, portable per-Codex positions, automatic placement of new cards and reset to automatic layout. Zoom and pan remain local. The implementation is held for owner evaluation, a separate visual and interaction review, and subsequent independent technical review. [Architecture](architecture.md#codex-wide-relationship-overview) · [Verification](phase-9.1-verification.md#part-5-relationship-overview)
 
 ## Phase 10 · Documentation
 

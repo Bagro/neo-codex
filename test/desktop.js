@@ -559,11 +559,29 @@ try {
   await writeFile(unavailableFile, '{');
   await overviewRun('language', 'en');
   const overviewBefore = await tree(overviewLibrary);
-  for (const scenario of ['relationship-overview', 'relationship-overview-returning']) {
-    await launch(scenario, overviewProfile, async () => {
-      assert.deepEqual(await tree(overviewLibrary), overviewBefore);
-    });
+  const layoutFile = path.join(overviewLibrary, 'codices', overviewId, 'relationship-layout.json');
+  let addedFile;
+  function remaining(tree, omit) {
+    return tree.flatMap(([name, contents]) => name === omit[0]
+      ? omit.length > 1 ? [[name, remaining(contents, omit.slice(1))]] : []
+      : [[name, contents]]);
   }
+  await launch('relationship-overview', overviewProfile, async () => {
+    const saved = JSON.parse(await readFile(layoutFile, 'utf8'));
+    assert.deepEqual(Object.keys(saved.positions), [ivo]);
+    const added = (await overviewRun('records')).entities.find(entity => entity.name === 'New survey station');
+    assert.ok(added);
+    addedFile = ['codices', overviewId, 'entities', added.id + '.json'];
+    const authored = remaining(await tree(overviewLibrary), ['codices', overviewId, 'relationship-layout.json']);
+    assert.deepEqual(remaining(authored, addedFile), overviewBefore);
+  });
+  const settings = JSON.parse(await readFile(path.join(overviewProfile, 'settings.json'), 'utf8'));
+  const view = settings.workspaces[(await overviewRun('records')).codexLibraryId][overviewId].relationships.view;
+  await launch('relationship-overview-returning', overviewProfile, async () => {
+    assert.deepEqual(JSON.parse(await readFile(layoutFile, 'utf8')).positions, {});
+    const authored = remaining(await tree(overviewLibrary), ['codices', overviewId, 'relationship-layout.json']);
+    assert.deepEqual(remaining(authored, addedFile), overviewBefore);
+  }, { NEO_CODEX_TEST_OVERVIEW_VIEW: JSON.stringify(view) });
 
   await writeFile(unavailableFile, validOverviewRecord);
   const timelineChapter = path.join(path.dirname(night), 'ch-b.html');
