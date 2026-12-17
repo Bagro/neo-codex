@@ -27,7 +27,7 @@ The stable 26.x line (latest 26.18.1) keeps all of these. Overriding `glob` or `
 
 - `electron-builder` 26.18.0 → 27.0.0-alpha.17. It uses `@electron/asar` 4.3.4, `@electron/get` 5.1 and no Squirrel.Windows package, which removes all four deprecations and the install script.
 - New override `app-builder-lib → semver 7.8.6`. `app-builder-lib` pins `~7.7.3`, which is inside the ReDoS advisory range, and 7.8.6 is the patched release of the same major version. The override is scoped to the builder. The existing `tar 8.0.2` override stays because `node-gyp` 12 (via `@electron/rebuild`) still asks for the vulnerable `tar` 7.
-- `package.json` `build` migrated with `electron-builder migrate-schema`: `mac.identity` and `mac.hardenedRuntime` moved under `mac.sign`, `win.signAndEditExecutable: false` became `win.sign: false`, and `files` moved to `fileOptions.files`. Fuses, icons, targets and the app ID are unchanged.
+- `package.json` `build` migrated with `electron-builder migrate-schema`: `mac.identity` and `mac.hardenedRuntime` moved under `mac.sign`, `win.signAndEditExecutable: false` became `win.sign: false`, and `files` moved to `fileOptions.files`. Fuses, icons, targets and the app ID are unchanged. `publish: null` was added afterwards.
 
 ## electron-winstaller install script
 
@@ -44,7 +44,7 @@ The stable 26.x line (latest 26.18.1) keeps all of these. Overriding `glob` or `
 
 ## Remaining risks and open checks
 
-- 27.0.0-alpha.17 is a prerelease. Move to 27.0.0 when it is released, then drop the `semver` override if `app-builder-lib` no longer pins a vulnerable range.
+- **Temporary pin.** `electron-builder` 27.0.0-alpha.17 is a prerelease, pinned explicitly and exactly in `package.json`. It stays only until a suitable stable release is available. Then move to it and drop the `semver` override if `app-builder-lib` no longer pins a vulnerable range.
 - **Unverified:** macOS (ad hoc signing, the `mac.sign` migration, the tightened default entitlements) and Windows builds. v27 always edits Windows executable resources, which `signAndEditExecutable: false` previously skipped.
-- v27 infers an update feed from the Git remote and writes `app-update.yml` into the package. The application contains no updater and makes no network requests. Set `publish: null` or an explicit feed if the file becomes a concern.
-- Electron 45.8.1 and markdown-it 15.1.0 are newer than the pinned versions. They have no advisories and were left unchanged.
+- v27 infers an update feed from the Git remote and would write `app-update.yml`. `build.publish` is set to `null`, and the generated Linux `app.asar` and package resources contain no `app-update.yml`. The application contains no updater and makes no network requests.
+- Electron 45.7.0 and markdown-it 15.0.3 are deliberately unchanged. Newer releases exist (45.8.1, 15.1.0) but have no advisories.

@@ -64,6 +64,7 @@
         "src/**/*",
         "LICENSE"
       ]
-    }
+    },
+    "publish": null
   }
 }
