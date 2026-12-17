@@ -9,7 +9,9 @@
   "author": "NEO Codex contributors",
   "type": "module",
   "main": "src/main/app.js",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "start": "electron .",
     "test": "node --test test/*.test.js",
@@ -22,15 +24,17 @@
   },
   "devDependencies": {
     "electron": "45.7.0",
-    "electron-builder": "26.18.0"
+    "electron-builder": "27.0.0-alpha.17"
   },
   "overrides": {
-    "tar": "8.0.2"
+    "tar": "8.0.2",
+    "app-builder-lib": {
+      "semver": "7.8.6"
+    }
   },
   "build": {
     "appId": "org.neocodex.desktop",
     "icon": "src/assets/icon.png",
-    "files": ["src/**/*", "LICENSE"],
     "electronFuses": {
       "runAsNode": false,
       "enableNodeOptionsEnvironmentVariable": false,
@@ -41,12 +45,25 @@
     },
     "mac": {
       "category": "public.app-category.productivity",
-      "identity": "-",
-      "hardenedRuntime": false,
       "notarize": false,
-      "icon": "src/assets/icon.icns"
+      "icon": "src/assets/icon.icns",
+      "sign": {
+        "identity": "-",
+        "hardenedRuntime": false
+      }
     },
-    "linux": { "executableName": "neo-codex", "category": "Office" },
-    "win": { "signAndEditExecutable": false }
+    "linux": {
+      "executableName": "neo-codex",
+      "category": "Office"
+    },
+    "win": {
+      "sign": false
+    },
+    "fileOptions": {
+      "files": [
+        "src/**/*",
+        "LICENSE"
+      ]
+    }
   }
 }
